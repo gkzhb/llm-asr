@@ -14,6 +14,7 @@ import org.llmasr.minimal.audio.WaveInput
 import org.llmasr.minimal.diagnostics.RuntimeLogSource
 import org.llmasr.minimal.model.ModelRepository
 import org.llmasr.minimal.model.ModelAccess
+import org.llmasr.minimal.model.InferenceBackend
 import org.llmasr.minimal.platform.OperationContext
 import org.llmasr.minimal.task.RequestContext
 import org.llmasr.minimal.task.RequestRunner
@@ -39,7 +40,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     private val releaseDispatch = java.util.concurrent.atomic.AtomicBoolean()
     init { coordinator!!.addListener { dispatchRelease() } }
     private fun dispatchRelease() {
-        if (modelAccess.residentSnapshot()?.pendingRelease != true || coordinator!!.isBusy() || !releaseDispatch.compareAndSet(false, true)) return
+        if (coordinator!!.isPoisoned() || modelAccess.residentSnapshot()?.pendingRelease != true || coordinator.isBusy() || !releaseDispatch.compareAndSet(false, true)) return
         try {
             val completed = java.util.concurrent.atomic.AtomicBoolean()
             val accepted = runner.submit(TaskKind.MAINTENANCE, { modelAccess.release(); completed.set(true) }, {}, {
@@ -53,7 +54,8 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun startRelease(): Boolean {
-        if (!coordinator!!.isBusy()) releaseDispatch.set(false)
+        if (coordinator!!.isPoisoned()) return false
+        if (!coordinator.isBusy()) releaseDispatch.set(false)
         modelAccess.requestRelease()
         dispatchRelease()
         return true
@@ -63,8 +65,15 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
         val binding = modelAccess.pin()
         try {
             val load = modelAccess.prepare(modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath), modelAccess.cachePath(context!!.cacheDir()!!.absolutePath))
-            appState!!.setLastStatus(String.format(Locale.ROOT, "模型已显式准备 · 加载 %.2fs；App / 输入法共用内存实例。", load))
+            appState!!.setLastStatus(String.format(Locale.ROOT, if (modelAccess.loadsPerRequest())
+                "OpenCL 配方已准备，探测实例已释放 · %.2fs；每次请求重新加载；CPU 音频，算子可能回退 CPU。" else
+                "模型已显式准备 · 加载 %.2fs；App / 输入法共用 CPU 内存实例。", load))
         } finally { modelAccess.unpin(binding) }
+    })
+    @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
+    open fun startBackendChange(next: InferenceBackend): Boolean = runner.submit(TaskKind.MAINTENANCE, {
+        modelAccess.changeBackend(next)
+        appState!!.setLastStatus("推理设置已保存：" + next.id + "；请显式准备。OpenCL 为实验性 CPU 音频 / GPU 主运行时，算子可能回退 CPU，每次请求重新加载。")
     })
     @Volatile private var recording: RecordingControl? = null
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open fun recording(): RecordingControl? = recording
@@ -142,6 +151,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     })
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun startupOnce(): Boolean = runner.submit(TaskKind.MAINTENANCE, { ctx ->
+        modelAccess.loadBackendSettings()
         val restored = try { modelAccess.restoreFast() } catch (unavailable: IOException) { false }
         appState!!.setLastStatus(ResultFiles.startupStatus(ctx.cleanedTemporary) + if (restored)
             "\n已快速恢复校验证明（未做 SHA）；仍需到模型管理显式准备内存模型。"
@@ -156,14 +166,15 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     }
     @Throws(IOException::class)
     private fun runInference(ctx: RequestContext, wav: File, seconds: Double, language: String?, source: String) {
-        appState!!.setLastStatus("使用已准备模型转写中（CPU）……")
+        appState!!.setLastStatus(if (modelAccess.loadsPerRequest()) "OpenCL 每次重新加载并转写；CPU 音频编码，算子可能回退 CPU……" else "使用已准备模型转写中（CPU）……")
         val r = inference!!.transcribe(RuntimeLogSource.APP, ctx.requestId,
             modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath), wav.absolutePath, language, modelAccess.cachePath(context!!.cacheDir()!!.absolutePath))
         reports!!.writeSuccess(ctx, r, wav, seconds, language, source)
         ctx.inferenceReported = true
         appState.setLastText(r.display)
         appState.setLastStatus(String.format(Locale.ROOT,
-            "完成 · 加载 %.2fs / 推理 %.2fs / RTF %.3f\n复用已准备模型；未作设备性能验收。", r.loadSeconds, r.inferenceSeconds, r.inferenceSeconds / seconds))
+            "完成 · 加载 %.2fs / 推理 %.2fs / RTF %.3f\n%s；未作设备性能验收。", r.loadSeconds, r.inferenceSeconds, r.inferenceSeconds / seconds,
+            r.executionReport?.status() ?: "实际主运行时尚未验证"))
     }
     private inner class StateImpl : AppRequestPolicy.State {
         override fun lastText(): String? = appState!!.lastText()

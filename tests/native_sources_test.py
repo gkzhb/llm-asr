@@ -103,11 +103,34 @@ class SourcesTest(unittest.TestCase):
     def test_exact_patch_lock_mapping(self):
         self.patch_check.stop()
         lock = json.loads((ROOT / 'native/source-lock.json').read_text())
+        # Exact audited six-patch source identity is now admitted; validate the
+        # actual lock, not a synthetic replacement. Binary identity stays separate.
+        expected = {p: m.sha(ROOT / 'patches' / p) for p in m.PATCHES}
+        self.assertEqual(lock['patches'], expected)
         m.validate_patch_lock()
         for modified in [dict(lock, patches={}), dict(lock, patches={**lock['patches'], 'extra.patch': '0'*64}),
                          dict(lock, patches={k:v for k,v in lock['patches'].items() if k != 'mnn-asr-request-cleanup.patch'})]:
             with patch.object(m, 'read_source_lock', return_value=modified):
                 with self.assertRaisesRegex(ValueError, 'Patch lock mismatch'): m.validate_patch_lock()
+
+    def test_backend_patch_exact_upstream_scope(self):
+        primary = (ROOT / 'patches/mnn-asr-primary-runtime.patch').read_text()
+        isolation = (ROOT / 'patches/mnn-asr-opencl-isolation.patch').read_text()
+        def members(text):
+            return [part.splitlines()[0] for part in text.split('--- a/')[1:]]
+        self.assertEqual(set(members(primary)), {'transformers/llm/engine/include/llm/llm.hpp', 'transformers/llm/engine/src/llm.cpp'})
+        expected = {'CMakeLists.txt', 'include/MNN/expr/Scope.hpp', 'include/MNN/expr/Executor.hpp', 'express/Executor.cpp', 'source/core/Backend.hpp',
+                    'source/backend/opencl/core/OpenCLBackend.hpp', 'source/backend/opencl/core/OpenCLBackend.cpp',
+                    'source/backend/opencl/core/runtime/OpenCLRuntime.hpp', 'source/backend/opencl/core/runtime/OpenCLRuntime.cpp',
+                    'transformers/llm/engine/include/llm/llm.hpp', 'transformers/llm/engine/src/llm.cpp'}
+        self.assertEqual(set(members(isolation)), expected)
+        self.assertEqual(len(members(isolation)), len(expected))
+        self.assertIn('if (!ok) return false;', isolation)
+        self.assertIn('LLM_ASR_TERMINAL_DRAIN_PROBE', isolation)
+        self.assertIn('MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS', isolation)
+        self.assertIn('asrPrepareTerminalCache', isolation)
+        self.assertNotIn('const auto runtimes = Executor::getRuntime()', isolation)
+        self.assertNotIn('supportsRequestCleanup()', isolation)
 
     def test_request_patch_six_members_normal_module_contract(self):
         text = (ROOT / 'patches/mnn-asr-request-cleanup.patch').read_text()
@@ -120,7 +143,7 @@ class SourcesTest(unittest.TestCase):
         lock = json.loads((ROOT / 'native/source-lock.json').read_text())
         self.assertEqual(lock['patches']['mnn-asr-request-cleanup.patch'], m.sha(ROOT / 'patches/mnn-asr-request-cleanup.patch'))
         for filename in ('android/app/build.gradle.kts', 'build.gradle.kts'):
-            self.assertIn('.work/native-session-reuse/sources', (ROOT / filename).read_text())
+            self.assertIn('.work/lz8-native/sources', (ROOT / filename).read_text())
 
     def test_actual_committed_source_lock(self):
         self.lock_check.stop()

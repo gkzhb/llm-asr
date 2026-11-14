@@ -54,9 +54,12 @@ with zipfile.ZipFile(apk,'w') as z:
         **{'assets/'+name:data for name,data in licenses.items()}}.items():z.writestr(name,data)
 (reports/'native-link-provenance.json').write_text(json.dumps({'output_sha256':hashlib.sha256(native).hexdigest()}))
 (reports/'permissions.txt').write_text("uses-permission: name='android.permission.RECORD_AUDIO'\n")
-(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='10' versionName='0.10-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
+(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='11' versionName='0.11-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
 (reports/'signature.txt').write_text('Verifies (synthetic fixture, not signature evidence)\n')
 (reports/'manifest-tree.txt').write_text('''  E: application
+    E: uses-native-library
+      A: android:name="libOpenCL.so"
+      A: android:required=false
     E: activity
       A: android:name="org.llmasr.minimal.MainActivity"
       A: android:exported=true
@@ -90,13 +93,19 @@ bind();run('bound-fixture',True)
 # Keep report binding valid: each stale version field must fail the actual
 # version oracle independently, not a detached-report or unrelated ZIP check.
 badging=reports/'badging.txt';current_badging=badging.read_text()
-for label, current, stale in [('version-code', "versionCode='10'", "versionCode='9'"),
-                               ('version-name', "versionName='0.10-debug'", "versionName='0.9-debug'")]:
+for label, current, stale in [('version-code', "versionCode='11'", "versionCode='10'"),
+                               ('version-name', "versionName='0.11-debug'", "versionName='0.10-debug'")]:
     assert current_badging.count(current)==1,'unique version fixture'
     badging.write_text(current_badging.replace(current,stale));bind()
     run(label,False,'AssertionError: '+current)
     badging.write_text(current_badging);bind()
 run('version-restored',True)
+library_tree=reports/'manifest-tree.txt';library_original=library_tree.read_text()
+for label,bad in [('library-required',library_original.replace('android:required=false','android:required=true')),
+                  ('library-name',library_original.replace('libOpenCL.so','libvulkan.so'))]:
+    library_tree.write_text(bad);bind();run(label,False,'Optional OpenCL native-library policy mismatch')
+    library_tree.write_text(library_original);bind()
+run('library-restored',True)
 original=apk.read_bytes()
 # Missing runtime must fail even when report binding is recomputed for that APK.
 with zipfile.ZipFile(apk) as z: entries = {n:z.read(n) for n in z.namelist()}

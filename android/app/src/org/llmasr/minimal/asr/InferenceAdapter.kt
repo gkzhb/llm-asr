@@ -13,6 +13,8 @@ class InferenceAdapter(private val store: RuntimeLogStore?, private val readines
     interface Session {
         @Throws(Exception::class) fun enter(): Any
         @Throws(Exception::class) fun finish(token: Any, success: Boolean)
+        fun loadsPerRequest(token: Any): Boolean = false
+        fun executionReport(token: Any): org.llmasr.minimal.model.InferenceBackend.Report? = null
     }
     fun interface Readiness { @Throws(IOException::class) fun requireReady() }
     fun interface Library { fun load() }
@@ -28,11 +30,13 @@ class InferenceAdapter(private val store: RuntimeLogStore?, private val readines
             phases.accessCompleted()
             failure = "native-runtime"
             if (session == null) library!!.load()
-            else { token = session.enter(); phases.residentReady() }
+            else { token = session.enter(); if (!session.loadsPerRequest(token!!)) phases.residentReady() }
             val output = nativeBridge!!.invokeWithListener(config, wav, language, cache, phases)
             if (output == null) { failure = "native-null"; throw IOException("Native returned null") }
             failure = "parse-failed"
-            val result = parse(output)
+            val parsed = parse(output)
+            val report = token?.let { session!!.executionReport(it) }
+            val result = if (report == null) parsed else parsed.withExecutionReport(report)
             val completed = token
             if (completed != null) { session!!.finish(completed, true); token = null }
             phases.returned()

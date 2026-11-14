@@ -210,7 +210,7 @@ def contracts(classpath, evidence):
     require(stdlib.is_file(), 'fixed stdlib missing')
     mutations = (
         ('asr/NativeResponse.kt', 'const val MAX_TOKENS = 128', 'const val MAX_TOKENS = 129',
-         'NativeResponseTest', 'check 22'),
+         'NativeResponseTest', 'check 32'),
         ('transcription/ResultState.java', 'snapshot.clearEpoch == clearEpoch', 'true',
          'TextExportSafetyTest', 'clear before write admission must cause ZERO provider opens'),
         ('transcription/TextExportController.kt', '            throw closing\n', '            return\n',

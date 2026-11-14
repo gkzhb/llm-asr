@@ -13,6 +13,17 @@ class NativeResponseTest {
         @JvmStatic @Throws(Exception::class) @Suppress("UNUSED_PARAMETER")
         fun main(args: Array<String>?) {
             val good = NativeResponse.parse(bytes("3.14 0.27 42\n<asr_text>Hello world.<|im_end|>"))
+            check(good.executionReport == null) // old parser never invents runtime evidence
+            val report = org.llmasr.minimal.model.InferenceBackend.Report.parse(
+                bytes("v1 opencl opencl cpu oneshot 1"), org.llmasr.minimal.model.InferenceBackend.OPENCL)
+            val attached = good.withExecutionReport(report)
+            check(attached !== good && attached.raw == good.raw && attached.executionReport === report)
+            for (invalid in arrayOf<ByteArray?>(null, bytes("v1 opencl cpu cpu oneshot 1"), bytes("v1 opencl opencl cpu oneshot 1\n"), bytes("driver/private"))) {
+                var rejected = false
+                try { org.llmasr.minimal.model.InferenceBackend.Report.parse(invalid, org.llmasr.minimal.model.InferenceBackend.OPENCL) }
+                catch (expected: java.io.IOException) { rejected = true; check(!expected.toString().contains("driver/private")) }
+                check(rejected)
+            }
             check(good.loadSeconds == 3.14)
             check(good.inferenceSeconds == 0.27)
             check(good.generatedTokens == 42)

@@ -1,5 +1,12 @@
 # 首版离线语音输入法（Phase13）
 
+## lz8 CPU / OpenCL candidate（待 native/full gate）
+
+设置保存失败的持久化不确定状态不同于 GPU 资源 POISONED：前者禁止后续准备/录音/推理，提示到设置明确选择并重试；共享 worker 读取并确认重写成功后可恢复，即使选择原已发布后端也须实际确认保存。不能声称 commit false/throw 自动回滚，重启可能读取已变化值，内存 reread 不证明落盘。后者资源 quarantine 仍必须完整进程重启。
+
+App/IME 共用持久后端与 worker binding，请求中不重读偏好。OpenCL PREPARED 每次重新加载，耗时/内存可能增加，CPU 音频与算子 fallback 可能；actual mismatch 明确失败，无静默 CPU 成功。未确认完成时完整 quarantine/全局 poison 重启提示跨会话保留，新录音/重试拒绝，完整进程重启后选 CPU。原权限、敏感输入框、预览确认/取消和私人日志策略保持；无 GPU/设备/性能验收。
+
+
 ## 目标与版本
 
 首版输入法历史目标为 `0.4-ime-debug`（versionCode 4）。当前 llm-asr-5r5 按用户新要求增加文字历史与提前录音，版本声明从 `8 / 0.8-debug` 递增为 `9 / 0.9-debug`。当前文档是实施/验收契约，**不代表功能已完整构建、提交交付或实机通过**。

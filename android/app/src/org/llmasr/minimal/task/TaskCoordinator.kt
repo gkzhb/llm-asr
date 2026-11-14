@@ -15,6 +15,11 @@ class TaskCoordinator(executor: Executor?) {
     fun interface Task { @Throws(Exception::class) fun run() }
     fun interface Listener { fun onChange() }
     private val running = AtomicBoolean()
+    private val poisoned = AtomicBoolean()
+    /** Execution can finish while native resource ownership remains quarantined. */
+    fun isPoisoned(): Boolean = poisoned.get()
+    fun poison() { if (poisoned.compareAndSet(false, true)) notifyChanged() }
+    fun poisonStatus(): String = if (isPoisoned()) RESTART_REQUIRED else ""
     private val executor: Executor
     private val listeners = CopyOnWriteArrayList<Listener>()
     @Volatile private var idle = CountDownLatch(0)
@@ -29,10 +34,12 @@ class TaskCoordinator(executor: Executor?) {
 
     fun addListener(listener: Listener?) { if (listener != null) listeners.addIfAbsent(listener) }
     fun removeListener(listener: Listener?) { listeners.remove(listener) }
-    fun isBusy(): Boolean = running.get()
+    fun isBusy(): Boolean = running.get() || poisoned.get()
     @Throws(InterruptedException::class)
     fun awaitFree() {
+        if (poisoned.get()) throw IllegalStateException(RESTART_REQUIRED)
         if (!idle.await(5, TimeUnit.SECONDS)) throw IllegalStateException("task did not finish within 5s")
+        if (poisoned.get()) throw IllegalStateException(RESTART_REQUIRED)
     }
     fun submit(task: Task?): Boolean = submit(task, Runnable {})
     fun submit(task: Task?, admitted: Runnable?): Boolean = submit(task, admitted, Runnable {})
@@ -40,7 +47,8 @@ class TaskCoordinator(executor: Executor?) {
     fun submit(task: Task?, admitted: Runnable?, abandoned: Runnable?): Boolean {
         if (task == null || admitted == null || abandoned == null)
             throw IllegalArgumentException("task/admission/abandon required")
-        if (!running.compareAndSet(false, true)) return false
+        if (poisoned.get() || !running.compareAndSet(false, true)) return false
+        if (poisoned.get()) { running.set(false); return false }
         val completion = CountDownLatch(1)
         idle = completion
         val released = AtomicBoolean()
@@ -49,7 +57,7 @@ class TaskCoordinator(executor: Executor?) {
             admitted.run()
             notifyChanged()
             executor.execute {
-                try { task.run() }
+                try { if (poisoned.get()) abandoned.run() else task.run() }
                 catch (e: Exception) { throw RuntimeException("Unreported task failure", e) }
                 finally { finish.run() }
             }
@@ -64,7 +72,9 @@ class TaskCoordinator(executor: Executor?) {
     }
     fun <T> withOwnership(work: Supplier<T>?): T {
         if (work == null) throw IllegalArgumentException("work required")
+        if (poisoned.get()) throw IllegalStateException(RESTART_REQUIRED)
         if (!running.compareAndSet(false, true)) throw IllegalStateException("已有任务执行中，请等待。")
+        if (poisoned.get()) { running.set(false); throw IllegalStateException(RESTART_REQUIRED) }
         val completion = CountDownLatch(1)
         idle = completion
         try { return work.get() }
@@ -73,6 +83,9 @@ class TaskCoordinator(executor: Executor?) {
     private fun release(completion: CountDownLatch) {
         running.set(false)
         try { notifyChanged() } finally { completion.countDown() }
+    }
+    companion object {
+        const val RESTART_REQUIRED = "OpenCL 完成状态未确认；本进程推理已禁用，资源未确认释放。请完整重启应用进程后选择 CPU；返回首页或重建界面不能恢复。"
     }
     private fun notifyChanged() {
         for (listener in listeners) {

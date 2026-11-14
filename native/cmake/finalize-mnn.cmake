@@ -10,6 +10,18 @@ endif()
 # consume its OBJECT targets, not its DSO or a static build with different defines.
 add_library(qwen_mnn_dummy OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/cmake/dummy.cpp")
 set(qwen_objects ${MNN_OBJECTS_TO_LINK} $<TARGET_OBJECTS:qwen_mnn_dummy>)
+# Candidate target ownership ledger; exact generated closure is reviewed at the
+# separately authorized configure gate, never guessed from a historical count.
+set(qwen_target_entries "")
+foreach(qwen_expr IN LISTS MNN_OBJECTS_TO_LINK)
+    if(NOT qwen_expr MATCHES "^\\$<TARGET_OBJECTS:([^>]+)>$")
+        message(FATAL_ERROR "Unrecognized MNN object target expression")
+    endif()
+    set(qwen_target "${CMAKE_MATCH_1}")
+    string(APPEND qwen_target_entries "${qwen_target}\t$<JOIN:$<TARGET_OBJECTS:${qwen_target}>,\n${qwen_target}\t>\n")
+endforeach()
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qwen-target-object-paths.txt"
+    CONTENT "${qwen_target_entries}qwen_mnn_dummy\t$<JOIN:$<TARGET_OBJECTS:qwen_mnn_dummy>,\nqwen_mnn_dummy\t>\n")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qwen-objects.txt"
     CONTENT "$<JOIN:${qwen_objects},\n>\n")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -23,6 +35,8 @@ add_custom_command(
         --output "${CMAKE_CURRENT_BINARY_DIR}/artifact/libqwen_asr_jni.so"
     DEPENDS ${qwen_objects} "${QWEN_LINK_SCRIPT}" "${QWEN_JNI_SOURCE}" "${QWEN_JNI_HEADER}"
             "${CMAKE_CURRENT_LIST_DIR}/../apk/model_graph_policy.h"
+            "${CMAKE_CURRENT_LIST_DIR}/../object-inventory.json"
+            "${CMAKE_CURRENT_LIST_DIR}/../../scripts/native_object_inventory.py"
     VERBATIM)
 add_custom_target(qwen_asr_artifact DEPENDS
     "${CMAKE_CURRENT_BINARY_DIR}/artifact/libqwen_asr_jni.so"

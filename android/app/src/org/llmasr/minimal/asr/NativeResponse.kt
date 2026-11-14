@@ -16,8 +16,11 @@ class NativeResponse private constructor(
     @JvmField val inferenceSeconds: Double,
     @JvmField val generatedTokens: Int,
     @JvmField val raw: String,
-    @JvmField val display: String
+    @JvmField val display: String,
+    @JvmField val executionReport: org.llmasr.minimal.model.InferenceBackend.Report? = null
 ) {
+    fun withExecutionReport(report: org.llmasr.minimal.model.InferenceBackend.Report): NativeResponse =
+        NativeResponse(loadSeconds, inferenceSeconds, generatedTokens, raw, display, report)
     companion object {
         const val MAX_TOKENS = 128
 

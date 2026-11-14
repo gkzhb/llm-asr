@@ -239,16 +239,18 @@ class AsrImeService : InputMethodService() {
             ImeController.UiState.OTHER_BUSY -> "应用或上一会话处理中"
             else -> if (presentation?.hasPreview == true) "检查预览后输入" else "点录音开始 · 最长30秒"
         }
-        status!!.setText(if (controller == null) setupError else if (presentation?.ownsTask == true) stage + (if (allowed && presentation.detail.isNotEmpty()) "\n" + presentation.detail else "")
+        val poisoned = graph?.coordinator()?.isPoisoned() == true
+        val settingsUncertain = graph?.modelAccess()?.settingsStatus().orEmpty()
+        status!!.setText(if (poisoned) graph!!.coordinator()!!.poisonStatus() else if (settingsUncertain.isNotEmpty()) settingsUncertain else if (controller == null) setupError else if (presentation?.ownsTask == true) stage + (if (allowed && presentation.detail.isNotEmpty()) "\n" + presentation.detail else "")
             else if (!allowed) "此输入框不可录音，请切换到普通输入框。"
             else if (!permitted()) "请在App授权麦克风；授权不开始录音。"
             else if (state != ImeController.UiState.ERROR && !wired) "模型管理不可用，请打开App检查安装。"
             else stage + (if (presentation?.detail?.isNotEmpty() == true) "\n" + presentation.detail else ""))
         preview!!.setText(if (allowed) session!!.preview() else "")
-        record!!.setEnabled(allowed && isInputViewShown && permitted() && !busy && wired)
+        record!!.setEnabled(!poisoned && settingsUncertain.isEmpty() && allowed && isInputViewShown && permitted() && !busy && wired)
         stop!!.setEnabled(allowed && state == ImeController.UiState.RECORDING && controller!!.capturing())
         cancel!!.setEnabled(alive && controller != null && state != ImeController.UiState.CANCELLING)
-        commit!!.setEnabled(allowed && !busy && presentation?.hasPreview == true)
+        commit!!.setEnabled(!poisoned && allowed && !busy && presentation?.hasPreview == true)
         semantics(record!!, if (confirmRerecord) "确认丢弃预览并录音" else if (state == ImeController.UiState.ERROR) "重试录音" else if (presentation?.hasPreview == true) "重新录音" else "开始录音")
         semantics(cancel!!, when (state) {
             ImeController.UiState.PREPARING -> "取消准备并丢弃"

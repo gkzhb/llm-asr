@@ -9,6 +9,11 @@ ROOT_BASE = Path(__file__).resolve().parents[1] / 'android/app/src/org/llmasr/mi
 # hide a forbidden reference later in the file.
 IGNORED = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|//[^\n]*|/\*.*?\*/', re.S)
 
+def require_architecture(condition, diagnostic):
+    if not condition:
+        raise AssertionError(diagnostic)
+
+
 PACKAGE_MAP = {
     'AppGraph': '', 'MainActivity': '', 'AsrImeService': '',
     'ModelManagementActivity': '', 'LogsActivity': '',
@@ -17,7 +22,7 @@ PACKAGE_MAP = {
     'RecordingControl': 'audio', 'ForegroundRecorder': 'audio',
     'ModelEntry': 'model', 'ModelManifest': 'model', 'ModelReports': 'model',
     'ModelSource': 'model', 'ModelRepository': 'model', 'ModelReadiness': 'model',
-    'ModelAccess': 'model', 'ModelResidency': 'model', 'ModelVerification': 'model', 'AndroidModelVerificationIo': 'model',
+    'InferenceBackend': 'model', 'ModelAccess': 'model', 'ModelResidency': 'model', 'ModelVerification': 'model', 'AndroidModelVerificationIo': 'model',
     'ModelProviderBoundary': 'model', 'SafModelSource': 'model',
     'FixedModelPackage': 'model', 'ModelZipArchive': 'model', 'ModelZipSource': 'model', 'SafModelZipSource': 'model',
     'ModelPackagePolicy': 'model', 'ModelDeployment': 'model', 'ModelCatalog': 'model',
@@ -52,7 +57,7 @@ def path_of(name):
     sub = PACKAGE_MAP[name]
     base = ROOT_BASE / sub / name
     matches = [p for p in (base.with_suffix('.java'), base.with_suffix('.kt')) if p.is_file()]
-    assert len(matches) == 1, f'missing/duplicate JVM source for {name}'
+    require_architecture(len(matches) == 1, f'missing/duplicate JVM source for {name}')
     return matches[0]
 
 def references(source):
@@ -60,8 +65,8 @@ def references(source):
 
 def check_model(source):
     forbidden = references(source) & {'ModelManagementState', 'ModelManagementActivity', 'ModelManagementController', 'AppGraph'}
-    assert not forbidden, 'model core references presentation/wiring: ' + str(forbidden)
-for name in ['ModelReports', 'ModelRepository', 'ModelReadiness', 'ModelAccess', 'ModelResidency', 'ModelVerification', 'ModelManifest', 'ModelEntry', 'ModelSource', 'FixedModelPackage', 'ModelPackagePolicy', 'ModelDeployment', 'ModelCatalog', 'ModelZipArchive', 'ModelZipSource']:
+    require_architecture(not forbidden, 'model core references presentation/wiring: ' + str(forbidden))
+for name in ['InferenceBackend', 'ModelReports', 'ModelRepository', 'ModelReadiness', 'ModelAccess', 'ModelResidency', 'ModelVerification', 'ModelManifest', 'ModelEntry', 'ModelSource', 'FixedModelPackage', 'ModelPackagePolicy', 'ModelDeployment', 'ModelCatalog', 'ModelZipArchive', 'ModelZipSource']:
     check_model(path_of(name).read_text())
 check_model('/* ModelManagementState */ String text="https://x/ModelManagementState";')
 for bad in ['ModelManagementState state;', 'org.llmasr.minimal.ModelManagementState.Snapshot s;',
@@ -76,10 +81,10 @@ def check_task(source):
     forbidden = references(source) & {'AppState', 'AppRequestPolicy', 'Reports', 'State',
         'setLastText', 'setLastStatus', 'lastText', 'lastStatus', 'verified', 'setVerified',
         'MAINTENANCE', 'INFERENCE', 'MODEL_OPERATION', 'inferenceReported', 'writePending', 'writeFailure'}
-    assert not forbidden, 'generic task mechanism references App policy: ' + str(forbidden)
+    require_architecture(not forbidden, 'generic task mechanism references App policy: ' + str(forbidden))
 def check_private_feature(source):
     forbidden = references(source) & {'AppState', 'AppRequestPolicy', 'appState', 'NO_REPORTS', 'PrivateState'}
-    assert not forbidden, 'private feature references App state/report policy: ' + str(forbidden)
+    require_architecture(not forbidden, 'private feature references App state/report policy: ' + str(forbidden))
 for name in ['RequestRunner', 'TaskCoordinator']:
     check_task(path_of(name).read_text())
 for name in ['ImeController', 'ModelManagementController', 'AsrImeService', 'ModelManagementActivity']:
@@ -93,15 +98,15 @@ for guard, fixture in [(check_task, 'state.setLastText("");'),
     except AssertionError: pass
     else: raise AssertionError('R2 dependency guard accepted forbidden fixture')
 graph = path_of('AppGraph').read_text()
-assert 'state::notifyChange' not in graph
+require_architecture('state::notifyChange' not in graph, 'architecture contract assertion')
 for name in ['MainActivity', 'AsrImeService', 'ModelManagementActivity']:
     source = path_of(name).read_text()
     listener_receiver = 'coordinator()!!.' if path_of(name).suffix == '.kt' else 'coordinator().'
-    assert listener_receiver + 'addListener(' in source and listener_receiver + 'removeListener(' in source
-    assert ('WeakReference<' in source or 'WeakReference(' in source) and re.search(r'main\.post(?:Delayed)?\(this', source)
-assert 'TaskKind.INFERENCE' in path_of('ImeController').read_text()
-assert 'TaskKind.MAINTENANCE' not in path_of('ImeController').read_text()
-assert not (references(path_of('AppState').read_text()) & {'ModelReadiness', 'verified', 'setVerified'})
+    require_architecture(listener_receiver + 'addListener(' in source and listener_receiver + 'removeListener(' in source, 'architecture contract assertion')
+    require_architecture(('WeakReference<' in source or 'WeakReference(' in source) and re.search(r'main\.post(?:Delayed)?\(this', source), 'architecture contract assertion')
+require_architecture('TaskKind.INFERENCE' in path_of('ImeController').read_text(), 'architecture contract assertion')
+require_architecture('TaskKind.MAINTENANCE' not in path_of('ImeController').read_text(), 'architecture contract assertion')
+require_architecture(not (references(path_of('AppState').read_text()) & {'ModelReadiness', 'verified', 'setVerified'}), 'architecture contract assertion')
 print('PASS R2 mechanism/policy/private-feature boundaries, direct lifecycle wiring and negative fixtures (lexical, not Android runtime)')
 
 # R3: feature orchestration must not own JNI, JSON or graph assembly.
@@ -112,7 +117,7 @@ def require_adapter_contract(condition, diagnostic):
 def check_inference_caller(source):
     forbidden = references(source) & {'MainActivity', 'JniNativeTranscription', 'System', 'loadLibrary',
         'JSONObject', 'JSONArray', 'MessageDigest', 'ReportWriterImpl', 'AppGraph'}
-    assert not forbidden, 'inference caller owns infrastructure: ' + str(forbidden)
+    require_architecture(not forbidden, 'inference caller owns infrastructure: ' + str(forbidden))
     require_adapter_contract(adapter_constructions(source) == 0, 'inference caller must not construct adapter')
 
 def adapter_constructions(source):
@@ -135,7 +140,7 @@ check_inference_caller('val injected: InferenceAdapter? = null // InferenceAdapt
 graph_kotlin = path_of('AppGraph').suffix == '.kt'
 ASSEMBLY = [
     ('new InferenceAdapter(logStore, access::requireResidentReady,', 'InferenceAdapter(logStore, access::requireResidentReady,'),
-    ('null, bridge, new InferenceAdapter.Session()', 'null, bridge, object : InferenceAdapter.Session'),
+    ('null, bridge, new InferenceAdapter.Session()', 'null, checkedBridge, object : InferenceAdapter.Session'),
     ('inference, new AppReportWriter(opCtx)', 'inference, AppReportWriter(opCtx)'),
     ('logStore, logWorker, inference)', 'logStore, logWorker, inference)'),
     ('new ImeBackend(context, modelRepository, inference, modelAccess)', 'ImeBackend(context, modelRepository, inference, modelAccess!!)'),
@@ -163,22 +168,22 @@ for kotlin in [False, True]:
             require_adapter_contract(str(failure) == 'graph must construct exactly one inference adapter', 'wrong duplicate/missing constructor rejection')
         else: raise AssertionError('assembly constructor missing/duplicate accepted')
     check_assembly(valid + '\n// InferenceAdapter(null,a,b,c)\nString note = "InferenceAdapter(a,b,c,d)";', kotlin)
-assert ('graph!!.imeBackend()' if path_of('AsrImeService').suffix == '.kt' else 'graph.imeBackend()') in path_of('AsrImeService').read_text()
+require_architecture(('graph!!.imeBackend()' if path_of('AsrImeService').suffix == '.kt' else 'graph.imeBackend()') in path_of('AsrImeService').read_text(), 'architecture contract assertion')
 main = references(path_of('MainActivity').read_text())
-assert not main & {'native', 'transcribe', 'transcribeWithListener', 'invokeTranscribe', 'invokeTranscribeWithListener'}
+require_architecture(not main & {'native', 'transcribe', 'transcribeWithListener', 'invokeTranscribe', 'invokeTranscribeWithListener'}, 'architecture contract assertion')
 jni = path_of('JniNativeTranscription').read_text()
-assert 'implements NativeTranscription' in jni and 'loadLibrary' not in references(jni)
-assert 'if (listener == null) return transcribe(config, wav, language, cache);' in jni
-assert 'return transcribeWithListener(config, wav, language, cache, listener);' in jni
+require_architecture('implements NativeTranscription' in jni and 'loadLibrary' not in references(jni), 'architecture contract assertion')
+require_architecture('if (listener == null) return transcribe(config, wav, language, cache);' in jni, 'architecture contract assertion')
+require_architecture('return transcribeWithListener(config, wav, language, cache, listener);' in jni, 'architecture contract assertion')
 operation = path_of('AsrOperation').read_text()
 operation_kotlin = path_of('AsrOperation').suffix == '.kt'
-assert operation.count('class AsrOperation(' if operation_kotlin else 'public AsrOperation(') == 1
-assert ('AppRequestPolicy(reports, StateImpl())' if operation_kotlin else 'new AppRequestPolicy(reports, new StateImpl())') in operation
+require_architecture(operation.count('class AsrOperation(' if operation_kotlin else 'public AsrOperation(') == 1, 'architecture contract assertion')
+require_architecture(('AppRequestPolicy(reports, StateImpl())' if operation_kotlin else 'new AppRequestPolicy(reports, new StateImpl())') in operation, 'architecture contract assertion')
 ordered_parts = (['reports!!.writeSuccess(ctx, r, wav, seconds, language, source)', 'ctx.inferenceReported = true', 'appState.setLastText(r.display)']
                  if operation_kotlin else ['reports.writeSuccess(ctx, r, wav, seconds, language, source);', 'ctx.inferenceReported = true;', 'appState.setLastText(r.display);'])
 def check_report_order(text):
     positions = [text.index(part) for part in ordered_parts]
-    assert positions == sorted(positions), 'report before inferenceReported before text'
+    require_architecture(positions == sorted(positions), 'report before inferenceReported before text')
 check_report_order(operation)
 try:
     check_report_order(operation.replace(ordered_parts[0], ordered_parts[2], 1))
@@ -203,19 +208,22 @@ ALLOWED = {
 
 def check_package(package, text):
     refs = references(text)
-    destinations = {pkg_of(name) for name in refs & PACKAGE_MAP.keys()}
+    # The sole new cross-edge is the pure finite backend/report value owner;
+    # ASR must still not acquire catalog/repository/deployment authority.
+    checked_refs = refs - {'InferenceBackend'} if package == 'asr' else refs
+    destinations = {pkg_of(name) for name in checked_refs & PACKAGE_MAP.keys()}
     forbidden = destinations - {package} - ALLOWED[package]
-    assert not forbidden, f'{package} forbidden dependencies: {sorted(forbidden)}'
+    require_architecture(not forbidden, f'{package} forbidden dependencies: {sorted(forbidden)}')
     # Wildcard local imports hide class names from lexical edge analysis.
-    assert not re.search(r'import\s+org\.llmasr\.minimal[\w.]*\.\*', text)
+    require_architecture(not re.search(r'import\s+org\.llmasr\.minimal[\w.]*\.\*', text), 'architecture contract assertion')
 
 actual = list(ROOT_BASE.rglob('*.java')) + list(ROOT_BASE.rglob('*.kt'))
-assert len(actual) == len(PACKAGE_MAP)
-assert {p.resolve() for p in actual} == {path_of(n).resolve() for n in PACKAGE_MAP}
+require_architecture(len(actual) == len(PACKAGE_MAP), 'architecture contract assertion')
+require_architecture({p.resolve() for p in actual} == {path_of(n).resolve() for n in PACKAGE_MAP}, 'architecture contract assertion')
 for name in PACKAGE_MAP:
     text = path_of(name).read_text()
     expected = 'org.llmasr.minimal' + ('.' + PACKAGE_MAP[name] if PACKAGE_MAP[name] else '')
-    assert re.search(r'^package\s+' + re.escape(expected) + r'(?:;|\s*$)', text, re.M)
+    require_architecture(re.search(r'^package\s+' + re.escape(expected) + r'(?:;|\s*$)', text, re.M), 'architecture contract assertion')
     check_package(pkg_of(name), text)
 
 negatives = [('model', 'ModelManagementState'), ('ime', 'AppState'),

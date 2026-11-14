@@ -16,7 +16,8 @@ ARCHIVES = {
     'kleidiai': ('kleidiai-v1.16.0.tar.gz', '57b0a95c559ec6a4b1460bc742af600bfb6cdff8dc39154b376c25347d7b0891'),
 }
 PATCHES = ['mnn-p0.patch', 'mnn-whisper-periodic-hann.patch', 'mnn-asr-boundary-positions.patch',
-           'mnn-asr-request-cleanup.patch']
+           'mnn-asr-request-cleanup.patch', 'mnn-asr-primary-runtime.patch',
+           'mnn-asr-opencl-isolation.patch']
 
 
 def sha(path):

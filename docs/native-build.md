@@ -1,5 +1,20 @@
 # M2 显式 MNN/JNI 原生构建
 
+## lz8 CPU / OpenCL candidate（待 native/full gate）
+
+源码身份已按独立审查的精确提议采纳：`native/source-lock.json` SHA `c4dff5f51d67d960dda3999ce26ae2efc6394daf69f6f0d121a784d0fc9961c2`，MNN tree `273adeb763bf425a97708137c49448db6e2452e95b7282b12c9784be9dc32ebb`；原 revision/归档/四补丁与 KleidiAI 不变，追加 primary/isolation 两补丁。此阶段仅授权 unchanged strict preparer 的 fresh canonical 源准备与 configure-only；生产脚本明确设置 `MNN_LLM_BUILD_DEMO=OFF`、`MNN_LLM_BUILD_TEST=OFF`、`BUILD_MLS=OFF`，与已审 bootstrap 配置一致。canonical 库存仍是未采纳提议；源码锁采纳不等于 native 二进制 SHA、库存、最终链接、APK 或设备通过，旧时点证据保持历史。
+
+R1 最终构建契约：本项目 patched MNN 必须显式 `MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS=ON`；省略或 OFF 在受影响 targets 前以 required-ON 诊断终止，不承诺同一 patched tree 默认 OFF 可构建。不影响原上游归档/revision/旧 prepared roots。异常模式/codegen 预期变化如实记录，不能称字节相同或零影响；CPU 数学/调度/cleanup/cache 语义保持。仅 standalone policy probe 验证此条款，真实所有 TU 仍待后续 native gate。
+
+R1–R5 源码修复：`MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS=ON` 明确用于 Android 与 changed-ABI host；MNN 顶层目录在 core/Math/Utils/backend targets 前对全部 CXX 加 `-fexceptions` 覆盖原 `-fno-exceptions`，其余 CPU/math flags 不改，真实逐 TU 命令仍待 configure/compile 审计。Terminal cache export 在销毁提交前执行可失败准备，并标记 manager 析构不得重复分配；失败完整图保留。普通 CPU cache 路径不改。Terminal executor 使用实例原 map 引用遍历，不复制 RuntimeInfo。库存 schema2 分开完整 configured targets/compileunits 和有序 linked OBJECT 子集，非链接 dummy/demo 必须具明确 owner/type/source/compiler/reason，严格校验逐 unit argv/exception/language/defines/includes、compilegroups/effectiveconfig/headers-kernels closure；不能把当前元数据 hash 当批准策略。DRAFT 未采纳仍禁止链接。
+
+候选两个额外 patch：actual-primary 验证实际 RuntimeManager/BACKENDS；OpenCL isolation 在 module/pool 销毁前停止 host async/worker 并检查 main/tuning/record/private GEMM distinct queue。Scope.hpp 仅两处 insertion/depth 提交顺序修复。CPU 原 cleanup/math 不改。OpenCL 固定 buffer+record+FAST，CPU 音频、算子可 fallback，非全 GPU/加速证明。
+
+确认完成才消耗实例；未确认则完整预分配 engine/executor/request graph quarantine，native/JVM sticky POISONED，有限错误返回，禁止自动恢复/CPU fallback。新源根 `.work/lz8-native/sources`，host `.work/lz8-native/host-build` 需另授 fresh bootstrap。source-lock/tree/native SHA/完整 target-source-object ledger 分别审计采纳，`native/object-inventory.json` DRAFT 时 link 拒绝；禁止猜对象数或旧对象替当前。旧 prepared/build/reports 不回写。
+
+
+编译器身份与普通输入路径分开审计：显式 profile 必须批准 compiler literal path、固定 toolchain root、逐跳 `readlink` 文本、最终常规文件路径及二进制 SHA；实际 argv 不改写为 resolved path。仅这些已批准 compiler alias 可逐跳验证，源码/build/object/include/input 的 symlink/traversal 拒绝保持不变。固定 Nix 工具链的来源、目录所有权与不可变性属于外部信任前提；此检查不声称抵抗可并发改写工具链目录的宿主攻击者，也不执行 profile 指定的编译器来验证身份。临时提议 profile 测试通过不等于独立采纳。
+
 ## B request cleanup 正式源码接线（未完成native身份交付）
 
 本轮按官方正常复用合同，将`patches/mnn-asr-request-cleanup.patch`由旧10成员简化为Llm/Omni/Tokenizer精确6成员；撤销新增Module/StaticModule四成员API及descriptor/Command/geometry强清，恢复原三数学patch后字节。新patch SHA `059521069394f08ac0a89bdd2d82aa605dd39fc537a0cc6c1b5de1d0450c8392`，MNN tree `cdf16da6e5bd5c66095ac9796d385e58267c3dc6b37f5548f37dc15c68069626`；锁由旧完整库存替换已解释6成员/恢复4成员推导，再由fresh四patch原子prepare独立核实，不盲接受扫描结果。revision/原归档/三数学patch不变。`prepare-native-sources.py`精确核lock.patches，缺/多/错映射拒绝，原archive/tree/symlink门槛保留。新稳定根`.work/native-session-reuse/sources`供app/root JNI共同消费；旧native-m2/native-resident-b及其build/证据冻结。StaticModule/CPUAttention observer friend仅在新host测试副本，不纳生产锁。

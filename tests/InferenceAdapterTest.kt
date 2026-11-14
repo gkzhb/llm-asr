@@ -123,6 +123,31 @@ class InferenceAdapterTest {
             check(f.readiness == 2 && f.libraries == 2 && f.calls == 2, "same adapter performs readiness/load each request"); check(f.callbacks[0] !== f.callbacks[1], "shared adapter retains no request listener")
             for (i in 0 until 14) { val e = f.store.snapshot()[i]; check(e.requestId!!.equals(if (i < 7) app else ime) && e.source == if (i < 7) RuntimeLogSource.APP else RuntimeLogSource.IME, "shared instance keeps APP/IME request attribution") }
         }
+        private fun oneShotSessionReport() {
+            for (valid in arrayOf(true, false)) {
+                val store = RuntimeLogStore()
+                val owned = Any(); var finished: Boolean? = null
+                val adapter = InferenceAdapter(store, {}, null, NativeTranscription { _, _, _, _, listener ->
+                    for (phase in 1..4) listener!!.onPhase(phase)
+                    "0.25 0.5 2\npublic".toByteArray(StandardCharsets.UTF_8)
+                }, object : InferenceAdapter.Session {
+                    override fun enter(): Any = owned
+                    override fun loadsPerRequest(token: Any): Boolean { check(token === owned, "captured one-shot lease"); return true }
+                    override fun executionReport(token: Any): InferenceBackend.Report = InferenceBackend.Report.parse(
+                        (if (valid) "v1 opencl opencl cpu oneshot 1" else "v1 opencl cpu cpu oneshot 1").toByteArray(StandardCharsets.US_ASCII), InferenceBackend.OPENCL)
+                    override fun finish(token: Any, success: Boolean) { finished = success }
+                })
+                if (valid) {
+                    val result = adapter.transcribe(RuntimeLogSource.APP, UUID.randomUUID().toString(), "c", "w", "Chinese", "k")
+                    check(result.executionReport?.disposed == true && finished == true, "one-shot response actual report before success")
+                    sequence(store, MODEL_ACCESS_STARTED, MODEL_ACCESS_COMPLETED, MODEL_LOAD_STARTED, MODEL_LOAD_COMPLETED, INFERENCE_STARTED, INFERENCE_COMPLETED, REQUEST_SUCCESS)
+                } else {
+                    try { adapter.transcribe(RuntimeLogSource.IME, UUID.randomUUID().toString(), "c", "w", "Chinese", "k"); throw AssertionError("CPU actual GPU success") }
+                    catch (expected: IOException) { check(finished == false, "bad runtime report must invalidate recipe before return") }
+                    noSuccess(store)
+                }
+            }
+        }
         private fun realReadiness() {
             val root = Files.createTempDirectory("inference-model-")
             try {
@@ -510,19 +535,20 @@ class InferenceAdapterTest {
                 check(!s.contains("NativeResponse.parse") && !s.contains("onTerminal") && !s.contains("new LoggingInferencePhaseListener"), "no duplicate caller orchestration " + caller)
             }
             val cpp = read(Paths.get("native/apk/asr_jni.cpp")); val notifier = cpp.substring(cpp.indexOf("struct PhaseNotifier"), cpp.indexOf("void throwFailure"))
-            check(notifier.contains("env->ExceptionCheck() || listener == nullptr") && notifier.contains("env->ExceptionCheck() || !onPhase"), "original pending exceptions bypass all JNI logging")
-            check(notifier.contains("GetMethodID(cls, \"onPhase\", \"(I)V\")") && notifier.contains("DeleteLocalRef(cls)"), "runtime method signature and class ref cleanup")
+            check(notifier.contains("env->ExceptionCheck() || !listener") && notifier.contains("env->ExceptionCheck() || !onPhase"), "original pending exceptions bypass all JNI logging")
+            check(notifier.contains("GetMethodID(cls,\"onPhase\",\"(I)V\")") && notifier.contains("DeleteLocalRef(cls)"), "runtime method signature and class ref cleanup")
             check(!cpp.contains("VALUES") && !cpp.contains("onTerminal") && !cpp.contains("notifier.terminal"), "no reflection/early terminal")
-            check(notifier.contains("onPhase = nullptr; // no later callbacks"), "throwing callback disables future success sequence")
-            ordered(cpp, "notifier.phase(PHASE_MODEL_LOAD_STARTED)", "LLM_ASR_ENGINE_FACTORY(c)", "fresh->set_config(settings)", "fresh->load()", "notifier.phase(PHASE_MODEL_LOAD_COMPLETED)", "notifier.phase(PHASE_INFERENCE_STARTED)", "LLM_ASR_RESPONSE(resident.get(),", "ctx->status!=LlmStatus::NORMAL_FINISHED", "resident->clearRequestState()", "notifier.phase(PHASE_INFERENCE_COMPLETED)", "env->NewByteArray(")
+            check(notifier.contains("onPhase=nullptr;"), "throwing callback disables future success sequence")
+            val request = cpp.substring(cpp.lastIndexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv* env"))
+            ordered(request, "notifier.phase(PHASE_MODEL_LOAD_STARTED)", "engine->load()", "notifier.phase(PHASE_MODEL_LOAD_COMPLETED)", "notifier.phase(PHASE_INFERENCE_STARTED)", "LLM_ASR_RESPONSE(engine,", "ctx->status!=LlmStatus::NORMAL_FINISHED", "resident->clearRequestState()", "notifier.phase(PHASE_INFERENCE_COMPLETED)", "bytes(env,result.str())")
             check(cpp.contains("if (!out || env->ExceptionCheck()) return nullptr;") && cpp.contains("if (env->ExceptionCheck()) { env->DeleteLocalRef(out); return nullptr; }"), "allocation/copy pending exception retained")
             check(cpp.contains("std::lock_guard<std::mutex> lock(engine_mutex)") && cpp.contains("EvictUnlessCommitted guard") && cpp.contains("~EvictUnlessCommitted() { if (!committed) evict(); }"), "mutex and default eviction guard preserved")
-            val settings = cpp.substring(cpp.indexOf("const std::string settings="), cpp.indexOf("if (!fresh->set_config"))
-            check(settings.contains("\\\"async\\\":false,\\\"sampler_type\\\":\\\"greedy\\\",\\\"max_new_tokens\\\":128,") && settings.contains("\\\"backend_type\\\":\\\"cpu\\\",\\\"thread_num\\\":2,\\\"tmp_path\\\":\\\"") && settings.contains("\\\"asr_language\\\":\\\""), "native fixed prepare settings/max tokens/CPU preserved")
+            val settings = cpp.substring(cpp.indexOf("std::string settings("), cpp.indexOf("void freshState"))
+            check(settings.contains("\\\"async\\\":false,\\\"sampler_type\\\":\\\"greedy\\\",\\\"max_new_tokens\\\":128,") && settings.contains("gpu?\"opencl\":\"cpu\"") && settings.contains("gpu?\"16\":\"2\"") && settings.contains("\\\"asr_language\\\":\\\""), "native fixed prepare settings/max tokens/CPU preserved")
             check(cpp.contains("(lang==\"auto\"?std::string(\"\"):lang)"), "auto explicitly empty per request")
-            check(cpp.contains("LLM_ASR_RESPONSE(resident.get(),\"<audio>\"+a+\"</audio>\",&raw)") && cpp.contains("result << 0.0") && cpp.contains("<< generated << \"\\n\" << text"), "warm zero-load input and result protocol unchanged")
+            check(request.contains("gpu?call->graph->prompt:\"<audio>\"+a+\"</audio>\"") && request.contains("double load=0") && request.contains("<<generated<<\"\\n\"<<text"), "warm zero-load input and result protocol unchanged")
             check(cpp.indexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv*,") < cpp.indexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribe(JNIEnv*"), "forward declaration before wrapper")
-            for (phase in InferencePhase.values()) check(cpp.contains("PHASE_" + phase.name + " = " + phase.code + ";"), "explicit ABI matches " + phase)
+            for (phase in InferencePhase.values()) check(cpp.contains("PHASE_" + phase.name + "=" + phase.code), "explicit ABI matches " + phase)
         }
         private fun ordered(source: String, vararg parts: String) { var at = -1; for (part in parts) { val next = source.indexOf(part, at + 1); check(next > at, "native boundary order " + part); at = next } }
         private fun read(path: Path): String = String(Files.readAllBytes(path), StandardCharsets.UTF_8)
@@ -537,6 +563,7 @@ class InferenceAdapterTest {
         fun main(args: Array<out String?>?) {
             group("App/IME validated result, task IDs, phase timestamps and monotonic durations", ::successAndTime)
             group("one shared adapter, lazy JNI construction and per-request APP/IME listeners", ::sharedInstance)
+            group("one-shot real load phases and immutable actual report failure", ::oneShotSessionReport)
             group("real ModelAccess explicit SHA/proof readiness and request rejection", ::realReadiness)
             group("readiness/library/native IOException RuntimeException LinkageError VM error identity", ::failureIdentity)
             group("null and malformed native protocol never request success", ::resultFailures)

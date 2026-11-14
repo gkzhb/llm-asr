@@ -7,28 +7,42 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
     interface Native {
         @Throws(Exception::class) fun prepare(config: String, cache: String): Double
         @Throws(Exception::class) fun release()
+        @Throws(Exception::class) fun prepare(config: String, cache: String, backend: InferenceBackend): Double {
+            if (backend != InferenceBackend.CPU) throw IOException("OpenCL 尚不可用，请选择 CPU")
+            return prepare(config, cache)
+        }
     }
     fun interface Worker { fun isWorker(): Boolean }
-    enum class State { EMPTY, LOADING, LOADED, ACTIVE, EVICTING }
-    data class Snapshot(val state: State, val pendingRelease: Boolean)
+    enum class State { EMPTY, LOADING, LOADED, PREPARED, ACTIVE, EVICTING, POISONED }
+    data class Snapshot @JvmOverloads constructor(val state: State, val pendingRelease: Boolean,
+        val backend: InferenceBackend = InferenceBackend.CPU, val primaryVerified: Boolean = false)
     private val monitor = Any()
     private var state = State.EMPTY
+    private var backend = InferenceBackend.CPU
+    private var poisoned = false
+    fun poison() { synchronized(monitor) { poisoned = true; pending = true; state = State.POISONED; generation = null } }
+    private fun healthy() { if (poisoned) throw IOException("推理资源未确认释放，请完整重启应用进程后选择 CPU") }
+    private fun readyState(): Boolean = state == State.LOADED || state == State.PREPARED
     private var generation: String? = null
     private var pending = false
     private var releaseEpoch = 0L
     private var maintenance = 0
     private var active: Any? = null
-    fun snapshot(): Snapshot = synchronized(monitor) { Snapshot(state, pending) }
+    fun snapshot(): Snapshot = synchronized(monitor) { Snapshot(state, pending, backend, !poisoned && (readyState() || state == State.ACTIVE)) }
     private fun workerOnly() { if (!worker.isWorker()) throw IOException("模型操作必须在共享工作线程执行") }
 
     @Throws(Exception::class)
-    fun prepare(nextGeneration: String, config: String, cache: String, validate: () -> Unit): Double {
+    fun prepare(nextGeneration: String, config: String, cache: String, validate: () -> Unit): Double =
+        prepare(nextGeneration, config, cache, InferenceBackend.CPU, validate)
+    @Throws(Exception::class)
+    fun prepare(nextGeneration: String, config: String, cache: String, nextBackend: InferenceBackend, validate: () -> Unit): Double {
         workerOnly()
         val admission = synchronized(monitor) {
+            healthy()
             if (pending || maintenance != 0 || state == State.LOADING || state == State.ACTIVE || state == State.EVICTING)
                 throw IOException("模型正在释放或维护")
-            val reuse = state == State.LOADED && generation == nextGeneration
-            val evictOld = state == State.LOADED && !reuse
+            val reuse = readyState() && generation == nextGeneration && backend == nextBackend
+            val evictOld = readyState() && !reuse
             // Capture the external release winner in the SAME admission critical
             // section. Internal generation eviction does not consume its epoch.
             val epoch = releaseEpoch
@@ -39,7 +53,7 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
         if (admission.first) {
             try {
                 validate()
-                synchronized(monitor) { if (pending || releaseEpoch != admission.third || maintenance != 0 || state != State.LOADED || generation != nextGeneration) throw IOException("模型准备期间已变化") }
+                synchronized(monitor) { if (pending || releaseEpoch != admission.third || maintenance != 0 || !readyState() || generation != nextGeneration || backend != nextBackend) throw IOException("模型准备期间已变化") }
                 return 0.0
             } catch (failure: Throwable) {
                 requestRelease()
@@ -55,16 +69,18 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
             }
         }
         try {
-            val seconds = native.prepare(config, cache)
+            val seconds = native.prepare(config, cache, nextBackend)
             if (!seconds.isFinite() || seconds < 0) throw IOException("模型准备返回无效")
             validate()
             synchronized(monitor) {
                 if (pending || releaseEpoch != admission.third || maintenance != 0) throw IOException("模型准备期间已请求释放")
-                generation = nextGeneration; state = State.LOADED
+                healthy()
+                generation = nextGeneration; backend = nextBackend
+                state = if (backend == InferenceBackend.OPENCL) State.PREPARED else State.LOADED
             }
             return seconds
         } catch (failure: Throwable) {
-            synchronized(monitor) { pending = true; state = State.EVICTING; generation = null }
+            synchronized(monitor) { pending = true; if (!poisoned) state = State.EVICTING; generation = null }
             try { drainRelease() } catch (secondary: Throwable) { suppress(failure, secondary) }
             throw failure
         }
@@ -72,7 +88,8 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
     @Throws(IOException::class)
     fun requireReady(expected: String) {
         synchronized(monitor) {
-            if (pending || maintenance != 0 || state != State.LOADED || generation != expected)
+            healthy()
+            if (pending || maintenance != 0 || !readyState() || generation != expected)
                 throw IOException("模型未加载，请到模型管理显式准备")
         }
     }
@@ -87,6 +104,7 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
     fun captureEpoch(): Long = synchronized(monitor) { releaseEpoch }
     @Throws(IOException::class)
     fun startEarlyCapture(epoch: Long, start: () -> Boolean): Boolean = synchronized(monitor) {
+        healthy()
         if (epoch != releaseEpoch || pending || maintenance != 0 || state == State.ACTIVE || state == State.EVICTING)
             throw IOException("模型正在释放或维护")
         start()
@@ -101,10 +119,11 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
     fun finish(token: Any, success: Boolean) {
         workerOnly()
         synchronized(monitor) {
+            healthy()
             if (active !== token || state != State.ACTIVE) throw IOException("模型请求租约失效")
             active = null
             if (!success) { pending = true; generation = null; state = State.EVICTING }
-            else state = State.LOADED
+            else state = if (backend == InferenceBackend.OPENCL) State.PREPARED else State.LOADED
         }
         // Success + pending waits for outer RequestRunner/coordinator completion.
         // Failed parse/bridge must evict before this adapter can return.
@@ -116,6 +135,7 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
         workerOnly()
         val drainingEpoch: Long
         val unload = synchronized(monitor) {
+            healthy()
             if (!pending) return
             drainingEpoch = releaseEpoch
             if (state == State.LOADING || state == State.ACTIVE) throw IOException("模型仍在执行，等待实际收尾")
@@ -124,11 +144,12 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
         }
         if (!unload) return // In particular, never call unloaded JNI from EMPTY.
         native.release() // failure leaves EVICTING + pending, never counterfeit EMPTY.
-        synchronized(monitor) { state = State.EMPTY; pending = releaseEpoch != drainingEpoch }
+        synchronized(monitor) { healthy(); state = State.EMPTY; pending = releaseEpoch != drainingEpoch }
     }
     override fun acquire(): ModelVerification.MaintenanceLease {
         workerOnly()
         synchronized(monitor) {
+            healthy()
             if (state == State.LOADING || state == State.ACTIVE) throw IOException("模型仍在执行，禁止修改模型")
             maintenance++
             pending = true

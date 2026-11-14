@@ -46,21 +46,23 @@ public void requireModelReady(){}public void qualify(RecordingControl c,ImeContr
 public byte[] capture(RecordingControl c,ImeController.Progress p){throw new AssertionError("actual gated capture required");}
 public byte[] captureWithStart(RecordingControl c,ImeController.Progress p,RecordingControl.StartGate gate){captures++;gate.start(()->{});capturing.countDown();try{if(blockCapture)await(allowCapture);c.stop();return new byte[]{1};}finally{c.captureReleased();}}
 public String transcribe(RequestContext r,byte[]w,String l){nativeCalls++;nativeStarted.countDown();if(blockNative)await(allowNative);return "public preview";}public void cleanup(RequestContext r){cleanups++;}},()->{});
-set(service,"controller",controller);set(service,"alive",true);service.onStartInputView(service.info,false);root=(LinearLayout)service.onCreateInputView();}
+set(service,"graph",new AppGraph(owner));set(service,"controller",controller);set(service,"alive",true);service.onStartInputView(service.info,false);root=(LinearLayout)service.onCreateInputView();}
 void begin(){ImeSession session;try{session=(ImeSession)field(service,"session");}catch(Exception e){throw new AssertionError(e);}check(controller.start(session,"Chinese"),"real controller admission");Runnable job=jobs.remove(0);worker=new Thread(()->{try{job.run();}catch(Throwable t){failure.set(t);}},"bva-ime-owned");worker.start();}
 void join()throws Exception{worker.join(5000);check(!worker.isAlive(),"bounded owned worker exit before cleanup");if(failure.get()!=null)throw new AssertionError("worker failure",failure.get());}
-public void close()throws Exception{allowPrepare.countDown();allowCapture.countDown();allowNative.countDown();if(worker!=null)join();else for(int n=0;!jobs.isEmpty()&&n<2;n++)jobs.remove(0).run();check(jobs.isEmpty()&&!owner.isBusy(),"real owner release before close");service.onDestroy();android.os.Handler.pending.clear();}}
+public void close()throws Exception{allowPrepare.countDown();allowCapture.countDown();allowNative.countDown();if(worker!=null)join();else for(int n=0;!jobs.isEmpty()&&n<2;n++)jobs.remove(0).run();check(jobs.isEmpty()&&(!owner.isBusy()||owner.isPoisoned()),"real owner execution finish before close");service.onDestroy();android.os.Handler.pending.clear();}}
 static void await(CountDownLatch l){try{check(l.await(5,TimeUnit.SECONDS),"bounded test latch");}catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}}
 static void base()throws Exception{try(Fixture f=new Fixture()){actions(f.root);Button app=find(f.root,"打开App");reachable(app,"three external tools must be visible and enabled");reachable(find(f.root,"返回上一输入法"),"three external tools must be visible and enabled");reachable(find(f.root,"选择输入法"),"three external tools must be visible and enabled");app.performClick();check(f.service.activityCalls==1&&f.service.lastIntent.target==MainActivity.class,"IME app action must target Main only");check((f.service.lastIntent.flags&android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)!=0,"App normalizes existing HOME");}}
 static void preparing()throws Exception{try(Fixture f=new Fixture()){f.blockPrepare=true;f.begin();await(f.preparing);render(f.service);check(f.controller.presentation().getState()==ImeController.UiState.PREPARING&&!button(f.service,"stop").isEnabled()&&button(f.service,"cancel").isEnabled(),"preparing has cancel but no stop");button(f.service,"cancel").performClick();render(f.service);check(f.owner.isBusy()&&!button(f.service,"record").isEnabled()&&!button(f.service,"stop").isEnabled()&&!button(f.service,"cancel").isEnabled()&&f.controller.presentation().getState()==ImeController.UiState.CANCELLING,"cancel pending retains busy UI until owned exit");f.allowPrepare.countDown();f.join();check(f.captures==0&&!f.owner.isBusy(),"cancel preparation prevents late capture");}}
 static void recording()throws Exception{try(Fixture f=new Fixture()){f.blockCapture=true;f.begin();await(f.capturing);render(f.service);check(button(f.service,"stop").isEnabled()&&!button(f.service,"commit").isEnabled()&&f.controller.presentation().getState()==ImeController.UiState.RECORDING,"recording stop belongs actual capture");button(f.service,"stop").performClick();f.allowCapture.countDown();f.join();render(f.service);check(f.nativeCalls==1&&button(f.service,"commit").isEnabled(),"real preview after native owner release");AtomicInteger writes=new AtomicInteger();f.service.connection=(text,n)->{writes.incrementAndGet();return true;};button(f.service,"commit").performClick();button(f.service,"commit").performClick();check(writes.get()==1,"preview commit at most once");}}
 static void nativeDiscard()throws Exception{try(Fixture f=new Fixture()){f.blockNative=true;f.begin();await(f.nativeStarted);render(f.service);check(!button(f.service,"stop").isEnabled()&&String.valueOf(button(f.service,"cancel").getContentDescription()).equals("丢弃本次结果，转写继续"),"discard does not cancel native or release owner");button(f.service,"cancel").performClick();render(f.service);check(f.owner.isBusy()&&f.controller.presentation().getState()==ImeController.UiState.TRANSCRIBING&&!button(f.service,"record").isEnabled(),"discard does not cancel native or release owner");f.allowNative.countDown();f.join();ImeSession session=(ImeSession)field(f.service,"session");check(session!=null&&session.preview().isEmpty(),"late native preview cannot revive discarded session");}}
 static void errorAndPolicy()throws Exception{try(Fixture f=new Fixture()){f.failPrepare=true;f.begin();f.join();render(f.service);check(f.controller.presentation().getState()==ImeController.UiState.ERROR&&((TextView)field(f.service,"status")).getText().toString().contains("synthetic-safe"),"typed failure visible without parsing status");reachable(find(f.root,"打开App"),"tools reachable in error");button(f.service,"cancel").performClick();check(f.controller.presentation().getState()==ImeController.UiState.IDLE,"explicit reset clears typed failure");f.service.info.inputType=129;f.service.onStartInputView(f.service.info,false);render(f.service);check(!button(f.service,"record").isEnabled()&&!button(f.service,"commit").isEnabled()&&find(f.root,"选择输入法").isEnabled(),"sensitive field no record or commit tools remain");f.service.info.inputType=1;f.service.onStartInputView(f.service.info,false);f.service.permission=1;render(f.service);check(!button(f.service,"record").isEnabled(),"permission no auto record");}}
-public static void main(String[] args)throws Exception{String mode=args.length==0?"all":args[0];switch(mode){case "base":base();break;case "preparing":preparing();break;case "native":nativeDiscard();break;default:base();preparing();recording();nativeDiscard();errorAndPolicy();}System.out.println("PASS real IME UI "+mode);}
+static void poisoned()throws Exception{try(Fixture f=new Fixture()){f.owner.poison();render(f.service);check(((TextView)field(f.service,"status")).getText().toString().equals(TaskCoordinator.RESTART_REQUIRED),"global poison label must outrank session text");check(!button(f.service,"record").isEnabled()&&!button(f.service,"commit").isEnabled(),"poison disables inference actions");f.service.onFinishInput();f.service.onStartInputView(f.service.info,false);render(f.service);check(((TextView)field(f.service,"status")).getText().toString().equals(TaskCoordinator.RESTART_REQUIRED),"poison survives session turnover");}}
+public static void main(String[] args)throws Exception{String mode=args.length==0?"all":args[0];switch(mode){case "base":base();break;case "preparing":preparing();break;case "native":nativeDiscard();break;case "poison":poisoned();break;default:base();preparing();recording();nativeDiscard();errorAndPolicy();poisoned();}System.out.println("PASS real IME UI "+mode);}
 }
 '''
 
 MUTATIONS = [
+    ('UI-poison', 'AsrImeService', 'if (poisoned) graph!!.coordinator()!!.poisonStatus()', 'if (false) graph!!.coordinator()!!.poisonStatus()', 'poison', 'global poison label must outrank session text'),
     ('UI-1', 'ImeController', 'owned && phase == Phase.PREPARING -> UiState.PREPARING', 'owned && phase == Phase.PREPARING -> UiState.RECORDING', 'preparing', 'preparing has cancel but no stop'),
     ('UI-2', 'ImeController', 'owned && recording!!.cancelled() -> UiState.CANCELLING', 'owned && recording!!.cancelled() -> UiState.IDLE', 'preparing', 'cancel pending retains busy UI until owned exit'),
     ('UI-3', 'AsrImeService', 'semantics(b, description)', 'semantics(b, if (icon == Icon.APP) "" else description)', 'base', 'every visible action has semantic description and 48dp target'),
@@ -76,6 +78,34 @@ def run_suite(out, mutation_names=None):
     out.mkdir(parents=True)
     start = time.monotonic()
     sources = mixed.prepare(out)
+    # Presentation-only facade: production Service/controller/coordinator remain real.
+    # Avoid evolving unrelated Graph/SDK-fake sources just to exercise global poison.
+    graph_source, = [p for p in sources if p.stem == 'AppGraph']
+    sources.remove(graph_source)
+    graph_fake = out / 'fakes/org/llmasr/minimal/AppGraph.java'
+    graph_fake.parent.mkdir(parents=True, exist_ok=True)
+    graph_fake.write_text('''package org.llmasr.minimal;
+public class AppGraph {
+private final org.llmasr.minimal.task.TaskCoordinator owner;
+public AppGraph(org.llmasr.minimal.task.TaskCoordinator c){owner=c;}
+public static void install(android.content.Context c) throws java.io.IOException{}
+public static AppGraph get(){return null;}
+public org.llmasr.minimal.task.TaskCoordinator coordinator(){return owner;}
+public org.llmasr.minimal.model.ModelAccess modelAccess(){return new org.llmasr.minimal.model.ModelAccess(null,null);}
+public org.llmasr.minimal.model.ModelReadiness readiness(){return new org.llmasr.minimal.model.ModelReadiness();}
+public org.llmasr.minimal.ime.ImeController.Backend imeBackend(){return null;}
+public org.llmasr.minimal.ime.ImeHistoryStore imeHistory(){return null;}
+public org.llmasr.minimal.transcription.AppState appState(){return null;}
+public org.llmasr.minimal.transcription.AsrOperation asrOperation(){return null;}
+public org.llmasr.minimal.model.ModelRepository modelRepository(){return null;}
+public org.llmasr.minimal.platform.OperationContext context(){return null;}
+public org.llmasr.minimal.diagnostics.RuntimeLogStore runtimeLogStore(){return null;}
+public org.llmasr.minimal.diagnostics.RuntimeLogWorker runtimeLogWorker(){return null;}
+public org.llmasr.minimal.diagnostics.LogExportController<android.net.Uri> logExports(){return null;}
+public org.llmasr.minimal.transcription.TextExportController<android.net.Uri> textExport(){return null;}
+public org.llmasr.minimal.modelmanagement.ModelManagementController modelManagement(){return null;}
+}''')
+    sources.append(graph_fake)
     fixture = out / 'callers/ImeUiContractTest.java'
     fixture.write_text(HARNESS)
     sources.append(fixture)
@@ -143,8 +173,9 @@ def run_suite(out, mutation_names=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evidence-dir', required=True, type=Path)
+    parser.add_argument('--poison-only', action='store_true', help='focused three-route global poison checkpoint; default retains all old regressions')
     args = parser.parse_args()
-    run_suite(args.evidence_dir.absolute())
+    run_suite(args.evidence_dir.absolute(), {'UI-poison'} if args.poison_only else None)
 
 
 if __name__ == '__main__':

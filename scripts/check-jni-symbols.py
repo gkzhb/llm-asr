@@ -14,15 +14,18 @@ LISTENER = 'Lorg/llmasr/minimal/asr/InferencePhaseListener;'
 EXPECTED = {
     'prepareNative': '(' + STRING * 2 + LISTENER + ')D',
     'releaseNative': '()V',
+    'prepareBackendNative': '(' + STRING * 2 + 'I' + LISTENER + ')D',
+    'executionReportNative': '()[B',
+    'enginePoisonedNative': '()Z',
     'transcribe': '(' + STRING * 4 + ')[B',
     'transcribeWithListener': '(' + STRING * 4 + LISTENER + ')[B',
 }
 
 def declarations(text):
     result = {}
-    returns = {'byte[]': '[B', 'double': 'D', 'void': 'V'}
+    returns = {'byte[]': '[B', 'double': 'D', 'void': 'V', 'boolean': 'Z'}
     for returned, method, descriptor in re.findall(
-            r'private static native (byte\[\]|double|void) (\w+)\([^\n]*\);\s+descriptor: (\S+)', text):
+            r'private static native (byte\[\]|double|void|boolean) (\w+)\([^\n]*\);\s+descriptor: (\S+)', text):
         if method in result:
             raise AssertionError('overloaded/duplicate native method')
         if not descriptor.endswith(')' + returns[returned]):

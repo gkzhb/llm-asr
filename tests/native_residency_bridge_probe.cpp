@@ -37,6 +37,9 @@ static Llm* controlCreate(const std::string&){++creates;return new ControlledEng
 static void controlResponse(Llm* l,const std::string&,std::ostream* out){++responses;auto*c=const_cast<MNN::Transformer::LlmContext*>(l->getContext());c->os=out;c->status=responseBad?LlmStatus::INTERNAL_ERROR:LlmStatus::NORMAL_FINISHED;c->gen_seq_len=2;*out<<"public";}
 #define LLM_ASR_ENGINE_FACTORY controlCreate
 #define LLM_ASR_RESPONSE controlResponse
+// CPU controlled port has no loaded runtime manager; never call this GPU evidence.
+#define LLM_ASR_PRIMARY(engine) MNN_FORWARD_CPU
+#define LLM_ASR_PROCESSOR(engine) MNN_FORWARD_CPU
 #include "../native/apk/asr_jni.cpp"
 static jboolean JNICALL exceptionCheck(JNIEnv*){return pending?JNI_TRUE:JNI_FALSE;}
 static void JNICALL exceptionClear(JNIEnv*){pending=false;}

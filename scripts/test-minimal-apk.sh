@@ -31,7 +31,7 @@ host_classes=(
   transcription.ResultFiles
   audio.RecordingControl audio.WaveInput audio.AsrText audio.PcmWave
   ime.ImeFieldPolicy ime.ImeSession ime.ImeController ime.ImeCapture ime.ImeHistory ime.ImeHistoryStore
-  model.ModelReadiness model.ModelVerification model.ModelResidency
+  model.InferenceBackend model.ModelReadiness model.ModelVerification model.ModelResidency
   modelmanagement.ModelOperationControl modelmanagement.ModelManagementState modelmanagement.ModelManagementController
   model.ModelAccess modelmanagement.ModelPickerTickets modelmanagement.ModelPageSession modelmanagement.ModelUiText
   model.ModelProviderBoundary
@@ -188,6 +188,16 @@ timeout 600 python3 -B tests/model_verification_contract_test.py --corefault --c
 timeout 600 python3 -O tests/model_verification_contract_test.py --corefault --contracts "$classes" --evidence-dir "$verification_evidence/corefault-optimized"
 # Fifteen mixed compile routes (30 compiler commands) + fifteen Java runs + owned teardown < 7200s.
 timeout 7200 python3 -B tests/kotlin_runtime_migration_test.py
+# lz8 backend contracts are independent bounded host gates; old budgets unchanged.
+backend_evidence=$(mktemp -d .work/backend-contracts-XXXXXX)
+timeout 4200 python3 -B tests/backend_selection_contract_test.py --evidence-dir "$backend_evidence/ordinary"
+timeout 4200 python3 -O tests/backend_selection_contract_test.py --evidence-dir "$backend_evidence/optimized"
+timeout 1200 python3 -B tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-ordinary"
+timeout 1200 python3 -O tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-optimized"
+timeout 1200 python3 -B tests/native_backend_isolation_test.py --evidence-dir "$backend_evidence/terminal-ordinary"
+timeout 1200 python3 -O tests/native_backend_isolation_test.py --evidence-dir "$backend_evidence/terminal-optimized"
+timeout 60 python3 -B tests/native_backend_closure_test.py --evidence-dir "$backend_evidence/closure-ordinary"
+timeout 60 python3 -O tests/native_backend_closure_test.py --evidence-dir "$backend_evidence/closure-optimized"
 run MinimalApkTest bench/audio/zh-original.wav
 run RecordingRaceTest
 run ResultFilesTest

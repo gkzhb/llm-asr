@@ -9,7 +9,7 @@ plugins {
 
 val generated = layout.buildDirectory.dir("controlled-inputs")
 // Source preparation is deliberately separate from configuration/compilation.
-val nativeSources = rootProject.layout.projectDirectory.dir(".work/native-session-reuse/sources")
+val nativeSources = rootProject.layout.projectDirectory.dir(".work/lz8-native/sources")
 val nativeBuild = layout.buildDirectory.dir("native-debug")
 val buildNativeArtifact by tasks.registering(Exec::class) {
     description = "Build pinned explicit MNN OBJECT/JNI artifact and recheck source/config/ELF identity"
@@ -55,8 +55,8 @@ android {
         applicationId = "org.llmasr.minimal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.10-debug"
+        versionCode = 11
+        versionName = "0.11-debug"
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets.named("main") {

@@ -1,0 +1,459 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -484,6 +484,20 @@
+ )
+ 
+ include_directories(${MNN_INCLUDES})
++# ASR terminal ownership/cache guards cross every Runtime consumer TU.
++# Set directory policy BEFORE MNNCore/Math/Utils targets and backend subdirectories.
++option(MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS "Enable checked ASR terminal exception boundaries" OFF)
++if(NOT MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS)
++    message(FATAL_ERROR "Patched ASR MNN requires MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS=ON")
++endif()
++if(MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS)
++    if(MSVC OR NOT CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|AppleClang|GNU)$")
++        message(FATAL_ERROR "ASR terminal exception profile requires a reviewed GNU/Clang compiler")
++    endif()
++    # Only exception mode changes. These options follow later CMAKE_CXX_FLAGS,
++    # including upstream -fno-exceptions; CPU/math/optimization flags stay intact.
++    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fexceptions>)
++endif()
+ set(MNN_OBJECTS_TO_LINK "")
+ set(MNN_TARGETS "")
+ 
+diff --git a/express/Executor.cpp b/express/Executor.cpp
+--- a/express/Executor.cpp
++++ b/express/Executor.cpp
+@@ -1,3 +1,18 @@
++// Terminal cache policy is shared by real RuntimeManager and bounded port probe.
++namespace MNN { namespace Express {
++template<class Export>
++void asrCacheOnDestruction(bool handled, Export exportCache) {
++    if (!handled) exportCache(); // ordinary CPU behavior unchanged
++}
++template<class Export>
++bool asrPrepareCacheOnce(bool& handled, bool& succeeded, Export exportCache) noexcept {
++    if (handled) return succeeded;
++    handled = true;
++    try { exportCache(); succeeded = true; return true; }
++    catch (...) { return false; }
++}
++} }
++#ifndef LLM_ASR_CACHE_POLICY_PROBE
+ //
+ //  Executor.cpp
+ //  MNN
+@@ -279,6 +294,47 @@
+     }
+ }
+ 
++bool Executor::asrTerminalDrainRuntimes() noexcept {
++    bool ok = true;
++    for (const auto& item : mRuntimeInfo.first) {
++        if (!item.second || !item.second->onAsrTerminalDrain()) ok = false;
++    }
++    if (mRuntimeInfo.second && !mRuntimeInfo.second->onAsrTerminalDrain()) ok = false;
++    return ok;
++}
++
++bool Executor::RuntimeManager::asrPrepareTerminalCache() noexcept {
++    // Mark before the fallible work, so even failed preparation cannot repeat
++    // cache allocation inside noexcept/shared_ptr destruction. Failure retains graph.
++    return asrPrepareCacheOnce(mAsrTerminalCacheHandled, mAsrTerminalCacheSucceeded,
++                               [this] { updateCache(); });
++}
++
++bool Executor::RuntimeManager::asrTerminalDrain() noexcept {
++    if (!mInside) return false;
++    bool ok = true;
++    auto& runtimes = mInside->mRuntime;
++    // No allocating set during cleanup: compare earlier map entries by identity.
++    for (auto it = runtimes.first.begin(); it != runtimes.first.end(); ++it) {
++        auto* runtime = it->second.get();
++        if (!runtime) { ok = false; continue; }
++        bool duplicate = false;
++        for (auto prior = runtimes.first.begin(); prior != it; ++prior) {
++            if (prior->second.get() == runtime) { duplicate = true; break; }
++        }
++        if (!duplicate && !runtime->onAsrTerminalDrain()) ok = false;
++    }
++    auto* backup = runtimes.second.get();
++    if (backup) {
++        bool duplicate = false;
++        for (const auto& item : runtimes.first) {
++            if (item.second.get() == backup) { duplicate = true; break; }
++        }
++        if (!duplicate && !backup->onAsrTerminalDrain()) ok = false;
++    }
++    return ok;
++}
++
+ bool Executor::RuntimeManager::getInfo(Interpreter::SessionInfoCode code, void* ptr) {
+     // Only support get memory
+     switch (code) {
+@@ -332,7 +388,7 @@
+     mInside->mContent->modes.outputMode = Interpreter::Session_Output_User;
+ }
+ Executor::RuntimeManager::~RuntimeManager() {
+-    updateCache();
++    asrCacheOnDestruction(mAsrTerminalCacheHandled, [this] { updateCache(); });
+     delete mInside;
+ }
+ Executor::RuntimeManager* Executor::RuntimeManager::createRuntimeManager(const ScheduleConfig &config) {
+@@ -425,7 +481,7 @@
+ }
+ 
+ void Executor::RuntimeManager::updateCache() {
+-    if (nullptr == mInside->mCache) {
++    if (nullptr == mInside->mInfo || nullptr == mInside->mCache) {
+         return;
+     }
+     std::lock_guard<std::mutex> _l(mLock);
+@@ -719,3 +775,4 @@
+ 
+ } // namespace Express
+ } // namespace MNN
++#endif // !LLM_ASR_CACHE_POLICY_PROBE
+diff --git a/include/MNN/expr/Executor.hpp b/include/MNN/expr/Executor.hpp
+--- a/include/MNN/expr/Executor.hpp
++++ b/include/MNN/expr/Executor.hpp
+@@ -85,6 +85,8 @@
+     bool registerSubGraph(const std::string& submoduleName, VARPS outputs, VARPS inputs);
+     std::shared_ptr<SubGraph> findSubGraph(const std::string& submoduleName);
+     static RuntimeInfo getRuntime();
++    // Instance-owned map traversal, no RuntimeInfo copy/allocation at close.
++    bool asrTerminalDrainRuntimes() noexcept;
+     /** Keep this executor's runtimes active until the returned guard is destroyed. */
+     std::shared_ptr<Activation> activte() const;
+     void setCallBack(TensorCallBackWithInfo&& before, TensorCallBackWithInfo&& after);
+@@ -148,12 +150,17 @@
+         // Session also sets the meta on created Backends through the common backend creation path.
+         void applyMetaToRuntime() const;
+         bool getInfo(Interpreter::SessionInfoCode code, void* ptr);
++        // Terminal-only: visit actual primary/backup instances, including aliases once.
++        bool asrTerminalDrain() noexcept;
++        bool asrPrepareTerminalCache() noexcept;
+         static bool getDeviceInfo(const std::string& deviceKey, const MNNForwardType type, std::string& deviceValue);
+         BackendConfig* getBnConfig();
+         const RuntimeAttr* getInside() const {
+             return mInside;
+         }
+     private:
++        bool mAsrTerminalCacheHandled = false;
++        bool mAsrTerminalCacheSucceeded = false;
+         std::mutex mLock;
+         RuntimeAttr* mInside;
+         friend class StaticModule;
+diff --git a/include/MNN/expr/Scope.hpp b/include/MNN/expr/Scope.hpp
+--- a/include/MNN/expr/Scope.hpp
++++ b/include/MNN/expr/Scope.hpp
+@@ -55,8 +55,8 @@
+ template <typename T>
+ void Scope<T>::EnterScope(const ScopedContent& current) {
+     std::lock_guard<std::mutex> lock(mutex_);
++    scoped_contents_.push_back(current);
+     ++scoped_level_;
+-    scoped_contents_.push_back(current);
+ }
+ 
+ template <typename T>
+@@ -71,8 +71,8 @@
+     int scoped_level = ScopedLevel();
+     std::string name = MakeScopeName(scope_name, scoped_level++);
+     ScopedContent content{name, current};
++    scoped_contents_.push_back(content);
+     ++scoped_level_;
+-    scoped_contents_.push_back(content);
+ }
+ 
+ template <typename T>
+diff --git a/source/backend/opencl/core/OpenCLBackend.cpp b/source/backend/opencl/core/OpenCLBackend.cpp
+--- a/source/backend/opencl/core/OpenCLBackend.cpp
++++ b/source/backend/opencl/core/OpenCLBackend.cpp
+@@ -58,12 +58,22 @@
+     // Whether runtimeError
+     mCLRuntimeError = mOpenCLRuntime->isCreateError();
+     mTunedInfo = new TuneInfo;
++    // Partial initialization must fail availability, not dereference null CL context.
++    if (mCLRuntimeError) return;
+ 
+     mImagePool.reset(new ImagePool(mOpenCLRuntime->context()));
+     mBufferPool.reset(new BufferPool(mOpenCLRuntime->context(), CL_MEM_READ_WRITE | CL_MEM_ALLOC_HOST_PTR));
+ }
+ 
++bool CLRuntime::onAsrTerminalDrain() noexcept {
++    const bool asyncOk = Runtime::onAsrTerminalDrain();
++    const bool queueOk = !mOpenCLRuntime || mOpenCLRuntime->asrTerminalDrain();
++    return asyncOk && queueOk;
++}
++
+ CLRuntime::~CLRuntime() {
++    // Defensive only; checked Llm close must already have drained before modules.
++    onAsrTerminalDrain();
+     mImagePool = nullptr;
+     mBufferPool = nullptr;
+     mMmapPool = nullptr;
+diff --git a/source/backend/opencl/core/OpenCLBackend.hpp b/source/backend/opencl/core/OpenCLBackend.hpp
+--- a/source/backend/opencl/core/OpenCLBackend.hpp
++++ b/source/backend/opencl/core/OpenCLBackend.hpp
+@@ -52,6 +52,7 @@
+ public:
+     CLRuntime(const Backend::Info& info);
+     virtual ~CLRuntime();
++    bool onAsrTerminalDrain() noexcept override;
+ 
+     virtual Backend* onCreate(const BackendConfig* config, Backend* origin) const override;
+     virtual void onReset(int numberThread, const BackendConfig* config, bool full) override;
+diff --git a/source/backend/opencl/core/runtime/OpenCLRuntime.cpp b/source/backend/opencl/core/runtime/OpenCLRuntime.cpp
+--- a/source/backend/opencl/core/runtime/OpenCLRuntime.cpp
++++ b/source/backend/opencl/core/runtime/OpenCLRuntime.cpp
+@@ -1,3 +1,7 @@
++#ifdef LLM_ASR_TERMINAL_DRAIN_PROBE
++#include LLM_ASR_TERMINAL_DRAIN_PORTS
++namespace MNN {
++#else
+ //
+ //  OpenCLRuntime.cpp
+ //  MNN
+@@ -263,6 +267,7 @@
+ #else
+             mCommandQueueTuning =
+                 std::make_shared<cl::CommandQueue>(*mContext, *mFirstGPUDevicePtr, CL_QUEUE_PROFILING_ENABLE, &res);
++            if (res != CL_SUCCESS) { mIsCreateError = true; return; }
+ #endif
+             mCurrentCommandQueue = mCommandQueuePtr.get();
+             mFirstGPUDevicePtr->getInfo(CL_DEVICE_GLOBAL_MEM_CACHE_SIZE, &mGPUGlobalMemeryCacheSize);
+@@ -417,8 +422,9 @@
+     // Candidate programs are compiled in the foreground; this worker only measures them on a
+     // private profiling queue and never accesses the shared command queues.
+     cl_int qres = CL_SUCCESS;
+-    auto tuneQueue =
++    mGemmCommandQueue =
+         std::make_shared<cl::CommandQueue>(*mContext, *mFirstGPUDevicePtr, CL_QUEUE_PROFILING_ENABLE, &qres);
++    auto& tuneQueue = mGemmCommandQueue;
+     if (qres != CL_SUCCESS) {
+         std::lock_guard<std::mutex> gemmLock(mGemmParamsMutex);
+         mGemmTuneStop = true;
+@@ -456,7 +462,8 @@
+             continue; // too large to tune safely; leave the heuristic result in place
+         }
+         cl_int res = CL_SUCCESS;
+-        std::vector<cl::Buffer> tensorMemory;
++        mGemmWorkMemory.clear();
++        auto& tensorMemory = mGemmWorkMemory;
+         tensorMemory.push_back(cl::Buffer(*mContext, CL_MEM_READ_WRITE, sizeA, nullptr, &res));
+         if (res != CL_SUCCESS) {
+             continue;
+@@ -476,8 +483,22 @@
+             }
+         }
+ 
+-        auto params = OpenCL::measureGemmTuneCandidates(job.candidates, job.gemmSize, *mFirstGPUDevicePtr, *tuneQueue,
++        std::vector<uint32_t> params;
++        try {
++            params = OpenCL::measureGemmTuneCandidates(job.candidates, job.gemmSize, *mFirstGPUDevicePtr, *tuneQueue,
+                                                         tensorMemory);
++        } catch (...) {
++            std::lock_guard<std::mutex> gemmLock(mGemmParamsMutex);
++            mAsrDrainFailed = true; mGemmTuneStop = true;
++            return;
++        }
++        // Retain per-job buffers on failure; terminal close will quarantine.
++        if (tuneQueue->finish() != CL_SUCCESS) {
++            std::lock_guard<std::mutex> gemmLock(mGemmParamsMutex);
++            mAsrDrainFailed = true; mGemmTuneStop = true;
++            return;
++        }
++        tensorMemory.clear();
+         if (params.size() != 14) {
+             continue;
+         }
+@@ -536,6 +557,7 @@
+     }
+     {
+         std::lock_guard<std::mutex> prebuildLock(mPrebuildMutex);
++        if (mPrebuildStop) return;
+         auto insertPriorityTask = [this](PrebuildTask&& task) {
+             auto priorityEnd =
+                 std::find_if(mPrebuildQueue.begin(), mPrebuildQueue.end(), [&task](const PrebuildTask& queued) {
+@@ -640,31 +662,54 @@
+     }
+ }
+ 
+-OpenCLRuntime::~OpenCLRuntime() {
+-#ifdef LOG_VERBOSE
+-    MNN_PRINT("start ~OpenCLRuntime !\n");
+-#endif
++#endif // LLM_ASR_TERMINAL_DRAIN_PROBE
++bool OpenCLRuntime::asrTerminalDrain() noexcept {
++    try {
++    if (mAsrDrainDone) return !mAsrDrainFailed;
+     {
+         std::lock_guard<std::mutex> gemmLock(mGemmParamsMutex);
+         mGemmTuneStop = true;
+     }
+-    mGemmTuneCV.notify_all();
+-    if (mGemmTuneThread.joinable()) {
+-        mGemmTuneThread.join();
+-    }
+     {
+         std::lock_guard<std::mutex> prebuildLock(mPrebuildMutex);
+         mPrebuildStop = true;
+     }
++    mGemmTuneCV.notify_all();
+     mPrebuildCV.notify_all();
+-    if (mPrebuildThread.joinable()) {
+-        mPrebuildThread.join();
+-    }
++    if (mGemmTuneThread.joinable()) mGemmTuneThread.join();
++    if (mPrebuildThread.joinable()) mPrebuildThread.join();
++    // All host workers are joined before queue completion checks. All four
++    // owned categories are retained; aliases are compared by actual CL handle.
++    cl::CommandQueue* queues[] = {mCommandQueuePtr.get(), mCommandQueueTuning.get(),
++        mRecordableQueuePtr.get(), mGemmCommandQueue.get()};
++    for (int i = 0; i < 4; ++i) {
++        auto* queue = queues[i];
++        if (!queue || !queue->get()) continue;
++        bool duplicate = false;
++        for (int j = 0; j < i; ++j) {
++            if (queues[j] && queues[j]->get() == queue->get()) duplicate = true;
++        }
++        if (duplicate) continue;
++        try { if (queue->finish() != CL_SUCCESS) mAsrDrainFailed = true; }
++        catch (...) { mAsrDrainFailed = true; }
++    }
++    mAsrDrainDone = true;
++    return !mAsrDrainFailed;
++    } catch (...) { return false; }
++}
++
++#ifndef LLM_ASR_TERMINAL_DRAIN_PROBE
++OpenCLRuntime::~OpenCLRuntime() {
++    // Product one-shot path invokes checked drain before deciding to destroy.
++    // A quarantined instance never reaches a destructor.
++    asrTerminalDrain();
+     clearEvent();
+     mBuildProgramMap.clear();
+     mCommandQueuePtr.reset();
+     mCommandQueueTuning.reset();
+     mRecordableQueuePtr.reset();
++    mGemmCommandQueue.reset();
++    mGemmWorkMemory.clear();
+     mContext.reset();
+     mFirstGPUDevicePtr.reset();
+ #ifdef LOG_VERBOSE
+@@ -959,6 +1004,7 @@
+     bool notifyWorker = false;
+     {
+         std::unique_lock<std::mutex> prebuildLock(mPrebuildMutex);
++        if (mPrebuildStop) return false;
+         if (mPrebuildCompleted.find(key) == mPrebuildCompleted.end() &&
+             mPrebuildFailed.find(key) == mPrebuildFailed.end()) {
+             if (mPrebuildSeen.insert(key).second) {
+@@ -1513,4 +1559,5 @@
+     mEvents.clear();
+ #endif
+ }
++#endif // !LLM_ASR_TERMINAL_DRAIN_PROBE
+ } // namespace MNN
+\ No newline at end of file
+diff --git a/source/backend/opencl/core/runtime/OpenCLRuntime.hpp b/source/backend/opencl/core/runtime/OpenCLRuntime.hpp
+--- a/source/backend/opencl/core/runtime/OpenCLRuntime.hpp
++++ b/source/backend/opencl/core/runtime/OpenCLRuntime.hpp
+@@ -94,6 +94,8 @@
+ public:
+     OpenCLRuntime(int platformSize, int platformId, int deviceId, void* contextPtr, const RuntimeHint& hint);
+     ~OpenCLRuntime();
++    // Terminal-only. Called after host async work; never resumes inference.
++    bool asrTerminalDrain() noexcept;
+     OpenCLRuntime(const OpenCLRuntime&) = delete;
+     OpenCLRuntime& operator=(const OpenCLRuntime&) = delete;
+ 
+@@ -216,7 +218,11 @@
+         std::shared_ptr<char> Buffer;
+         int BufferSize = 0;
+     };
+-    cl::CommandQueue* mCurrentCommandQueue;
++    cl::CommandQueue* mCurrentCommandQueue = nullptr;
++    std::shared_ptr<::cl::CommandQueue> mGemmCommandQueue;
++    std::vector<cl::Buffer> mGemmWorkMemory;
++    bool mAsrDrainFailed = false;
++    bool mAsrDrainDone = false;
+     std::mutex mProgramBuildMutex;
+     std::mutex mBuildProgramMutex;
+     std::map<std::tuple<std::string, std::string>, ProgramWithKernel> mBuildProgramMap;
+diff --git a/source/core/Backend.hpp b/source/core/Backend.hpp
+--- a/source/core/Backend.hpp
++++ b/source/core/Backend.hpp
+@@ -384,6 +384,11 @@
+     MNN_PUBLIC bool hasAsyncWork() const;
+     void setAsyncWork(std::future<int>&& future);
+     MNN_PUBLIC void waitAsyncWork();
++    // Terminal-only ASR instance boundary. Never used for CPU request reuse.
++    virtual bool onAsrTerminalDrain() noexcept {
++        try { mCancelled = true; waitAsyncWork(); return true; }
++        catch (...) { return false; }
++    }
+ 
+     virtual void onConcurrencyBegin() const {
+         // Do nothing
+diff --git a/transformers/llm/engine/include/llm/llm.hpp b/transformers/llm/engine/include/llm/llm.hpp
+--- a/transformers/llm/engine/include/llm/llm.hpp
++++ b/transformers/llm/engine/include/llm/llm.hpp
+@@ -160,6 +160,10 @@
+     std::string getLog();
+     static Llm* createLLM(const std::string& config_path);
+     static void destroy(Llm* llm);// For Windows RT mode should use destroy
++    // Caller retains outer ExecutorScope established before GPU load. Consumes
++    // pointer ONLY on true; false requires whole-request quarantine, no delete.
++    // CPU request reuse never calls this.
++    static bool destroyAsrTerminal(Llm* llm) noexcept;
+     Llm(std::shared_ptr<LlmConfig> config);
+     virtual ~Llm();
+     virtual bool load();
+diff --git a/transformers/llm/engine/src/llm.cpp b/transformers/llm/engine/src/llm.cpp
+--- a/transformers/llm/engine/src/llm.cpp
++++ b/transformers/llm/engine/src/llm.cpp
+@@ -99,6 +99,41 @@
+ }
+ void Llm::destroy(Llm* llm) {
+     delete llm;
++}
++
++bool Llm::destroyAsrTerminal(Llm* llm) noexcept {
++    if (!llm) return true;
++    // A copy, not a reference into the object destroyed below.
++    auto executor = llm->mExecutor;
++    bool ok = true;
++    try {
++        // Caller established this retained outer scope before any GPU load.
++        // No scope/vector allocation is allowed on the terminal path.
++        if (ExecutorScope::Current() != executor) return false;
++        auto primary = llm->mRuntimeManager;
++        auto processor = llm->mProcessorRuntimeManager;
++        if (primary && !primary->asrTerminalDrain()) ok = false;
++        if (processor && processor != primary && !processor->asrTerminalDrain()) ok = false;
++        // Also cover runtimes created before a manager constructor/load failed.
++        if (executor && !executor->asrTerminalDrainRuntimes()) ok = false;
++        if (!ok) return false; // no cache mutation while queue completion is unconfirmed
++        // Cache export may allocate/throw; do it while complete graph ownership
++        // is intact, never from RuntimeManager's noexcept destructor boundary.
++        if (primary && !primary->asrPrepareTerminalCache()) ok = false;
++        if (processor && processor != primary && !processor->asrPrepareTerminalCache()) ok = false;
++        // Unconfirmed queue completion transfers ownership back to the caller.
++        // It must quarantine the whole request graph; no module destruction here.
++        if (!ok) return false;
++        // Managers remain retained until after every module/VARP has been dropped.
++        delete llm;
++        processor.reset();
++        primary.reset();
++        return ok;
++    } catch (...) {
++        // Failure retains the instance; caller must not drop its outer scope
++        // or release ownership while undrained native work remains.
++        return false;
++    }
+ }
+ 
+ // RuntimeAttr is internal to the same rebuilt DSO. BACKENDS alone can report a

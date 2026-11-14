@@ -24,9 +24,11 @@ import org.llmasr.minimal.transcription.TextExportPage;
 public final class MainActivity extends Activity {
     private static final int MIC_PERMISSION=12, WAVE_FIRST=20, WAVE_LAST=99;
     private static int waveHighWater=WAVE_FIRST-1;
-    private enum Page { HOME, TRANSCRIBE, IME_SETTINGS }
+    private enum Page { HOME, TRANSCRIBE, IME_SETTINGS, INFERENCE_SETTINGS }
     private Page page=Page.HOME;
-    private LinearLayout home, transcriptionPage, imeSettings;
+    private LinearLayout home, transcriptionPage, imeSettings, inferenceSettings;
+    private TextView backendStatus;
+    private Button cpuBackend, openclBackend;
     private TextExportPage<Uri> exportPage;
     private volatile boolean foreground;
     private boolean pendingHome;
@@ -57,15 +59,17 @@ public final class MainActivity extends Activity {
         globalTask=text(root,"",16);
         globalExportStatus=text(root,"",16);
         home=column(); transcriptionPage=column(); imeSettings=column();
-        root.addView(home); root.addView(transcriptionPage); root.addView(imeSettings);
+        inferenceSettings=column();
+        root.addView(home); root.addView(transcriptionPage); root.addView(imeSettings); root.addView(inferenceSettings);
         text(home,"离线语音转写",24);
         modelSummary=text(home,"",16);
         navigation(home,"转写",() -> requestPage(Page.TRANSCRIBE));
         navigation(home,"模型",this::openModelManagement);
         navigation(home,"输入法",() -> requestPage(Page.IME_SETTINGS));
         navigation(home,"日志",this::openLogs);
+        navigation(home,"推理设置",() -> requestPage(Page.INFERENCE_SETTINGS));
         disclosure(home,"使用说明","本应用不联网；模型与推理共享内存实例。CPU 推理需要较多内存，存储空间不是 RAM。无 VAD，静音可能产生幻觉。系统可能在离开后结束进程，不保证后台持续运行。");
-        buildTranscribe(); buildImeSettings();
+        buildTranscribe(); buildImeSettings(); buildInferenceSettings();
         if(state!=null) {
             String saved=state.getString("language");
             language.setSelection("English".equals(saved)?1:"auto".equals(saved)?2:0);
@@ -142,6 +146,19 @@ public final class MainActivity extends Activity {
         }));
         disclosure(imeSettings,"首次使用与隐私","1. 授权麦克风；2. 在系统设置启用；3. 切换到本输入法后手动录音。敏感输入框不可录音；临时预览需确认才输入。缺少模型时，返回首页→模型。");
     }
+    private void buildInferenceSettings() {
+        navigation(inferenceSettings,"返回首页",this::onBackPressed);
+        text(inferenceSettings,"推理设置 · App / 输入法共用",22);
+        backendStatus=text(inferenceSettings,"",16);
+        cpuBackend=navigation(inferenceSettings,"CPU（默认，驻留复用）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.CPU));
+        openclBackend=navigation(inferenceSettings,"GPU · OpenCL（实验性，每次重新加载）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.OPENCL));
+        text(inferenceSettings,"切换会释放原实例，保存确认成功后需重新准备。失败时持久化状态可能不确定，暂停推理；请明确选择并重试保存。OpenCL 仅主解码运行时；音频编码为 CPU，算子可能回退 CPU。驱动可能不可用，未验证速度或质量。完成状态未确认时禁用本进程推理，须完整重启进程。",16);
+    }
+    private void selectBackend(org.llmasr.minimal.model.InferenceBackend backend) {
+        if(!foreground || page!=Page.INFERENCE_SETTINGS)return;
+        if(!graph.asrOperation().startBackendChange(backend))toast(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():"任务处理中，设置未改变。");
+        refresh();
+    }
     private boolean permitted() { return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED; }
     private boolean canTranscribe() { return foreground && page==Page.TRANSCRIBE && !graph.coordinator().isBusy(); }
     private String selectedLanguage() { int n=language.getSelectedItemPosition(); return n==1?"English":n==2?"auto":"Chinese"; }
@@ -158,6 +175,7 @@ public final class MainActivity extends Activity {
         home.setVisibility(page==Page.HOME?View.VISIBLE:View.GONE);
         transcriptionPage.setVisibility(page==Page.TRANSCRIBE?View.VISIBLE:View.GONE);
         imeSettings.setVisibility(page==Page.IME_SETTINGS?View.VISIBLE:View.GONE);
+        inferenceSettings.setVisibility(page==Page.INFERENCE_SETTINGS?View.VISIBLE:View.GONE);
     }
     /** Voluntary navigation guards before leaving; platform pause always cancels capture. */
     private void guardCapture(Runnable action) {
@@ -243,12 +261,17 @@ public final class MainActivity extends Activity {
         ModelManagementState.Snapshot modelState=graph.modelManagement().state().current();
         String modelNotice=modelState.phase==ModelManagementState.Phase.FAILED || modelState.cleanupOutcome==ModelManagementState.Outcome.FAILED
             ? "\n模型最近状态："+ModelUiText.task(modelState) : "";
-        globalTask.setText(active+(importing==null?"":"\n模型导入："+ModelUiText.task(importing))+modelNotice+"\n转写最近状态："+s.lastStatus());
+        globalTask.setText(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():!graph.modelAccess().settingsStatus().isEmpty()?graph.modelAccess().settingsStatus():active+(importing==null?"":"\n模型导入："+ModelUiText.task(importing))+modelNotice+"\n转写最近状态："+s.lastStatus());
         String modelName="未选用";
         for(org.llmasr.minimal.model.ModelCatalog.Row row:graph.modelManagement().catalogRows())if(row.selected)modelName=row.deployment.policy.displayName;
         modelSummary.setText("模型："+modelName+" · "+ModelUiText.readiness(graph.readiness().state()));
         microphonePermission.setText(permitted()?"已授权":"授权麦克风");
-        status.setText(s.lastStatus()); result.setText(s.lastText()); setBusy(busy);
+        status.setText(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():s.lastStatus()); result.setText(s.lastText()); setBusy(busy);
+        org.llmasr.minimal.model.InferenceBackend.Selection selection=graph.modelAccess().backendSelection();
+        backendStatus.setText("当前选择："+selection.backend.id+(selection.persistenceUncertain?"；"+graph.modelAccess().settingsStatus():selection.warning?"；设置读取无效，已安全使用 CPU，未改写存储。":"")
+            +"\n"+ModelUiText.residency(graph.modelAccess().residentSnapshot())
+            +"\n"+(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():"主运行时证据仅针对当前已准备状态；不代表全部算子 GPU 或加速验收。"));
+        cpuBackend.setEnabled(!busy); openclBackend.setEnabled(!busy);
         TextExportController.State exportState=graph.textExport().state();
         globalExportStatus.setText(exportState.phase==TextExportController.Phase.IDLE ? "" : "TXT："+TextExportController.statusText(exportState)
             +"\n已开始的外部写入不能撤回；失败可能留下不完整文件。");

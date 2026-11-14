@@ -25,6 +25,8 @@ import org.llmasr.minimal.model.ModelSource
 import org.llmasr.minimal.model.ModelAccess
 import org.llmasr.minimal.model.ModelCatalog
 import org.llmasr.minimal.model.ModelResidency
+import org.llmasr.minimal.model.InferenceBackend
+import org.llmasr.minimal.asr.NativeTranscription
 import org.llmasr.minimal.model.ModelVerification
 import org.llmasr.minimal.model.AndroidModelVerificationIo
 import org.llmasr.minimal.model.ModelEntry
@@ -86,6 +88,16 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open fun runtimeLogStore(): RuntimeLogStore? = runtimeLogStore
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open fun runtimeLogWorker(): RuntimeLogWorker? = runtimeLogWorker
     companion object {
+        /** Same safety boundary used by production JNI calls; no test-only bypass. */
+        internal fun <T> checkedEngineCall(loaded: Boolean, safety: () -> Boolean, poison: () -> Unit, call: () -> T): T {
+            try { return call() }
+            finally {
+                if (loaded) {
+                    val unsafe = try { safety() } catch (failure: Throwable) { true }
+                    if (unsafe) { poison(); throw IOException(TaskCoordinator.RESTART_REQUIRED) }
+                }
+            }
+        }
         // Preserve Java null forwarding across SDK annotations; scoped bytecode/receiver regression evidence.
         @Suppress("UNCHECKED_CAST") private fun <T> unchanged(value: Any?): T = value as T
         @Volatile private var INSTANCE: AppGraph? = null
@@ -112,26 +124,43 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                 val logStore = RuntimeLogStore()
                 val bridge = JniNativeTranscription()
                 var nativeLibraryLoaded = false // accessed only by the shared worker
-                val resident = ModelResidency(object : ModelResidency.Native {
-                    override fun prepare(config: String, cache: String): Double {
+                lateinit var resident: ModelResidency
+                fun <T> nativeCall(call: () -> T): T = checkedEngineCall(nativeLibraryLoaded, bridge::enginePoisoned,
+                    { resident.poison(); coordinator.poison() }, call)
+                resident = ModelResidency(object : ModelResidency.Native {
+                    override fun prepare(config: String, cache: String): Double = prepare(config, cache, InferenceBackend.CPU)
+                    override fun prepare(config: String, cache: String, backend: InferenceBackend): Double {
                         System.loadLibrary("qwen_asr_jni")
                         nativeLibraryLoaded = true
                         val phases = LoggingInferencePhaseListener.prepareListener(logStore)
-                        try { return bridge.prepare(config, cache, phases).also { phases.finished(true) } }
+                        try { return nativeCall { bridge.prepare(config, cache, backend, phases) }.also { phases.finished(true) } }
                         catch (failure: Throwable) { phases.finished(false); throw failure }
                     }
-                    override fun release() { if (nativeLibraryLoaded) bridge.release() }
+                    override fun release() { if (nativeLibraryLoaded) nativeCall { bridge.release() } }
                 }, { Thread.currentThread().name == "asr-task-worker" })
                 val catalog = ModelCatalog(FixedModelPackage.mnn(manifest), opCtx.filesDir()!!, opCtx.cacheDir()!!, space, resident,
                     AndroidModelVerificationIo.Catalog { app.noBackupFilesDir }, readiness)
                 val repository = catalog.legacy().repository
                 val access = ModelAccess.forCatalog(catalog, resident)
+                access.bindSettings(InferenceBackend.Settings(object : InferenceBackend.Store {
+                    override fun read(): String? = app.getSharedPreferences("inference-backend", Context.MODE_PRIVATE).getString("backend", null)
+                    override fun commit(value: String): Boolean = app.getSharedPreferences("inference-backend", Context.MODE_PRIVATE).edit().putString("backend", value).commit()
+                }))
                 val logPersistence = RuntimeLogPersistence(opCtx.filesDir())
                 val logFailure = RuntimeLogPersistence.FailureSink { reason -> logStore.append(RuntimeLogEventKind.LOG_PERSISTENCE_FAILED, RuntimeLogSource.SHARED, null, reason) }
                 val logWorker = RuntimeLogWorker(logStore, logPersistence, logFailure)
-                val inference = InferenceAdapter(logStore, access::requireResidentReady, null, bridge, object : InferenceAdapter.Session {
+                val checkedBridge = object : NativeTranscription {
+                    override fun invokeWithListener(config: String?, wav: String?, language: String?, cache: String?, listener: org.llmasr.minimal.asr.InferencePhaseListener?): ByteArray? {
+                        return nativeCall { bridge.invokeWithListener(config, wav, language, cache, listener) }
+                    }
+                }
+                val inference = InferenceAdapter(logStore, access::requireResidentReady, null, checkedBridge, object : InferenceAdapter.Session {
                     override fun enter(): Any = access.enterRequest()
                     override fun finish(token: Any, success: Boolean) { access.finishRequest(token, success) }
+                    override fun loadsPerRequest(token: Any): Boolean = access.loadsPerRequest()
+                    override fun executionReport(token: Any): InferenceBackend.Report {
+                        return nativeCall { InferenceBackend.Report.parse(bridge.executionReport(), access.executionBackend()) }
+                    }
                 })
                 val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access)
                 val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, inference)

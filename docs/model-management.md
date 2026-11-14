@@ -1,5 +1,10 @@
 # 0.5 模型管理使用与设备验收
 
+## lz8 CPU / OpenCL candidate（待 native/full gate）
+
+文件证明不代表 GPU 能力。CPU prepare→LOADED 驻留复用；OpenCL probe 实际 load/query/checked drain/destroy→PREPARED 非驻留配方，请求重新加载检查 actual-primary。CPU/UNKNOWN/坏报告不能冒 OpenCL 成功。CPU 音频编码、算子可 fallback，速度质量未验证。保存失败保留已发布选择但持久化状态不确定，禁止准备/录音/推理；须在共享 worker 明确选择并确认重写成功，不能声称旧磁盘值回滚或重启必为 CPU；POISONED 后所有模型维护/释放/重试拒绝，须完整进程重启。
+
+
 > 当前0.5已完成实现、构建和独立源码复核，可供手动设备验收；不代表设备已通过。最终APK身份以`reports/apk/result.json`和`reports/apk/status.md`为准。详细功能契约见[规划](model-management-plan.md)，实现证据见[验收记录](model-management-validation.md)。
 
 ## 多变体管理（llm-asr-xyh，当前实现中，尚未交付）

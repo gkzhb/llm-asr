@@ -5,8 +5,8 @@ import argparse,os,subprocess,sys,json
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tests'))
 from mixed_compiler_lifecycle import run
 p=argparse.ArgumentParser();p.add_argument('--evidence',type=Path,required=True);args=p.parse_args();out=args.evidence.resolve();out.mkdir(parents=True,exist_ok=False)
-source=Path(os.environ.get('JNI_MNN_SOURCE',ROOT/'.work/native-session-reuse/sources/mnn')).resolve()
-frozen=Path(os.environ.get('MNN_CLEANUP_HOST_BUILD',ROOT/'.work/residentb-session-reuse/build')).resolve()
+source=Path(os.environ.get('JNI_MNN_SOURCE',ROOT/'.work/lz8-native/sources/mnn')).resolve()
+frozen=Path(os.environ.get('MNN_CLEANUP_HOST_BUILD',ROOT/'.work/lz8-native/host-build')).resolve()
 # Bind every consumed bridge/header/library input, not only a controller summary.
 import hashlib
 input_paths=[ROOT/'native/apk/asr_jni.cpp',ROOT/'native/apk/model_graph_policy.h',ROOT/'tests/native_residency_bridge_probe.cpp',Path(__file__),source/'transformers/llm/engine/include/llm/llm.hpp',source/'transformers/llm/engine/src/llmconfig.hpp',frozen/'mnn/libllm.so',frozen/'mnn/libMNN.so',frozen/'mnn/express/libMNN_Express.so']

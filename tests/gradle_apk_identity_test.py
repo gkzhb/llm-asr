@@ -48,7 +48,7 @@ class IdentityTests(unittest.TestCase):
         called = []
         def intercept(build, prepared):
             called.append((build, prepared))
-            if prepared != ROOT / '.work/native-session-reuse/sources':
+            if prepared != ROOT / '.work/lz8-native/sources':
                 raise AssertionError('APK verifier selected stale/override prepared root')
             raise StopAfterNativeBoundary()
         original_loader = importlib.util.spec_from_file_location
@@ -67,7 +67,7 @@ class IdentityTests(unittest.TestCase):
             with self.assertRaises(StopAfterNativeBoundary):
                 module.verify(self.report / 'apk', self.report / 'reports', build)
             module_owner.assert_called_once_with(['python3', str(ROOT / 'tests/module_owners_test.py')], check=True)
-        self.assertEqual(called, [(build.absolute(), ROOT / '.work/native-session-reuse/sources')])
+        self.assertEqual(called, [(build.absolute(), ROOT / '.work/lz8-native/sources')])
 
     def test_zip_owner_definitions_required_in_actual_dex(self):
         # Use the actual parser over the current APK, remove one owner definition
@@ -80,6 +80,14 @@ class IdentityTests(unittest.TestCase):
             with patch.object(module, 'defined_classes', side_effect=without_owner):
                 with self.assertRaisesRegex(ValueError, 'owner definition missing.*' + name):
                     module.check_identity(self.apk, self.baseline, self.report)
+
+    def test_exact_optional_opencl_library_policy(self):
+        valid = '  E: application\n    E: uses-native-library\n      A: android:name="libOpenCL.so"\n      A: android:required=false\n'
+        module.check_optional_opencl(valid)
+        for bad in [valid.replace('=false', '=true'), valid.replace('libOpenCL.so', 'libvulkan.so'), '',
+                    valid + valid, valid.replace('      A: android:required', '        A: android:required')]:
+            with self.assertRaisesRegex(ValueError, 'Optional OpenCL'):
+                module.check_optional_opencl(bad)
 
     def test_positive_existing_apk(self):
         module.check_identity(self.apk, self.baseline, self.report)

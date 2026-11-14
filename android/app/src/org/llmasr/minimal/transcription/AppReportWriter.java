@@ -44,6 +44,12 @@ public final class AppReportWriter implements AppRequestPolicy.Reports {
             report.put("audio_s", seconds);
             report.put("rtf", r.inferenceSeconds / seconds);
             report.put("generated_tokens", r.generatedTokens);
+            if(r.executionReport!=null) {
+                report.put("requested_backend",r.executionReport.requested.id);
+                report.put("actual_primary",r.executionReport.actualPrimary.id);
+                report.put("audio_backend","cpu");
+                report.put("execution_policy",r.executionReport.disposed?"oneshot-disposed":"resident");
+            }
             report.put("truncated", false);
             report.put("uid", android.os.Process.myUid());
             report.put("pid", android.os.Process.myPid());

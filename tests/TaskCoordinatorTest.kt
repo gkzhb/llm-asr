@@ -73,6 +73,23 @@ class TaskCoordinatorTest {
             try { queue.drain(); throw AssertionError("release fatal swallowed") }
             catch (expected: InternalError) { check(!observed.isBusy()) }
             observed.awaitFree(); observed.removeListener(fatal)
+            val poison = TaskCoordinator(Executor { it.run() })
+            var changes = 0
+            poison.addListener { changes++ }
+            check(poison.submit { poison.poison() })
+            if (!poison.isPoisoned() || !poison.isBusy()) throw AssertionError("poison must survive worker finally")
+            val after = changes; poison.poison(); check(changes == after)
+            check(!poison.submit { throw AssertionError("poison submit executed") })
+            try { poison.withOwnership { throw AssertionError("poison ownership executed") }; throw AssertionError("poison ownership accepted") }
+            catch (expected: IllegalStateException) { check(expected.message == TaskCoordinator.RESTART_REQUIRED) }
+            try { poison.awaitFree(); throw AssertionError("poison resources falsely free") }
+            catch (expected: IllegalStateException) { check(expected.message == TaskCoordinator.RESTART_REQUIRED) }
+            check(changes >= 3 && poison.poisonStatus() == TaskCoordinator.RESTART_REQUIRED)
+            val poisonQueue = AdmissionBoundaryTest.Queue(); val queuedPoison = TaskCoordinator(poisonQueue)
+            val rolledBack = AtomicInteger()
+            check(queuedPoison.submit({ throw AssertionError("queued poison task executed") }, {}, { rolledBack.incrementAndGet() }))
+            queuedPoison.poison(); poisonQueue.drain()
+            check(rolledBack.get() == 1 && queuedPoison.isPoisoned() && queuedPoison.isBusy())
             println("PASS " + checks + " task coordinator checks (host only; no Thread.sleep busy polling)")
         }
     }

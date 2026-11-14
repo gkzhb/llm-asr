@@ -8,7 +8,7 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location('checker', Path(__file__).resolve().parents[1] / 'scripts/check-jni-symbols.py')
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
-fixture = '\n'.join('private static native ' + {'D': 'double', 'V': 'void', '[B': 'byte[]'}[desc.split(')')[1]] + ' ' + name + '(arguments);\n descriptor: ' + desc
+fixture = '\n'.join('private static native ' + {'D': 'double', 'V': 'void', '[B': 'byte[]', 'Z': 'boolean'}[desc.split(')')[1]] + ' ' + name + '(arguments);\n descriptor: ' + desc
                     for name, desc in c.EXPECTED.items())
 methods = c.declarations(fixture)
 # R6: JNI symbols use org.llmasr.minimal.asr.JniNativeTranscription.
@@ -19,7 +19,10 @@ for bad in [fixture.replace(')[B', ')V'), fixture.replace(')D', ')V'),
             fixture.replace('()V', '(' + c.STRING + ')V'),
             fixture.replace('native double prepareNative', 'native void prepareNative'),
             fixture.replace('private static', 'public static'),
-            fixture.replace('transcribeWithListener', 'wrong'), fixture + '\npublic native void extra();']:
+            fixture.replace('transcribeWithListener', 'wrong'),
+            fixture.replace(c.EXPECTED['enginePoisonedNative'], '()I'),
+            fixture.replace(c.EXPECTED['prepareBackendNative'], '(' + c.STRING * 2 + c.LISTENER + ')D'),
+            fixture + '\npublic native void extra();']:
     try: c.declarations(bad)
     except AssertionError: pass
     else: raise AssertionError('accepted wrong Java native ABI')

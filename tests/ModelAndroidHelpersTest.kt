@@ -303,7 +303,7 @@ class ModelAndroidHelpersTest {
                 val first = controller.pagePresentation(model.key, ModelResidency.Snapshot(ModelResidency.State.LOADED, true))
                 require(first.cards.single().text.contains("已校验 7/7") && first.detail!!.filesText.contains("SHA 已通过"), "current proof and row epoch presentation")
                 require(first.detail!!.selected && first.detail!!.canPrepare && first.detail!!.canVerify && first.detail!!.canDelete, "selected complete model eligibility")
-                require(first.detail!!.readinessText.contains("LOADED · 等待释放") && first.detail!!.filesText.contains(manifest.require("f0").sha256()), "resident fact and expected hash text")
+                require(first.detail!!.readinessText.contains("CPU 模型已驻留 · 等待释放") && first.detail!!.filesText.contains(manifest.require("f0").sha256()), "resident fact and expected hash text")
                 var immutable = false
                 try { (first.cards as MutableList<ModelUiText.Card>).clear() } catch (_: UnsupportedOperationException) { immutable = true }
                 require(immutable, "page cards immutable to Java callers")

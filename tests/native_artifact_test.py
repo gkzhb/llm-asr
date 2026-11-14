@@ -63,33 +63,66 @@ class NativeTests(unittest.TestCase):
                     v.elf_check(file)
 
     def args(self, objects):
+        profile = __import__('json').loads((ROOT / 'native/object-inventory.json').read_text())
+        self.assertEqual(profile['schema'], 2)
+        self.assertEqual(profile['status'], 'ADOPTED')
+        expected = profile['expected_config']
+        self.assertTrue(expected)
+        cache_text = ''.join(key + ':STRING=' + value + '\n' for key, value in sorted(expected.items()))
+        cache = self.root / 'CMakeCache.txt'
+        cache.write_text(cache_text)
+        self.assertTrue(cache.is_file())
+        self.assertEqual(cache.read_text(), cache_text)
         inventory = self.root / 'objects.txt'
         inventory.write_text('\n'.join(str(p) for p in objects) + '\n')
         return argparse.Namespace(objects=inventory, output=self.root / 'out/native.so',
                                   header=self.root / 'missing.h', source=self.root / 'jni.cpp',
                                   mnn_source=self.root / 'src', compiler=self.root / 'compiler')
 
-    def test_count_and_duplicate_fail_before_compiler(self):
-        for items in [[], [self.root / 'file'] * 578]:
-            with self.assertRaisesRegex(ValueError, '578 unique'):
-                l.link(self.args(items))
+    def rejected_before_compiler(self, label, objects, diagnostic):
+        from unittest.mock import patch
+        args = self.args(objects)
+        with patch.object(l.subprocess, 'run', side_effect=AssertionError('Compiler must not run')) as compiler:
+            with self.assertRaises(ValueError) as rejected:
+                l.link(args)
+            self.assertEqual(str(rejected.exception), diagnostic)
+            compiler.assert_not_called()
+        outputs = [args.output.parent, args.output, args.output.parent / 'asr_jni.o',
+                   args.output.parent / 'native-link.rsp', args.output.parent / 'native-link-provenance.json']
+        for path in outputs:
+            self.assertFalse(path.exists(), 'Rejected fixture emitted output: ' + str(path))
+        print('NATIVE_BOUNDARY_CASE ' + __import__('json').dumps({
+            'case': label, 'diagnostic': diagnostic, 'compiler_calls': compiler.call_count,
+            'outputs_absent': True, 'config_prerequisite': True}, sort_keys=True), flush=True)
+
+    def test_empty_duplicate_closure_fails_before_compiler(self):
+        regular = self.root / 'object.o'
+        regular.write_bytes(b'fixture')
+        self.assertTrue(regular.is_file() and not regular.is_symlink())
+        for label, items, diagnostic in [
+            ('empty', [], 'Approved ordered linked object subset mismatch'),
+            ('duplicate', [regular, regular], 'Duplicate normalized native object'),
+        ]:
+            with self.subTest(case=label):
+                self.rejected_before_compiler(label, items, diagnostic)
         self.assertFalse((self.root / 'out').exists())
 
     def test_outside_or_symlink_object_fails_before_compiler(self):
         items = []
-        for i in range(578):
+        for i in range(2):
             path = self.root / ('object%d.o' % i)
             path.write_bytes(b'fixture')
             items.append(path)
         outside = self.root.parent / (self.root.name + '-outside.o')
         outside.write_bytes(b'fixture')
         self.addCleanup(outside.unlink)
-        with self.assertRaisesRegex(ValueError, 'outside current build'):
-            l.link(self.args([outside] + items[1:]))
+        self.assertTrue(outside.is_file() and not outside.is_symlink())
+        self.rejected_before_compiler('outside', [outside] + items[1:],
+                                      'Object outside current build/missing/unsafe')
         items[0].unlink()
         items[0].symlink_to(outside)
-        with self.assertRaisesRegex(ValueError, 'Symlink'):
-            l.link(self.args(items))
+        self.assertTrue(items[0].is_symlink())
+        self.rejected_before_compiler('symlink', items, 'Unsafe native inventory path')
         self.assertFalse((self.root / 'out').exists())
 
 if __name__ == '__main__':

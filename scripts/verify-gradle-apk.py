@@ -88,9 +88,33 @@ def check_identity(apk, baseline, reports):
                 raise ValueError('APK asset hash mismatch: ' + name)
     tree = (reports / 'manifest-tree.txt').read_text()
     check_activity_back_policy(tree)
+    check_optional_opencl(tree)
     for key, value in [('debuggable', 'true'), ('allowBackup', 'false'), ('extractNativeLibs', 'true')]:
         if not re.search(r'android:' + key + r'[^\n]*=' + value + r'(?:\s|$)', tree):
             raise ValueError('Manifest policy mismatch: ' + key)
+
+
+def check_optional_opencl(tree):
+    lines = tree.splitlines()
+    libraries = []
+    for index, line in enumerate(lines):
+        node = re.fullmatch(r'(\s*)E: uses-native-library(?:\s+.*)?', line)
+        if not node:
+            continue
+        depth = len(node[1])
+        attributes = []
+        for following in lines[index + 1:]:
+            following_depth = len(following) - len(following.lstrip())
+            if following.strip() and following_depth <= depth:
+                break
+            if following_depth == depth + 2 and following.lstrip().startswith('A: '):
+                attributes.append(following)
+        direct = '\n'.join(attributes)
+        names = re.findall(r'android:name[^\n]*?="([^"]+)"', direct)
+        optional = re.findall(r'android:required[^\n]*=false(?:\s|$)', direct)
+        libraries.append((names, len(optional)))
+    if libraries != [(['libOpenCL.so'], 1)]:
+        raise ValueError('Optional OpenCL native-library policy mismatch')
 
 
 def check_activity_back_policy(tree):
@@ -128,7 +152,7 @@ def verify(apk_dir, report_dir, native_build):
     spec = importlib.util.spec_from_file_location('native_verify', ROOT / 'scripts/verify-native-artifact.py')
     native_verify = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(native_verify)
-    native_result = native_verify.verify(native_build.absolute(), ROOT / '.work/native-session-reuse/sources')
+    native_result = native_verify.verify(native_build.absolute(), ROOT / '.work/lz8-native/sources')
     apks = sorted(apk_dir.glob('*.apk'))
     if len(apks) != 1:
         raise ValueError('Expected exactly one AGP APK, got ' + str(apks))
@@ -200,7 +224,7 @@ def verify(apk_dir, report_dir, native_build):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.10-debug', 'version_code': 10,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.11-debug', 'version_code': 11,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

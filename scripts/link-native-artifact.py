@@ -15,8 +15,10 @@ spec.loader.exec_module(sources)
 def link(args):
     build = args.objects.parent.resolve()
     objects = [Path(p) for p in args.objects.read_text().splitlines() if p]
-    if len(objects) != 578 or len(set(objects)) != len(objects):
-        raise ValueError('Expected 578 unique explicitly built MNN objects')
+    closure_spec = spec_from_file_location('native_object_inventory', Path(__file__).with_name('native_object_inventory.py'))
+    inventory = module_from_spec(closure_spec)
+    closure_spec.loader.exec_module(inventory)
+    closure = inventory.validate(build, objects)
     for path in objects:
         sources.safe_path(path)
         if not path.is_file() or not path.resolve().is_relative_to(build):
@@ -41,7 +43,7 @@ def link(args):
     response.write_text('\n'.join(shlex.quote(f) for f in flags) + '\n')
     subprocess.run([str(args.compiler), '@' + str(response)], check=True)
     report = {'schema': 1, 'strategy': 'CMake explicit OBJECT targets + JNI; one DSO/static libc++',
-              'object_count': len(objects),
+              'object_count': len(objects), 'closure': closure,
               'objects': {str(p.relative_to(build)): sources.sha(p) for p in objects},
               'graph_policy_sha256': sources.sha(args.source.parent / 'model_graph_policy.h'),
               'graph_schema_headers': {str(p.relative_to(args.mnn_source)): sources.sha(p) for p in sorted(list((args.mnn_source / 'schema/current').glob('*.h')) + list((args.mnn_source / '3rd_party/flatbuffers/include/flatbuffers').glob('*.h')))},

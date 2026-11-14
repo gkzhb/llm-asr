@@ -71,7 +71,23 @@ calls++;seen=u;order+="open;";if(fail)throw SENTINEL;return stream!=null?stream:
     'android/net/Uri.java': 'package android.net;public final class Uri {public static Uri parse(String s){return new Uri();}public String getScheme(){return "content";}}',
     'android/content/ComponentCallbacks2.java': 'package android.content; public interface ComponentCallbacks2 {void onConfigurationChanged(android.content.res.Configuration c);void onLowMemory();void onTrimMemory(int level);}',
     'android/content/res/Configuration.java': 'package android.content.res; public class Configuration {}',
+    'android/content/SharedPreferences.java': '''package android.content;
+// Host-only named in-memory store, not Android durability or filesystem evidence.
+public final class SharedPreferences {
+private final java.util.Map<String,String> values=new java.util.HashMap<>();
+public synchronized String getString(String key,String fallback){return values.containsKey(key)?values.get(key):fallback;}
+public Editor edit(){return new Editor();}
+public final class Editor {
+private final java.util.Map<String,String> staged=new java.util.HashMap<>();
+public Editor putString(String key,String value){staged.put(key,value);return this;}
+public boolean commit(){synchronized(SharedPreferences.this){values.putAll(staged);staged.clear();return true;}}
+}}
+''',
     'android/content/Context.java': '''package android.content; public class Context {
+public static final int MODE_PRIVATE=0;
+private final java.util.Map<String,SharedPreferences> preferences=new java.util.HashMap<>();
+public synchronized SharedPreferences getSharedPreferences(String name,int mode){
+SharedPreferences store=preferences.get(name);if(store==null){store=new SharedPreferences();preferences.put(name,store);}return store;}
 private java.io.File dir; public Context(){this(new java.io.File("unused-next-context"));} public Context(java.io.File f){dir=f;}
 public void registerComponentCallbacks(ComponentCallbacks2 c){} public Context getApplicationContext(){return this;} public java.io.File getFilesDir(){return dir;}
 public java.io.File getNoBackupFilesDir(){return dir;}

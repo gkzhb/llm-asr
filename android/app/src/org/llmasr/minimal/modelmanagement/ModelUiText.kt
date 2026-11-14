@@ -28,6 +28,13 @@ class ModelUiText private constructor() {
         val files: List<ModelReports.FileDetail> get() = bound?.files ?: cachedFiles
     }
     companion object {
+        @JvmStatic fun residency(s: ModelResidency.Snapshot?): String = when (s?.state) {
+            ModelResidency.State.POISONED -> "资源未确认释放，请完整重启应用进程后选择 CPU"
+            ModelResidency.State.PREPARED -> "OpenCL 配方已准备；上次主运行时 OpenCL，探测实例已释放，每次请求重新加载"
+            ModelResidency.State.LOADED -> "CPU 模型已驻留"
+            ModelResidency.State.ACTIVE -> "请求执行中；等待实际收尾"
+            else -> "实际主运行时：尚未验证；" + (s?.state?.name ?: "未绑定")
+        }
         internal fun card(row: ModelCatalog.Row, ready: ModelReadiness.Snapshot): Card {
             val policy = row.deployment.policy
             val verified = if (ready.ready() && ready.epoch == row.epoch) row.verifiedCount else 0
@@ -55,7 +62,7 @@ class ModelUiText private constructor() {
         private fun readinessText(facts: DetailFacts, resident: ModelResidency.Snapshot?): String =
             facts.policy.displayName + "\n" + (if (facts.policy.trustedLegacy) "内置固定可信清单" else "完整性按导入者提供清单；非可信来源认证 · 精度仅声明") +
                 "\n文件：" + readiness(facts.readiness.state) + "\nepoch " + facts.readiness.epoch +
-                "\n内存：" + (resident?.state?.name ?: "未绑定") + (if (resident?.pendingRelease == true) " · 等待释放" else "")
+                "\n执行：" + residency(resident) + (if (resident?.pendingRelease == true) " · 等待释放" else "")
         private fun storageText(facts: DetailFacts): String {
             val bound = facts.bound
             return "预期模型：" + bytes(facts.policy.totalBytes) + "\n内部正式文件：" + bytes(bound?.installedBytes ?: -1) +

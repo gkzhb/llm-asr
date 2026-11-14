@@ -72,7 +72,7 @@ public final class ModelManagementActivity extends Activity {
         ActivityWindow.configure(this, scroll);
         button(root, "返回", this::onBackPressed);
         text(root,"模型管理",24);
-        text(root,"兼容 Qwen3-ASR-0.6B · MNN · CPU。自定义模型精度为导入者声明，不代表数学验证或可信来源认证。",16);
+        text(root,"兼容 Qwen3-ASR-0.6B · MNN · CPU / 实验性 OpenCL。自定义模型精度为导入者声明，不代表数学验证或可信来源认证。",16);
         cards = new LinearLayout(this); cards.setOrientation(LinearLayout.VERTICAL); root.addView(cards);
         detailModel = saved == null ? null : saved.getString("detailModel");
         listActions = new LinearLayout(this); listActions.setOrientation(LinearLayout.VERTICAL); root.addView(listActions);
@@ -99,7 +99,7 @@ public final class ModelManagementActivity extends Activity {
         button(listActions,"导入说明",() -> explanation.setVisibility(explanation.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
         LinearLayout maintenance = new LinearLayout(this); maintenance.setOrientation(LinearLayout.VERTICAL); details.addView(maintenance); maintenance.setVisibility(View.GONE);
         button(details,"维护与说明",() -> maintenance.setVisibility(maintenance.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-        text(maintenance,"恢复证明不重新计算 SHA；启动仅恢复文件证明。准备后 App 与输入法共享内存实例，释放忙时延后。",15);
+        text(maintenance,"恢复证明不重新计算 SHA；启动仅恢复文件证明。CPU 准备后 App 与输入法共享驻留实例；OpenCL 仅准备配方，每次请求重新加载，CPU 音频编码、算子可能回退 CPU。释放忙时延后。",15);
         restore = button(maintenance,"恢复证明", () -> {
             org.llmasr.minimal.model.ModelDeployment target = visibleModel();
             if (target == null || !graph.modelManagement().startRestore(target.key,target.installationId)) rejected();

@@ -57,6 +57,7 @@ android/app/src/org/llmasr/minimal/ime/ImeSession.java
 android/app/src/org/llmasr/minimal/model/AndroidModelVerificationIo.kt
 android/app/src/org/llmasr/minimal/model/FileSafety.kt
 android/app/src/org/llmasr/minimal/model/FixedModelPackage.kt
+android/app/src/org/llmasr/minimal/model/InferenceBackend.kt
 android/app/src/org/llmasr/minimal/model/ModelAccess.kt
 android/app/src/org/llmasr/minimal/model/ModelCatalog.kt
 android/app/src/org/llmasr/minimal/model/ModelDeployment.kt

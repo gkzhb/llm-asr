@@ -260,6 +260,16 @@ C1证据更正：旧batch复杂度compare.json0字节、无独立exit/stderr，�
 本 targeted 阶段不执行 full/主assemble/D8/sign、不覆写三APK/正式receipt、不提交产品或报告APK可验证。后续须 fresh上下文隔离审查、单次完整验证、输入身份绑定及两阶段安全本地提交。Android runner/设备/native模型运行保持not run。
 
 
+## MNN backend lz8 source-stage 验证
+
+R1 required-ON policy：本项目 patched tree 省略/OFF 必须 CMake 在受影响 targets 前明确拒绝；显式 ON 才按 GNU/Clang CXX exception profile 配置。closure driver 从实际 patch 提取同一 policy 条款，在独占 scratch standalone configure 真实验证 omitted/OFF 目标诊断、ON configure0 和 CXX flags 顺序；此许可不等于 vendor configure/build，原归档与旧 roots 不改。普通/-O 不把 compile error 冒运行红。
+
+CPU 默认驻留；OpenCL 显式探测/实际主运行时检查/销毁后仅 PREPARED 配方，请求重新加载。共享设置 worker 准入后释放→durable commit 确认→发布。保存失败可已改变 prefs 内存/待写磁盘，进入独立 persistence-uncertain 状态，禁止执行；明确选择（包括同一已发布后端）在 worker 读取后确认重写成功才恢复，内存重读或重启不证明回滚。七个 JNI 方法保原四个，新增 prepareBackendNative/executionReportNative/enginePoisonedNative。
+
+定向入口：固定 `bash scripts/nix-env.sh apk --cache-only python3 -B tests/backend_selection_contract_test.py --evidence-dir NEW_DIR`，另跑 -O；native_backend_isolation_test.py/native_backend_closure_test.py 同样全新 evidence-dir。前者实际生产 terminal decision 与同一 OpenCL drain routine 的受控端口，非 Llm/driver；后者精确库存 validator 合成负例。现有 owned-session/lease、compile180s/run30s 原预算不放宽。R1–R5 新 probe 区分 `-fno-exceptions` 的预期编译失败（仅策略必要性，不算行为红）与 `-fno-exceptions -fexceptions` 可编译后的 cache/quarantine/private-queue 精确运行红和恢复；真实所有 TU/manager/Llm ABI 与析构仍待 native gate。完整 configured inventory 与有序 linked 子集、18类策略破坏、root catalog 后端/修订/cache、实际 Graph checked-call 的 poison/query/report 路径单独记录，不能以端口替代 driver。source-lock/库存/native SHA 采纳、MNN 编译/full/APK/fresh 审查/提交另 gate；DRAFT 库存必须拒绝 link，不能猜对象数。
+
+未确认完成时完整图 quarantine，sticky native/JVM poison 在 worker finally 前发布；无转写/自动 CPU fallback。真正 driver/join 不返回仍实际 busy，不造超时释放。全部引擎/模型/后端/捕获重试拒绝；完整进程重启后选 CPU，界面重建无效。host 不证明 GPU/设备/性能/质量。
+
 ### 首批 driver 恢复安全续接边界
 
 `tests/kotlin_to_java_contract_test.py` 对每个 child 先记录全新 ledger 路径，恢复 mutant 前同时核共享 source/dependency guard 与全部本次 attempted ledger 的 `owned_exited is True` / `root_reaped is True`。缺记录、坏 JSON 或未确认退出保留 mutant/source/tree/lease、拒绝重用；原异常对象继续传播并附恢复拒绝说明。已确认退出的工程错误可以安全恢复，但不算目标 red。普通/-O 故障证据由独占 ignored harness 调用实际 suite，控制 fake compile/Java 输出及 bounded real synthetic child，未知 record 在真实 child 已退出后注入；不冒真实失控编译器证明。其正常 fake 路线输出也不作真实产品 mutant 证据，真实四 mutant 双模式另有编译/owner/precise-red/restore记录。外层监督不重复占有内层 dependency lease，不绕 guard。旧失败/raw、原 host 已正常删除的 classpath 及另授同源窄重建均独立记录，不回填历史receipt或重跑成功整链。

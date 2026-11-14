@@ -21,7 +21,7 @@ EXPECTED_CONFIG = {
     'MNN_BUILD_AUDIO': 'ON', 'MNN_BUILD_OPENCV': 'ON', 'MNN_IMGCODECS': 'ON',
     'MNN_LOW_MEMORY': 'ON', 'MNN_SUPPORT_TRANSFORMER_FUSE': 'ON', 'MNN_ARM82': 'ON',
     'MNN_KLEIDIAI': 'ON', 'MNN_KLEIDIAI_DEFAULT_ON': 'OFF', 'MNN_SME2': 'ON',
-    'MNN_OPENCL': 'OFF', 'MNN_VULKAN': 'OFF', 'MNN_OPENGL': 'OFF', 'MNN_CUDA': 'OFF',
+    'MNN_OPENCL': 'ON', 'MNN_OPENCL_SIZE_CUT': 'OFF', 'MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS': 'ON', 'MNN_VULKAN': 'OFF', 'MNN_OPENGL': 'OFF', 'MNN_CUDA': 'OFF',
     'MNN_NNAPI': 'OFF', 'MNN_QNN': 'OFF', 'MNN_INTERNAL': 'OFF', 'MNN_JNI': 'OFF',
     'MNN_SEP_BUILD': 'OFF', 'MNN_BUILD_SHARED_LIBS': 'ON', 'LLM_SUPPORT_HTTP_RESOURCE': 'OFF',
 }
@@ -54,7 +54,8 @@ def elf_check(path):
 def input_hashes():
     paths = [ROOT / 'flake.nix', ROOT / 'flake.lock', ROOT / 'native/source-lock.json',
              ROOT / 'scripts/compile-jni-object.sh', ROOT / 'scripts/compile-jvm-sources.sh',
-             ROOT / 'scripts/check-jni-symbols.py',
+             ROOT / 'scripts/check-jni-symbols.py', ROOT / 'scripts/native_object_inventory.py',
+             ROOT / 'native/object-inventory.json',
              ROOT / 'scripts/prepare-native-sources.py', ROOT / 'scripts/build-native-artifact.sh',
              ROOT / 'scripts/link-native-artifact.py', ROOT / 'scripts/verify-native-artifact.py']
     for folder in ['native/cmake', 'native/apk', 'android/app/src', 'patches']:
@@ -75,8 +76,12 @@ def verify(build, prepared):
     if actual != baseline['native']['sha256'] or report['output_sha256'] != actual:
         raise ValueError('Native identity mismatch')
     objects = [Path(p) for p in (build / 'qwen-objects.txt').read_text().splitlines()]
-    if len(objects) != 578 or len(set(objects)) != 578 or report['object_count'] != 578:
-        raise ValueError('Explicit object count/uniqueness mismatch')
+    closure_spec = importlib.util.spec_from_file_location('native_object_inventory', ROOT / 'scripts/native_object_inventory.py')
+    inventory = importlib.util.module_from_spec(closure_spec)
+    closure_spec.loader.exec_module(inventory)
+    closure = inventory.validate(build, objects)
+    if report.get('closure') != closure or report['object_count'] != len(objects):
+        raise ValueError('Explicit object closure/provenance mismatch')
     for path in objects:
         s.safe_path(path)
         if not path.resolve().is_relative_to(build.resolve()):

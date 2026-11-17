@@ -12,6 +12,15 @@ cp android/app/build.gradle.kts android/app/gradle.lockfile "$fixture/android/ap
 cp android/asr-runtime/build.gradle.kts android/asr-runtime/gradle.lockfile "$fixture/android/asr-runtime/"
 cp core/build.gradle.kts core/gradle.lockfile "$fixture/core/"
 cp gradle/verification-metadata.xml gradle/verify-lint-tools.gradle gradle/lint-tool-identity.json "$fixture/gradle/"
+# Real provider configuration needs its exact metadata/patch admission closure.
+# SOURCE/report stay at the ADOPTED canonical path; never copy trees or keys.
+mkdir -p "$fixture/scripts" "$fixture/native" "$fixture/patches"
+cp scripts/prepare-native-sources.py "$fixture/scripts/"
+cp gradle/baseline-inputs.json "$fixture/gradle/"
+cp native/object-inventory.json native/source-lock.json "$fixture/native/"
+cp patches/mnn-p0.patch patches/mnn-whisper-periodic-hann.patch \
+  patches/mnn-asr-boundary-positions.patch patches/mnn-asr-request-cleanup.patch \
+  patches/mnn-asr-primary-runtime.patch patches/mnn-asr-opencl-isolation.patch "$fixture/patches/"
 run_help() {
   local name=$1
   set +e

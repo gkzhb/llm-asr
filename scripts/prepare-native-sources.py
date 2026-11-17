@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path, PurePosixPath
 import subprocess
 import tarfile
@@ -117,6 +118,94 @@ def validate(output):
     return report
 
 
+def strict_json(path):
+    """Reject ambiguous policy/report objects before selecting any external root."""
+    safe_path(path)
+    if not path.is_file():
+        raise ValueError('Required native metadata file missing')
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError('Duplicate native metadata key')
+            result[key] = value
+        return result
+    def constant(value):
+        raise ValueError('Invalid native metadata constant')
+    result = json.loads(path.read_text(), object_pairs_hook=pairs, parse_constant=constant)
+    if not isinstance(result, dict):
+        raise ValueError('Native metadata object required')
+    return result
+
+
+def approved_source_root():
+    """Metadata admission only; mandatory builder/verifier still hash the live tree."""
+    baseline = strict_json(ROOT / 'gradle/baseline-inputs.json')
+    if type(baseline.get('schema')) is not int or baseline['schema'] != 1 or not isinstance(baseline.get('files'), dict):
+        raise ValueError('Native baseline schema mismatch')
+    policies = {}
+    for relative in ('native/object-inventory.json', 'native/source-lock.json'):
+        path = ROOT / relative
+        safe_path(path)
+        expected = baseline.get('files', {}).get(relative)
+        if not isinstance(expected, str) or not path.is_file() or sha(path) != expected:
+            raise ValueError('Approved native policy pin mismatch: ' + relative)
+        policies[relative] = strict_json(path)
+    profile = policies['native/object-inventory.json']
+    lock = policies['native/source-lock.json']
+    if (type(profile.get('schema')) is not int or profile['schema'] != 2 or profile.get('status') != 'ADOPTED'
+            or type(lock.get('schema')) is not int or lock['schema'] != 1):
+        raise ValueError('Approved native policy schema/status mismatch')
+    literal = profile.get('source_root')
+    if (not isinstance(literal, str) or not literal or any(c.isspace() for c in literal)
+            or not Path(literal).is_absolute() or str(Path(literal)) != literal):
+        raise ValueError('Approved native source root malformed')
+    output = Path(literal)
+    safe_path(output)
+    for name in ARCHIVES:
+        path = output / name
+        safe_path(path)
+        if not path.is_dir():
+            raise ValueError('Approved native source directory missing')
+    report = strict_json(output / 'sources.json')
+    if type(report.get('schema')) is not int or report['schema'] != 1:
+        raise ValueError('Approved source report schema mismatch')
+    trees = report.get('trees')
+    if not isinstance(trees, dict) or set(trees) != set(ARCHIVES) or any(not isinstance(v, dict) for v in trees.values()):
+        raise ValueError('Approved source report trees malformed')
+    if {name: tree_sha(files) for name, files in trees.items()} != lock.get('tree_sha256'):
+        raise ValueError('Approved source report tree lock mismatch')
+    if report.get('archives') != {name: value[1] for name, value in ARCHIVES.items()}:
+        raise ValueError('Approved source report archive mismatch')
+    for name in PATCHES:
+        safe_path(ROOT / 'patches' / name)
+    patches = {name: sha(ROOT / 'patches' / name) for name in PATCHES}
+    if lock.get('patches') != patches or report.get('patches') != patches:
+        raise ValueError('Approved source patch lock mismatch')
+    return output
+
+
+def approved_debug_key_path():
+    """Locate one existing key by stat only; AGP alone may read it under its grant."""
+    flag = os.environ.get('LLM_ASR_USE_CANONICAL_DEBUG_KEY', '')
+    if flag in ('', '0'):
+        return ROOT / '.cache/android-signing/debug.p12'  # Preserve old configuration behavior.
+    if flag != '1':
+        raise ValueError('Canonical debug key flag must be 0 or 1')
+    source = approved_source_root()
+    if source.parts[-3:] != ('.work', 'lz8-native', 'sources'):
+        raise ValueError('Approved canonical source layout mismatch')
+    key = source.parents[2] / '.cache/android-signing/debug.p12'
+    safe_path(key)
+    try:
+        info = key.lstat()
+    except FileNotFoundError as error:
+        raise ValueError('Approved canonical debug key missing') from error
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError('Approved canonical debug key must be regular')
+    return key
+
+
 def prepare(cache, output):
     safe_path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -160,14 +249,31 @@ def prepare_locked(cache, output):
     return validate(output)
 
 
-if __name__ == '__main__':
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cache', type=Path, default=ROOT / '.work/sources')
-    parser.add_argument('--output', required=True, type=Path)
+    printing = parser.add_mutually_exclusive_group()
+    printing.add_argument('--print-approved-root', action='store_true')
+    printing.add_argument('--print-debug-key', action='store_true')
+    parser.add_argument('--cache', type=Path)
+    parser.add_argument('--output', type=Path)
     parser.add_argument('--check', action='store_true')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.print_approved_root or args.print_debug_key:
+        if args.cache is not None or args.output is not None or args.check:
+            parser.error('Print endpoints cannot prepare/check or accept output/cache overrides')
+        print(approved_source_root() if args.print_approved_root else approved_debug_key_path())
+        return
+    if args.output is None:
+        parser.error('--output is required for preparation/check')
     if args.check:
         validate(args.output)
     else:
-        prepare(args.cache, args.output)
+        prepare(ROOT / '.work/sources' if args.cache is None else args.cache, args.output)
     print('PASS pinned offline native sources/patches/tree inventory')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        raise SystemExit('FATAL: ' + str(error))

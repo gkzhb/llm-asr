@@ -2,13 +2,48 @@
 """Compile the actual graph guard with pinned cached schema, never run an ASR model."""
 import argparse
 import hashlib
+import importlib.util
 import json
+import shutil
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
 from mixed_compiler_lifecycle import run
+
+
+def graph_inputs():
+    spec = importlib.util.spec_from_file_location('graph_approved_sources', ROOT / 'scripts/prepare-native-sources.py')
+    preparer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(preparer)
+    prepared = preparer.approved_source_root()
+    source = prepared / 'mnn'
+    report = preparer.strict_json(prepared / 'sources.json')
+    external = {}
+    for directory, required in [('schema/current', 'MNN_generated.h'),
+                                ('3rd_party/flatbuffers/include/flatbuffers', 'flatbuffers.h')]:
+        folder = source / directory
+        preparer.safe_path(folder)
+        headers = sorted(folder.glob('*.h'))
+        if not headers or folder / required not in headers:
+            raise ValueError('Required graph header domain missing: ' + directory)
+        for path in headers:
+            preparer.safe_path(path)
+            if not path.is_file():
+                raise ValueError('Graph header must be regular: ' + str(path))
+            digest = preparer.sha(path)
+            if report['trees']['mnn'].get(str(path.relative_to(source))) != digest:
+                raise ValueError('Approved graph header identity mismatch: ' + str(path))
+            external[str(path)] = digest
+    paths = [ROOT / 'native/apk/model_graph_policy.h', ROOT / 'tests/native_model_graph_policy_probe.cpp',
+             Path(__file__), ROOT / 'scripts/prepare-native-sources.py', ROOT / 'gradle/baseline-inputs.json',
+             ROOT / 'native/object-inventory.json', ROOT / 'native/source-lock.json']
+    paths += [ROOT / 'patches' / name for name in preparer.PATCHES]
+    return source, {'schema': 1, 'maintained': {str(p.relative_to(ROOT)): preparer.sha(p) for p in paths},
+                    'external': {'prepared_root': str(prepared), 'mnn_root': str(source),
+                                 'source_report_sha256': preparer.sha(prepared / 'sources.json'),
+                                 'headers': external}}
 
 
 def main():
@@ -18,15 +53,18 @@ def main():
     args = parser.parse_args()
     out = args.evidence_dir.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    source = ROOT / '.work/native-session-reuse/sources/mnn'
-    paths = [ROOT / 'native/apk/model_graph_policy.h', ROOT / 'tests/native_model_graph_policy_probe.cpp', Path(__file__)]
-    paths += sorted((source / 'schema/current').glob('*.h'))
-    paths += sorted((source / '3rd_party/flatbuffers/include/flatbuffers').glob('*.h'))
-    (out / 'inputs.json').write_text(json.dumps({str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}, indent=2) + '\n')
+    source, inputs = graph_inputs()
+    compiler = shutil.which('c++')
+    if compiler is None:
+        raise RuntimeError('Fixed cached graph compiler missing')
+    inputs['compiler'] = {'path': compiler, 'realpath': str(Path(compiler).resolve()),
+                          'sha256': hashlib.sha256(Path(compiler).resolve().read_bytes()).hexdigest()}
+    (out / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
     command = ['c++', '-std=c++17', '-O1', '-Wall', '-Wextra', '-Werror',
                '-I' + str(ROOT / 'native/apk'), '-I' + str(source / 'schema/current'),
                '-I' + str(source / '3rd_party/flatbuffers/include'),
                str(ROOT / 'tests/native_model_graph_policy_probe.cpp'), '-o', str(out / 'probe')]
+    (out / 'compile-command.json').write_text(json.dumps(command, indent=2) + '\n')
     result = run(command, out, 'compile', 120)
     if result.returncode:
         raise RuntimeError('guard compiler failure, not behavior red: ' + result.stderr.decode())

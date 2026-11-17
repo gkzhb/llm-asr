@@ -7,6 +7,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+@Suppress("UNCHECKED_CAST")
+val approvedDebugKeyFile = rootProject.extra["approvedDebugKeyFile"] as org.gradle.api.provider.Provider<java.io.File>
+
 android {
     namespace = "org.llmasr.minimal.testhost"
     compileSdk = 35
@@ -26,7 +29,7 @@ android {
     sourceSets.named("test") { java.srcDir("fixtures/java") }
     sourceSets.named("androidTest") { java.srcDir("fixtures/java") }
     signingConfigs.named("debug") {
-        storeFile = rootProject.file(".cache/android-signing/debug.p12")
+        storeFile = approvedDebugKeyFile.get()
         storePassword = "android"
         keyAlias = "androiddebugkey"
         keyPassword = "android"

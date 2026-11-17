@@ -71,7 +71,15 @@ public void setContentView(android.view.View v){content=v;}public android.view.W
     s['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setMinLines(int n){}public void setFilters(android.text.InputFilter[] f){}}'
     s['android/widget/Spinner.java'] = 'package android.widget;public class Spinner extends android.view.View {private int selected;public Spinner(android.content.Context c){}public void setAdapter(ArrayAdapter<?> a){}public void setSelection(int n){selected=n;}public int getSelectedItemPosition(){return selected;}public void setEnabled(boolean b){}public void setMinimumHeight(int n){}}'
     s['android/widget/ScrollView.java'] = s['android/widget/ScrollView.java'].replace('public void setFillViewport', 'public boolean fullScroll(int n){return true;}public void setFillViewport')
-    s['android/view/View.java'] = s['android/view/View.java'].replace('VISIBLE=0,GONE=8', 'VISIBLE=0,GONE=8,FOCUS_DOWN=130').replace('public void setContentDescription(CharSequence s){}', 'public CharSequence description;public CharSequence getContentDescription(){return description;}public void setContentDescription(CharSequence s){description=s;}public boolean post(Runnable r){r.run();return true;}')
+    view = s['android/view/View.java']
+    for anchor in ('FOCUS_DOWN=130', 'public View(android.content.Context c){}',
+                   'public CharSequence getContentDescription(){return description;}',
+                   'public void setContentDescription(CharSequence s){description=s;}'):
+        require(view.count(anchor) == 1, 'navigation shared View API anchor: ' + anchor)
+    post = 'public boolean post(Runnable r){android.os.Handler.pending.add(r);return true;}'
+    require(view.count(post) == 1, 'navigation shared View post anchor')
+    # Keep shared description/layout APIs; this caller intentionally drains View.post inline.
+    s['android/view/View.java'] = view.replace(post, 'public boolean post(Runnable r){r.run();return true;}')
     s['android/widget/TextView.java'] = s['android/widget/TextView.java'].replace('setTextSize(int n)', 'setTextSize(float n)')
     s['org/llmasr/minimal/AppGraph.java'] = GRAPH
     s['org/llmasr/minimal/NavigationContractTest.java'] = HARNESS

@@ -36,6 +36,7 @@ PACKAGE_MAP = {
     'AppReportWriter': 'transcription', 'ResultFiles': 'transcription',
     'ImeSession': 'ime', 'ImeFieldPolicy': 'ime', 'ImeController': 'ime', 'ImeBackend': 'ime',
     'ImeCapture': 'ime', 'ImeHistory': 'ime', 'ImeHistoryStore': 'ime',
+    'ImePanelGeometry': 'ime', 'ImePanelWindow': 'platform',
     'ModelOperationControl': 'modelmanagement', 'ModelManagementState': 'modelmanagement',
     'ModelManagementController': 'modelmanagement', 'ModelPageSession': 'modelmanagement',
     'ModelPickerTickets': 'modelmanagement', 'ModelUiText': 'modelmanagement',
@@ -53,8 +54,8 @@ def pkg_of(name):
         raise KeyError(name)
     return PACKAGE_MAP[name] or 'root'
 
-def path_of(name):
-    sub = PACKAGE_MAP[name]
+def path_of(name, package_map=None):
+    sub = (PACKAGE_MAP if package_map is None else package_map)[name]
     base = ROOT_BASE / sub / name
     matches = [p for p in (base.with_suffix('.java'), base.with_suffix('.kt')) if p.is_file()]
     require_architecture(len(matches) == 1, f'missing/duplicate JVM source for {name}')
@@ -206,25 +207,84 @@ ALLOWED = {
              'platform', 'task', 'transcription'},
 }
 
-def check_package(package, text):
+def check_package(package, text, owner=None):
+    if owner is not None:
+        require_architecture(owner in PACKAGE_MAP and (PACKAGE_MAP[owner] or 'root') == package,
+                             'trusted source owner/package mismatch')
     refs = references(text)
     # The sole new cross-edge is the pure finite backend/report value owner;
     # ASR must still not acquire catalog/repository/deployment authority.
     checked_refs = refs - {'InferenceBackend'} if package == 'asr' else refs
+    # Only the trusted source-loop owner can use the pure IME geometry type.
+    # Never grant the platform package access to other IME authority owners.
+    if owner == 'ImePanelWindow' and package == 'platform':
+        checked_refs = checked_refs - {'ImePanelGeometry'}
     destinations = {pkg_of(name) for name in checked_refs & PACKAGE_MAP.keys()}
     forbidden = destinations - {package} - ALLOWED[package]
     require_architecture(not forbidden, f'{package} forbidden dependencies: {sorted(forbidden)}')
     # Wildcard local imports hide class names from lexical edge analysis.
     require_architecture(not re.search(r'import\s+org\.llmasr\.minimal[\w.]*\.\*', text), 'architecture contract assertion')
 
-actual = list(ROOT_BASE.rglob('*.java')) + list(ROOT_BASE.rglob('*.kt'))
-require_architecture(len(actual) == len(PACKAGE_MAP), 'architecture contract assertion')
-require_architecture({p.resolve() for p in actual} == {path_of(n).resolve() for n in PACKAGE_MAP}, 'architecture contract assertion')
+def check_inventory(package_map):
+    actual = list(ROOT_BASE.rglob('*.java')) + list(ROOT_BASE.rglob('*.kt'))
+    require_architecture(len(actual) == len(package_map), 'architecture source inventory count mismatch')
+    require_architecture({p.resolve() for p in actual} == {path_of(n, package_map).resolve() for n in package_map},
+                         'architecture source inventory paths mismatch')
+
+check_inventory(PACKAGE_MAP)
 for name in PACKAGE_MAP:
     text = path_of(name).read_text()
     expected = 'org.llmasr.minimal' + ('.' + PACKAGE_MAP[name] if PACKAGE_MAP[name] else '')
     require_architecture(re.search(r'^package\s+' + re.escape(expected) + r'(?:;|\s*$)', text, re.M), 'architecture contract assertion')
-    check_package(pkg_of(name), text)
+    check_package(pkg_of(name), text, owner=name)
+
+# Exercise the actual completeness guard with independent omitted map entries.
+for omitted in ('ImePanelGeometry', 'ImePanelWindow'):
+    missing = dict(PACKAGE_MAP)
+    del missing[omitted]
+    try:
+        check_inventory(missing)
+    except AssertionError as error:
+        require_architecture(str(error) == 'architecture source inventory count mismatch',
+                             'wrong omitted floating owner diagnostic')
+    else:
+        raise AssertionError('architecture inventory accepted omitted owner: ' + omitted)
+    check_inventory(PACKAGE_MAP)
+    print('PASS exact floating owner omission rejected/restored: ' + omitted)
+
+require_architecture(PACKAGE_MAP['ImePanelGeometry'] == 'ime' and PACKAGE_MAP['ImePanelWindow'] == 'platform',
+                     'floating owner package mapping mismatch')
+require_architecture(ALLOWED['platform'] == set(), 'platform package exemption must remain empty')
+check_package('platform', 'ImePanelGeometry geometry;', owner='ImePanelWindow')
+check_package('platform', '/* ImeController */ String text="ImeBackend // ImeHistory"; ImePanelGeometry geometry;',
+              owner='ImePanelWindow')
+check_package('platform', '/* ImePanelWindow ImePanelGeometry */ String text="ImePanelWindow";', owner='ActivityWindow')
+edge_negatives = [('platform', 'ImePanelGeometry geometry; ' + name + ' authority;', 'ImePanelWindow',
+                   "platform forbidden dependencies: ['ime']") for name in ('ImeController', 'ImeBackend', 'ImeHistory')]
+edge_negatives += [('platform', 'ImePanelGeometry geometry;', owner, "platform forbidden dependencies: ['ime']")
+                   for owner in ('ActivityWindow', 'OperationContext', None)]
+edge_negatives += [('platform', 'ImePanelGeometry geometry;', 'UnknownOwner', 'trusted source owner/package mismatch'),
+                   ('ime', 'ImePanelGeometry geometry;', 'ImePanelWindow', 'trusted source owner/package mismatch'),
+                   ('platform', 'ImePanelGeometry geometry;', 'ImeController', 'trusted source owner/package mismatch'),
+                   ('platform', 'import org.llmasr.minimal.ime.*;', 'ImePanelWindow', 'architecture contract assertion'),
+                   ('platform', '/* class ImePanelWindow */ ImePanelGeometry geometry;', None,
+                    "platform forbidden dependencies: ['ime']"),
+                   ('platform', 'String text="class ImePanelWindow //"; ImePanelGeometry geometry;', 'ActivityWindow',
+                    "platform forbidden dependencies: ['ime']"),
+                   ('platform', 'String text="http://safe"; ImeController authority;', 'ImePanelWindow',
+                    "platform forbidden dependencies: ['ime']"),
+                   ('ime', 'AppState state;', 'ImePanelGeometry', "ime forbidden dependencies: ['transcription']"),
+                   ('ime', 'AppGraph graph;', 'ImePanelGeometry', "ime forbidden dependencies: ['root']")]
+for package, text, owner, diagnostic in edge_negatives:
+    try:
+        check_package(package, text, owner=owner)
+    except AssertionError as error:
+        require_architecture(str(error) == diagnostic, 'wrong exact floating edge rejection')
+    else:
+        raise AssertionError('architecture checker accepted forbidden floating edge: ' + repr((package, owner, text)))
+    check_package('platform', 'ImePanelGeometry geometry;', owner='ImePanelWindow')
+    print('PASS exact floating edge rejection/restored: ' + repr((package, owner, text)))
+print('PASS floating adapter exact owner/type edge, package inventory and comment/literal spoof guards')
 
 negatives = [('model', 'ModelManagementState'), ('ime', 'AppState'),
              ('task', 'ModelRepository'), ('task', 'InferenceAdapter'),

@@ -231,7 +231,7 @@ public final class NextAppContractTest {
             public void cleanup(RequestContext c) {}
         }, () -> {});
         final AsrImeService service = new AsrImeService();
-        final android.widget.LinearLayout root;
+        final android.view.ViewGroup root;
         final ImeSession original;
         final Path graphRoot = Files.createTempDirectory("ime-ui-readiness-fixture-");
         final AppGraph graph;
@@ -252,7 +252,7 @@ public final class NextAppContractTest {
             service.onStartInputView(service.info,false);
             original=(ImeSession)field(service,"session");
             check(controller.start(original,"Chinese"),"fixture production preview admitted");
-            root=(android.widget.LinearLayout)service.onCreateInputView();
+            root=(android.view.ViewGroup)service.onCreateInputView();
             service.event=()->events.add(service.previousCalls==0?"hide":"previous");
             service.manager.event=()->events.add("picker");
         }
@@ -316,7 +316,7 @@ public final class NextAppContractTest {
             Field singleton=AppGraph.class.getDeclaredField("INSTANCE");singleton.setAccessible(true);singleton.set(null,null);check(!retainRoot,"unconfirmed IME test worker exit; retain "+graphRoot);delete(graphRoot);
         }
     }
-    static android.widget.Button findButton(android.widget.LinearLayout root,String label) {
+    static android.widget.Button findButton(android.view.ViewGroup root,String label) {
         if(!root.isVisibleForHost())return null;
         for(android.view.View child:root.children) {
             if(!child.isVisibleForHost())continue;
@@ -329,8 +329,8 @@ public final class NextAppContractTest {
                     || label.equals("切换键盘")&&d.equals("选择输入法") || label.equals("App")&&d.equals("打开App");
                 if(match)return b;
             }
-            if(child instanceof android.widget.LinearLayout) {
-                android.widget.Button b=findButton((android.widget.LinearLayout)child,label);if(b!=null)return b;
+            if(child instanceof android.view.ViewGroup) {
+                android.widget.Button b=findButton((android.view.ViewGroup)child,label);if(b!=null)return b;
             }
         }
         return null;
@@ -488,7 +488,7 @@ public final class NextAppContractTest {
             android.widget.Button oldRestart=f.button("丢弃 / 重新开始");int captures=f.captures,writes=f.writes;
             f.service.onDestroy();oldRestart.performClick();
             check(field(f.service,"session")==null&&f.captures==captures&&f.writes==writes,"destroyed old listener cannot revive session");
-            android.widget.LinearLayout destroyedRoot=(android.widget.LinearLayout)f.service.onCreateInputView();
+            android.view.ViewGroup destroyedRoot=(android.view.ViewGroup)f.service.onCreateInputView();
             check(!findButton(destroyedRoot,"丢弃 / 重新开始").isEnabled(),"destroyed service cannot restart");
         }
         for(String label:new String[]{"App"})try(ImeFixture f=new ImeFixture()) {f.click(label);f.stale();check(f.service.hides==1,"old external actions retain hide");}
@@ -515,7 +515,7 @@ public final class NextAppContractTest {
             },()->{});
             AsrImeService service=new AsrImeService();set(service,"controller",controller);set(service,"alive",true);
             service.onStartInputView(service.info,false);ImeSession old=(ImeSession)field(service,"session");
-            android.widget.LinearLayout root=(android.widget.LinearLayout)service.onCreateInputView();
+            android.view.ViewGroup root=(android.view.ViewGroup)service.onCreateInputView();
             int[] writes={0};service.connection=(text,n)->{writes[0]++;return true;};
             List<Boolean> invalid=new ArrayList<>(),cancelled=new ArrayList<>();
             service.event=()->{invalid.add(!old.valid()&&old.preview().isEmpty());cancelled.add(control.get().cancelled());};
@@ -554,7 +554,7 @@ public final class NextAppContractTest {
         final ModelAccess access;
         final AsrImeService service=new AsrImeService();
         final ImeController controller;
-        final android.widget.LinearLayout view;
+        final android.view.ViewGroup view;
         final OperationContext context;
         Runnable onLoad=()->{},onRead=()->{},onWrite=()->{},onStage=()->{};
         boolean failWrite;
@@ -598,7 +598,7 @@ public final class NextAppContractTest {
             },()->{});
             AppGraph.install(new android.content.Context(root.toFile()));AppGraph graph=AppGraph.get();graph.coordinator().awaitFree();
             set(graph,"modelAccess",access);set(graph,"readiness",ready);set(service,"graph",graph);set(service,"controller",controller);set(service,"alive",true);
-            service.onStartInputView(service.info,false);view=(android.widget.LinearLayout)service.onCreateInputView();
+            service.onStartInputView(service.info,false);view=(android.view.ViewGroup)service.onCreateInputView();
         }
         android.widget.Button button(String label){return findButton(view,label);}
         void click()throws Exception{check(button("录音").performClick(),"record click enabled");

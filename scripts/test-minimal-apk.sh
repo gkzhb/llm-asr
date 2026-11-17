@@ -30,7 +30,7 @@ host_classes=(
   asr.NativeResponse
   transcription.ResultFiles
   audio.RecordingControl audio.WaveInput audio.AsrText audio.PcmWave
-  ime.ImeFieldPolicy ime.ImeSession ime.ImeController ime.ImeCapture ime.ImeHistory ime.ImeHistoryStore
+  ime.ImeFieldPolicy ime.ImeSession ime.ImeController ime.ImeCapture ime.ImeHistory ime.ImeHistoryStore ime.ImePanelGeometry
   model.InferenceBackend model.ModelReadiness model.ModelVerification model.ModelResidency
   modelmanagement.ModelOperationControl modelmanagement.ModelManagementState modelmanagement.ModelManagementController
   model.ModelAccess modelmanagement.ModelPickerTickets modelmanagement.ModelPageSession modelmanagement.ModelUiText
@@ -140,6 +140,8 @@ timeout 4200 python3 -B tests/app_navigation_contract_test.py --evidence-dir "$b
 timeout 4200 python3 -O tests/app_navigation_contract_test.py --evidence-dir "$bva_evidence/navigation-optimized"
 timeout 4200 python3 -B tests/ime_ui_contract_test.py --evidence-dir "$bva_evidence/ime-ordinary"
 timeout 4200 python3 -O tests/ime_ui_contract_test.py --evidence-dir "$bva_evidence/ime-optimized"
+timeout 4200 python3 -B tests/ime_floating_contract_test.py --evidence-dir "$bva_evidence/floating-ordinary"
+timeout 4200 python3 -O tests/ime_floating_contract_test.py --evidence-dir "$bva_evidence/floating-optimized"
 timeout 3900 python3 -B tests/kotlin_next_migration_test.py
 timeout 2700 python3 -B tests/kotlin_next_migration_test.py --compat-only
 # Independent IME slice: 9 fresh compile/run routes; legacy budgets above unchanged.

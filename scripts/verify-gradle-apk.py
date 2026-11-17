@@ -17,6 +17,14 @@ from dex_class_inventory import defined_classes
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def approved_native_source():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('approved_native_sources', ROOT / 'scripts/prepare-native-sources.py')
+    preparer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(preparer)
+    return preparer.approved_source_root()
+
+
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -152,7 +160,7 @@ def verify(apk_dir, report_dir, native_build):
     spec = importlib.util.spec_from_file_location('native_verify', ROOT / 'scripts/verify-native-artifact.py')
     native_verify = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(native_verify)
-    native_result = native_verify.verify(native_build.absolute(), ROOT / '.work/lz8-native/sources')
+    native_result = native_verify.verify(native_build.absolute(), approved_native_source())
     apks = sorted(apk_dir.glob('*.apk'))
     if len(apks) != 1:
         raise ValueError('Expected exactly one AGP APK, got ' + str(apks))
@@ -224,7 +232,7 @@ def verify(apk_dir, report_dir, native_build):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.12-debug', 'version_code': 12,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.13-debug', 'version_code': 13,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

@@ -46,6 +46,9 @@ class AsrImeService : InputMethodService() {
     private var stop: Button? = null
     private var cancel: Button? = null
     private var commit: Button? = null
+    private var enter: Button? = null
+    private var inputView: View? = null
+    private var inputViewGeneration = 0L
     private var language: Spinner? = null
     private var historyPanel: LinearLayout? = null
     private var historyScroll: ScrollView? = null
@@ -72,6 +75,7 @@ class AsrImeService : InputMethodService() {
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onCreateInputView(): View {
         val ui: Context = ContextThemeWrapper(this, android.R.style.Theme_Material_Light_NoActionBar)
+        inputViewGeneration++; inputView = null
         panelWindow?.detach()
         val root = LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL)
         val header = LinearLayout(ui); root.addView(header, LinearLayout.LayoutParams(-1, dp(64)))
@@ -100,6 +104,7 @@ class AsrImeService : InputMethodService() {
         stop = button(row, "", "停止录音并转写", Icon.STOP) { if (controller != null) controller!!.stop(); render() }
         cancel = button(row, "", "重新开始会话", Icon.CROSS, this::restartSession)
         commit = button(row, "", "输入预览文本", Icon.CHECK, this::commitPreview)
+        enter = button(row, "回车", "插入换行", Icon.ENTER) {}
         val tools = LinearLayout(ui); tools.setPadding(0, dp(8), 0, 0); body.addView(tools)
         button(tools, "App", "打开App", Icon.APP) { leaveForExternalUi { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) } }
         button(tools, "上一键盘", "返回上一输入法", Icon.PREVIOUS, this::returnToPreviousInputMethod)
@@ -112,6 +117,22 @@ class AsrImeService : InputMethodService() {
         val platformWindow = window.window
         if (platformWindow != null && panelWindow == null) panelWindow = org.llmasr.minimal.platform.ImePanelWindow(platformWindow, panelGeometry, Runnable { render() })
         val stage = panelWindow?.attach(root, dragHandle) ?: root
+        inputView = stage
+        enter!!.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                // ViewGroup attaches itself before children; bind only once this current key is attached.
+                if (alive && inputView === stage && enter === view) bindEnter()
+            }
+            override fun onViewDetachedFromWindow(view: View) { /* Stage detach advances the click generation. */ }
+        })
+        stage.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                if (alive && inputView === view) render()
+            }
+            override fun onViewDetachedFromWindow(view: View) {
+                if (inputView === view) { inputViewGeneration++; enter?.isEnabled = false }
+            }
+        })
         render(); return stage
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
@@ -125,6 +146,7 @@ class AsrImeService : InputMethodService() {
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onConfigurationChanged(configuration: android.content.res.Configuration) {
+        inputViewGeneration++; inputView = null
         visible = false; invalidate(); panelWindow?.detach()
         super.onConfigurationChanged(configuration)
     }
@@ -166,7 +188,7 @@ class AsrImeService : InputMethodService() {
         b.setCompoundDrawables(null, drawable, null, null); b.setOnClickListener { action.run() }
         row.addView(b, LinearLayout.LayoutParams(0, -2, 1f)); return b
     }
-    private enum class Icon { MIC, STOP, CROSS, CHECK, APP, PREVIOUS, KEYBOARD, HISTORY, FLOAT }
+    private enum class Icon { MIC, STOP, CROSS, CHECK, APP, PREVIOUS, KEYBOARD, HISTORY, FLOAT, ENTER }
     /** Font-independent 24dp symbols; normal Button background retains pressed/disabled feedback. */
     private class ActionIcon(private val icon: Icon) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(31, 41, 55); strokeWidth = 2f; style = Paint.Style.STROKE }
@@ -178,6 +200,7 @@ class AsrImeService : InputMethodService() {
                     Icon.MIC -> { canvas.drawRoundRect(9f, 2f, 15f, 15f, 3f, 3f, paint); canvas.drawArc(6f, 7f, 18f, 19f, 0f, 180f, false, paint); canvas.drawLine(12f, 19f, 12f, 22f, paint); canvas.drawLine(8f, 22f, 16f, 22f, paint) }
                     Icon.HISTORY -> { canvas.drawArc(3f, 3f, 21f, 21f, 0f, 360f, false, paint); path(canvas, floatArrayOf(12f, 5f, 12f, 12f, 17f, 15f)) }
                     Icon.FLOAT -> { canvas.drawRect(2f, 3f, 22f, 21f, paint); canvas.drawRect(7f, 10f, 19f, 18f, paint) }
+                    Icon.ENTER -> path(canvas, floatArrayOf(20f, 5f, 20f, 14f, 4f, 14f, 9f, 9f, 4f, 14f, 9f, 19f))
                     Icon.STOP -> canvas.drawRect(5f, 5f, 19f, 19f, paint)
                     Icon.CROSS -> { canvas.drawLine(5f, 5f, 19f, 19f, paint); canvas.drawLine(19f, 5f, 5f, 19f, paint) }
                     Icon.CHECK -> path(canvas, floatArrayOf(3f, 12f, 9f, 18f, 21f, 5f))
@@ -222,6 +245,7 @@ class AsrImeService : InputMethodService() {
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open override fun onUnbindInput() { visible = false; invalidate(); render(); super.onUnbindInput() }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onDestroy() {
+        inputViewGeneration++; inputView = null
         alive = false; visible = false; invalidate()
         if (graph != null) { graph!!.coordinator()!!.removeListener(refresh); graph!!.readiness()!!.removeListener(refresh) }
         panelWindow?.detach(); panelWindow = null
@@ -252,6 +276,29 @@ class AsrImeService : InputMethodService() {
             if (connection == null) null else ImeController.Commit { text -> connection.commitText(text, 1) })
         render()
     }
+    /** Manual key admission is separate from voice permission/model/owner readiness. */
+    private fun enterAllowed(view: View, generation: Long, expected: ImeSession?): Boolean {
+        if (Looper.myLooper() != Looper.getMainLooper() || !alive || !visible || !isInputViewShown ||
+            inputViewGeneration != generation || inputView?.isAttachedToWindow != true ||
+            !view.isAttachedToWindow || expected == null || session !== expected || !expected.valid()) return false
+        val info = currentInputEditorInfo ?: return false
+        return expected.fieldKey == key(info) && !ImeFieldPolicy.isSensitive(info.inputType, info.imeOptions)
+    }
+    private fun insertNewline(view: View, generation: Long, expected: ImeSession?) {
+        try {
+            if (!enterAllowed(view, generation, expected)) return
+            val connection = currentInputConnection ?: return
+            if (!enterAllowed(view, generation, expected)) return
+            connection.commitText("\n", 1) // False/throw may already have edited; never retry or consume preview.
+        } catch (ignored: RuntimeException) { /* No editor text/exception detail or automatic retry. */ }
+    }
+    private fun bindEnter() {
+        val view = enter ?: return
+        val generation = inputViewGeneration
+        val expected = session
+        view.setOnClickListener { insertNewline(view, generation, expected) }
+        view.isEnabled = try { enterAllowed(view, generation, expected) } catch (ignored: RuntimeException) { false }
+    }
     private fun render() {
         if (status == null) return
         floatButton?.let { b ->
@@ -260,6 +307,7 @@ class AsrImeService : InputMethodService() {
             semantics(b, if (floating) "停靠输入法" else "悬浮输入法")
         }
         if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()
+        bindEnter()
         val allowed = eligible()
         if (!allowed || !isInputViewShown || controller?.busy() == true) closeHistory()
         historyButton?.isEnabled = allowed && isInputViewShown && controller?.busy() == false

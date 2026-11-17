@@ -286,6 +286,9 @@ public void dispatchLayout(){for(OnLayoutChangeListener l:layoutListeners.toArra
 public interface OnAttachStateChangeListener{void onViewAttachedToWindow(View v);void onViewDetachedFromWindow(View v);}
 public final java.util.List<OnAttachStateChangeListener> attachListeners=new java.util.ArrayList<>();
 public void addOnAttachStateChangeListener(OnAttachStateChangeListener l){attachListeners.add(l);}public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){attachListeners.remove(l);}
+// Opt-in attachment ordering only, not a complete Android View framework.
+// Attach: self/listeners before children. Detach: children before self/listeners.
+public void dispatchAttached(boolean value){if(value){attached=true;for(OnAttachStateChangeListener l:attachListeners.toArray(new OnAttachStateChangeListener[0]))l.onViewAttachedToWindow(this);if(this instanceof ViewGroup)for(View child:((ViewGroup)this).children)child.dispatchAttached(true);}else{if(this instanceof ViewGroup)for(View child:((ViewGroup)this).children)child.dispatchAttached(false);attached=false;for(OnAttachStateChangeListener l:attachListeners.toArray(new OnAttachStateChangeListener[0]))l.onViewDetachedFromWindow(this);}}
 public interface OnTouchListener{boolean onTouch(View v,MotionEvent e);}public OnTouchListener touch;
 public void setOnTouchListener(OnTouchListener l){touch=l;}
 public static class AccessibilityDelegate {public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo i){}public boolean performAccessibilityAction(View v,int a,android.os.Bundle b){return false;}}
@@ -338,10 +341,11 @@ public View decor=new View();''')
     result['android/view/WindowInsets.java'] = result['android/view/WindowInsets.java'].replace('public static int ime(){return 4;}', 'public static int ime(){return 4;}public static int systemGestures(){return 8;}').replace('public int requested;', 'public android.graphics.Insets getSystemGestureInsets(){return new android.graphics.Insets(0,0,0,0);}public int requested;')
     result['android/app/Dialog.java'] = 'package android.app;public class Dialog {public final android.view.Window window=new android.view.Window();public android.view.Window getWindow(){return window;}}'
     result['android/inputmethodservice/InputMethodService.java'] = result['android/inputmethodservice/InputMethodService.java'].replace('public void onCreate(){}', '''public final android.app.Dialog dialog=new android.app.Dialog();public int defaultInsets,connectionReads;
+public RuntimeException connectionFailure,editorFailure;public Runnable connectionEvent=()->{};
 public android.app.Dialog getWindow(){return dialog;}public void onConfigureWindow(android.view.Window w,boolean f,boolean c){w.setLayout(-1,-2);}public void onConfigurationChanged(android.content.res.Configuration c){}
 public static class Insets {public static final int TOUCHABLE_INSETS_REGION=3;public int contentTopInsets,visibleTopInsets,touchableInsets;public final android.graphics.Region touchableRegion=new android.graphics.Region();}
 public void onComputeInsets(Insets i){defaultInsets++;i.contentTopInsets=123;i.visibleTopInsets=123;}
-public void onCreate(){}''').replace('getCurrentInputConnection(){return connection;}', 'getCurrentInputConnection(){connectionReads++;return connection;}')
+public void onCreate(){}''').replace('getCurrentInputConnection(){return connection;}', 'getCurrentInputConnection(){connectionReads++;connectionEvent.run();if(connectionFailure!=null)throw connectionFailure;return connection;}').replace('getCurrentInputEditorInfo(){return info;}', 'getCurrentInputEditorInfo(){if(editorFailure!=null)throw editorFailure;return info;}')
     return result
 
 

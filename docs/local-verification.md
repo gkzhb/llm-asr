@@ -1,5 +1,31 @@
 # P1-A 本地分层验证契约
 
+## llm-asr-4jl B 支持定向边界（未 full）
+
+原 native builder/verifier 不变，SOURCE 只由 `prepare-native-sources.py --print-approved-root` 按 baseline-pinned ADOPTED 库存定位；app native、root JNI 和 APK verifier 共用生产 resolver，BUILD/当前 JNI/receipt 保持功能树本地。支持脚本的 Python tiny fixture normal/-O 验证 root/pin/报告/path 拒绝、CLI冲突与单行输出、精确 key flag/stat、79 owner/9 app 与新 owner staging 负例；合成 class-name fixture 不是实际 JVM class 编译/模块验收，Gradle 静态接线断言不是 provider 已执行。
+
+支持阶段不改版本/baseline，不因旧 pins 暂时拒绝 current source 就采纳未授源；测试只在自有临时 baseline/微型公开元数据 fixture 内构造准入与拒绝。原 APK/compiled-owner/native/asset 测试保留，需真实输入的全套入口留待之后完整构建，不能以选定 Python 子集代替 full。
+
+后续父另授公共 sample 精确复制、两个 config 重建、AGP 原 key 读取及主树 wdb 重链终态后的 GHOME/源码只读重资源 lease，才可从功能树执行：
+
+```bash
+LLM_ASR_USE_CANONICAL_DEBUG_KEY=1 GRADLE_USER_HOME=/home/zhb/gitrep/llm-asr/.cache/gradle-user-home bash scripts/nix-env.sh apk --cache-only bash scripts/verify-gradle.sh --offline --rerun-tasks
+```
+
+此处仅记录未来完整命令，当前未运行；不得并行占用主树 heavy/cache/native writer，不加 task skip、任意 init/属性、关闭 strict 或写 locks/metadata。实际版本13条件重核、精确 baseline inverse-delta、真实 Gradle8.7 provider 配置/SDK/JNI/740/full/三包当前输入绑定与安全本地提交仍独立门槛。
+
+## llm-asr-4jl 悬浮 IME targeted（非 APK / 设备验收）
+
+```bash
+bash scripts/nix-env.sh apk --cache-only python3 -B tests/ime_floating_contract_test.py --evidence-dir NEW_DIR
+bash scripts/nix-env.sh apk --cache-only python3 -O tests/ime_floating_contract_test.py --evidence-dir OTHER_NEW_DIR
+bash scripts/nix-env.sh apk --cache-only bash scripts/compile-android-java.sh
+```
+
+新 driver 编译实际 AsrImeService、ImePanelWindow、ImePanelGeometry 和保留的真实 controller/fixture，对可观测最小 Android fakes 验证模式、窗口配置、非零坐标/inset/面板 region、拖动/取消/旧 view generation、连接不被呈现操作读取及显式确认。五个有限生产源 mutants 分别破坏 clamp、region、零底部占位、停靠恢复、generation；仅编译成功后的精确外部 AssertionError1 与恢复0算行为红/绿，工具/编译/超时失败不算。复用 owned session/lease，必须确认实际子进程退出再恢复/清理，证据目录须全新；普通/-O 均保留4200秒总预算与270秒编译/45秒JVM界限。
+
+纯几何边界矩阵接现有 ImeSessionTest main/JUnit，不改变旧 wrapper 库存；旧 UI/start/history/会话/敏感字段/上一键盘 tests 保留。SDK35 all-source 编译验证真实公开签名，不证明框架测量、触摸穿透、输入连接系统生命周期、Spinner/TalkBack或厂商分屏行为。此阶段不运行 Gradle/native/APK、设备/麦克风/模型；baseline/版本采纳、fresh 隔离审查、full/当前产物身份和提交另授。
+
 ## llm-asr-w05 A 模型页面呈现重构（targeted，非 APK 交付）
 
 `ModelManagementController.pagePresentation(detailKey, residentSnapshot)` 是内存只读入口；返回现有 `ModelUiText` 内嵌的不可变卡片/详情文本与模型展示资格。Activity 保留 View、inspect 调度后的 busy 重读、页面所有权/取消/生命周期及实际操作命令；展示资格不授权执行，删除仍复核 key、installation、epoch 与确认串。不承诺跨 catalog/readiness/controller 的全局原子快照，不增加跨锁等待或渲染 IO。

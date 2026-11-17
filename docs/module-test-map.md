@@ -1,5 +1,13 @@
 # M3 模块与旧测试覆盖映射
 
+## llm-asr-4jl 悬浮 IME（定向工程，尚未交付）
+
+新增纯 core `ime/ImePanelGeometry.kt`（矩形/拖动指针/归一化位置，零 Android/IO/编辑器依赖）和 app `platform/ImePanelWindow.kt`（真实 IME Window/View/inset/touch region 适配），由 root exact appSources 声明唯一 Android owner。AsrImeService 只作 UI/window/lifecycle 接线；AppGraph、ImeController、ImeBackend、worker/resident/native 与权限不变，ActivityWindow 不供 IME 复用。
+
+几何行为通过原 ImeSessionTest.main → CoreRegressionJUnitTest.imeSessionPrivacy 入口执行，不新增 wrapper 方法计数、不删原会话/owner 测试。`ime_floating_contract_test.py` 用实际 Service/adapter/geometry 和保留的 NextApp fixture、可观测平台 fakes 做窗口意图、边界与五可编译 mutants/恢复，普通/-O 接原 host gate。共享 mixed compiler 精确登记新 owner，既有 UI/history/start caller 仅将根/traversal 改为 ViewGroup/scroll 可遍历，不以控件搬移省略旧断言。
+
+真实 SDK35 全源编译与 host fakes 分层；Android runner、实际窗口全高/宿主不压缩/面板外触摸、系统连接/横竖屏/分屏、Spinner/TalkBack仍 NOT RUN。版本、baseline、fresh审查、native/full/签名APK和安全提交为后续独立 gate，不沿旧包验收。
+
 ## llm-asr-xyh 受控变体（实施中）
 
 新增纯core `ModelPackagePolicy`/`ModelDeployment`/`ModelCatalog`，既有AndroidModelVerificationIo内嵌catalog adapter不新增runtime owner；app/runtime归属不变，待正式baseline采纳后生产顶级owner预期73。native/apk/model_graph_policy.h只在JNI编译固定schema资源profile，不改578vendor对象或数学。当前baseline/native预期尚未采纳，不以旧class/APK库存冒本轮通过。

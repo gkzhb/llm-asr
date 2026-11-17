@@ -245,5 +245,47 @@ class InputTests(unittest.TestCase):
         self.assertEqual(list(target.iterdir()), [])
 
 
+class FloatingOwnerStageTests(unittest.TestCase):
+    """Tiny authored staging inputs, no real native/sample/model/key reads."""
+    def setUp(self):
+        import hashlib
+        self.directory = tempfile.TemporaryDirectory(prefix='floating-stage-')
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.native = self.root / 'current-native.so'; self.native.write_bytes(b'synthetic native not executable')
+        sample = self.root / 'bench/audio/fixture.wav'; sample.parent.mkdir(parents=True); sample.write_bytes(b'synthetic sample')
+        self.paths = ['android/app/src/org/llmasr/minimal/ime/ImePanelGeometry.kt',
+                      'android/app/src/org/llmasr/minimal/platform/ImePanelWindow.kt']
+        for relative in self.paths:
+            p = self.root / relative; p.parent.mkdir(parents=True, exist_ok=True); p.write_text('// authored source fixture\n')
+        for folder in ('android/app/assets', 'native/apk', 'patches', 'gradle'):
+            (self.root / folder).mkdir(parents=True, exist_ok=True)
+        baseline = {'schema': 1, 'files': {p: hashlib.sha256((self.root / p).read_bytes()).hexdigest() for p in self.paths},
+                    'native': {'sha256': hashlib.sha256(self.native.read_bytes()).hexdigest()},
+                    'sample': {'path': 'bench/audio/fixture.wav', 'sha256': hashlib.sha256(sample.read_bytes()).hexdigest()}}
+        (self.root / 'gradle/baseline-inputs.json').write_text(json.dumps(baseline))
+        self.call = patch.object(module.subprocess, 'run'); self.command = self.call.start(); self.addCleanup(self.call.stop)
+
+    def test_actual_validator_positive_and_new_owner_negatives(self):
+        module.validate(self.root, self.native)
+        for relative in self.paths:
+            p = self.root / relative; original = p.read_bytes()
+            for kind in ('missing', 'drift', 'duplicate'):
+                with self.subTest(owner=relative, kind=kind):
+                    self.command.reset_mock()
+                    duplicate = p.with_suffix('.java')
+                    try:
+                        if kind == 'missing': p.unlink()
+                        elif kind == 'drift': p.write_bytes(original + b'// changed\n')
+                        else: duplicate.write_bytes(b'// duplicate owner\n')
+                        diagnostic = 'Frozen product input mismatch' if kind == 'drift' else 'Frozen product inventory mismatch'
+                        with self.assertRaisesRegex(ValueError, diagnostic): module.validate(self.root, self.native)
+                        self.command.assert_not_called()
+                    finally:
+                        p.write_bytes(original)
+                        if duplicate.exists(): duplicate.unlink()
+                    module.validate(self.root, self.native)
+
+
 if __name__ == '__main__':
     unittest.main()

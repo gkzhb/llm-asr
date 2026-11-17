@@ -33,6 +33,9 @@ import org.llmasr.minimal.task.TaskCoordinator
 
 /** Explicit-action voice keyboard; worker listeners retain only a weak target. */
 class AsrImeService : InputMethodService() {
+    private val panelGeometry = org.llmasr.minimal.ime.ImePanelGeometry()
+    private var panelWindow: org.llmasr.minimal.platform.ImePanelWindow? = null
+    private var floatButton: Button? = null
     private var graph: AppGraph? = null
     private var controller: ImeController? = null
     private var session: ImeSession? = null
@@ -69,33 +72,61 @@ class AsrImeService : InputMethodService() {
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onCreateInputView(): View {
         val ui: Context = ContextThemeWrapper(this, android.R.style.Theme_Material_Light_NoActionBar)
+        panelWindow?.detach()
         val root = LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL)
+        val header = LinearLayout(ui); root.addView(header, LinearLayout.LayoutParams(-1, dp(64)))
+        val dragHandle = TextView(ui).apply {
+            text = "拖动语音面板"; contentDescription = "拖动悬浮输入法，可使用无障碍移动操作"
+            minimumHeight = dp(48); gravity = android.view.Gravity.CENTER; isFocusable = true
+        }
+        header.addView(dragHandle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        floatButton = button(header, "悬浮", "悬浮输入法", Icon.FLOAT) { panelWindow?.toggle() }
+        val body = LinearLayout(ui); body.orientation = LinearLayout.VERTICAL
+        val bodyScroll = ScrollView(ui); bodyScroll.isFillViewport = true; bodyScroll.addView(body)
+        root.addView(bodyScroll, LinearLayout.LayoutParams(-1, -2, 1f))
         root.setBackgroundColor(Color.rgb(245, 247, 250))
         val pad = (8 * resources.displayMetrics.density).toInt(); root.setPadding(pad, pad, pad, pad)
-        status = TextView(ui); status!!.setTextColor(Color.rgb(55, 65, 81)); root.addView(status)
+        status = TextView(ui); status!!.setTextColor(Color.rgb(55, 65, 81)); body.addView(status)
         preview = TextView(ui); preview!!.setTextSize(18f); preview!!.setTextColor(Color.rgb(17, 24, 39))
         preview!!.setPadding(pad, pad, pad, pad)
         val scroll = ScrollView(ui); scroll.setBackgroundColor(Color.WHITE); scroll.addView(preview)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, (72 * resources.displayMetrics.density).toInt()))
+        body.addView(scroll, LinearLayout.LayoutParams(-1, (72 * resources.displayMetrics.density).toInt()))
         language = Spinner(ui)
         language!!.setAdapter(ArrayAdapter<String>(ui, android.R.layout.simple_spinner_dropdown_item, arrayOf("Chinese", "English", "auto")))
-        root.addView(language)
-        val row = LinearLayout(ui); root.addView(row)
+        body.addView(language)
+        val row = LinearLayout(ui); root.addView(row, LinearLayout.LayoutParams(-1, dp(64)))
         language!!.setMinimumHeight(dp(48)); language!!.contentDescription = "转写语言"; language!!.tooltipText = "转写语言"
         record = button(row, "", "开始录音", Icon.MIC, this::startRecording)
         stop = button(row, "", "停止录音并转写", Icon.STOP) { if (controller != null) controller!!.stop(); render() }
         cancel = button(row, "", "重新开始会话", Icon.CROSS, this::restartSession)
         commit = button(row, "", "输入预览文本", Icon.CHECK, this::commitPreview)
-        val tools = LinearLayout(ui); tools.setPadding(0, dp(8), 0, 0); root.addView(tools)
+        val tools = LinearLayout(ui); tools.setPadding(0, dp(8), 0, 0); body.addView(tools)
         button(tools, "App", "打开App", Icon.APP) { leaveForExternalUi { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) } }
         button(tools, "上一键盘", "返回上一输入法", Icon.PREVIOUS, this::returnToPreviousInputMethod)
         button(tools, "键盘", "选择输入法", Icon.KEYBOARD) { leaveForExternalUi(this::showKeyboardPicker) }
         historyButton = button(tools, "历史", "查看最近50条文字", Icon.HISTORY) { toggleHistory() }
         historyPanel = LinearLayout(ui); historyPanel!!.setOrientation(LinearLayout.VERTICAL)
         historyScroll = ScrollView(ui); historyScroll!!.addView(historyPanel)
-        root.addView(historyScroll, LinearLayout.LayoutParams(-1, dp(160)))
+        body.addView(historyScroll, LinearLayout.LayoutParams(-1, dp(160)))
         closeHistory()
-        render(); return root
+        val platformWindow = window.window
+        if (platformWindow != null && panelWindow == null) panelWindow = org.llmasr.minimal.platform.ImePanelWindow(platformWindow, panelGeometry, Runnable { render() })
+        val stage = panelWindow?.attach(root, dragHandle) ?: root
+        render(); return stage
+    }
+    @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
+    open override fun onConfigureWindow(window: android.view.Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
+        super.onConfigureWindow(window, isFullscreen, isCandidatesOnly)
+        panelWindow?.configure()
+    }
+    @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
+    open override fun onComputeInsets(outInsets: InputMethodService.Insets) {
+        if (panelWindow?.insets(outInsets, visible && isInputViewShown) != true) super.onComputeInsets(outInsets)
+    }
+    @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
+    open override fun onConfigurationChanged(configuration: android.content.res.Configuration) {
+        visible = false; invalidate(); panelWindow?.detach()
+        super.onConfigurationChanged(configuration)
     }
     private fun leaveForExternalUi(launch: Runnable) {
         visible = false; session = null
@@ -135,7 +166,7 @@ class AsrImeService : InputMethodService() {
         b.setCompoundDrawables(null, drawable, null, null); b.setOnClickListener { action.run() }
         row.addView(b, LinearLayout.LayoutParams(0, -2, 1f)); return b
     }
-    private enum class Icon { MIC, STOP, CROSS, CHECK, APP, PREVIOUS, KEYBOARD, HISTORY }
+    private enum class Icon { MIC, STOP, CROSS, CHECK, APP, PREVIOUS, KEYBOARD, HISTORY, FLOAT }
     /** Font-independent 24dp symbols; normal Button background retains pressed/disabled feedback. */
     private class ActionIcon(private val icon: Icon) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(31, 41, 55); strokeWidth = 2f; style = Paint.Style.STROKE }
@@ -146,6 +177,7 @@ class AsrImeService : InputMethodService() {
                 when (icon) {
                     Icon.MIC -> { canvas.drawRoundRect(9f, 2f, 15f, 15f, 3f, 3f, paint); canvas.drawArc(6f, 7f, 18f, 19f, 0f, 180f, false, paint); canvas.drawLine(12f, 19f, 12f, 22f, paint); canvas.drawLine(8f, 22f, 16f, 22f, paint) }
                     Icon.HISTORY -> { canvas.drawArc(3f, 3f, 21f, 21f, 0f, 360f, false, paint); path(canvas, floatArrayOf(12f, 5f, 12f, 12f, 17f, 15f)) }
+                    Icon.FLOAT -> { canvas.drawRect(2f, 3f, 22f, 21f, paint); canvas.drawRect(7f, 10f, 19f, 18f, paint) }
                     Icon.STOP -> canvas.drawRect(5f, 5f, 19f, 19f, paint)
                     Icon.CROSS -> { canvas.drawLine(5f, 5f, 19f, 19f, paint); canvas.drawLine(19f, 5f, 5f, 19f, paint) }
                     Icon.CHECK -> path(canvas, floatArrayOf(3f, 12f, 9f, 18f, 21f, 5f))
@@ -170,7 +202,7 @@ class AsrImeService : InputMethodService() {
         override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
         @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
-    private fun invalidate() { closeHistory(); rerecordFor = null; if (controller != null) controller!!.invalidate(); session = null }
+    private fun invalidate() { panelWindow?.cancelGesture(); closeHistory(); rerecordFor = null; if (controller != null) controller!!.invalidate(); session = null }
     private fun renewSession() {
         invalidate()
         val info = currentInputEditorInfo
@@ -192,6 +224,7 @@ class AsrImeService : InputMethodService() {
     open override fun onDestroy() {
         alive = false; visible = false; invalidate()
         if (graph != null) { graph!!.coordinator()!!.removeListener(refresh); graph!!.readiness()!!.removeListener(refresh) }
+        panelWindow?.detach(); panelWindow = null
         refresh.detach(); super.onDestroy()
     }
     private fun permitted(): Boolean = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -221,6 +254,11 @@ class AsrImeService : InputMethodService() {
     }
     private fun render() {
         if (status == null) return
+        floatButton?.let { b ->
+            val floating = panelWindow?.floating() == true
+            b.text = if (floating) "停靠" else "悬浮"
+            semantics(b, if (floating) "停靠输入法" else "悬浮输入法")
+        }
         if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()
         val allowed = eligible()
         if (!allowed || !isInputViewShown || controller?.busy() == true) closeHistory()

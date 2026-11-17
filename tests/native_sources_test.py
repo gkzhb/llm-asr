@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Fail-closed source preparation tests against the production module."""
 import importlib.util
+import contextlib
+import os
 import io
 import json
 from pathlib import Path
@@ -8,6 +10,8 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('native_sources', ROOT / 'scripts/prepare-native-sources.py')
@@ -142,8 +146,14 @@ class SourcesTest(unittest.TestCase):
         self.assertNotIn('CPUAttention.hpp', text)
         lock = json.loads((ROOT / 'native/source-lock.json').read_text())
         self.assertEqual(lock['patches']['mnn-asr-request-cleanup.patch'], m.sha(ROOT / 'patches/mnn-asr-request-cleanup.patch'))
-        for filename in ('android/app/build.gradle.kts', 'build.gradle.kts'):
-            self.assertIn('.work/lz8-native/sources', (ROOT / filename).read_text())
+        app = (ROOT / 'android/app/build.gradle.kts').read_text()
+        root = (ROOT / 'build.gradle.kts').read_text()
+        self.assertIn('rootProject.extra["approvedNativeSource"]', app)
+        self.assertIn('approvedNativePath("--print-approved-root")', root)
+        self.assertIn('approvedNativeSource.get().resolve("mnn")', root)
+        for filename in ('android/app/build.gradle.kts', 'android/test-host/build.gradle.kts'):
+            self.assertIn('storeFile = approvedDebugKeyFile.get()', (ROOT / filename).read_text())
+        # Static wiring only, not actual Gradle provider/configuration execution.
 
     def test_actual_committed_source_lock(self):
         self.lock_check.stop()
@@ -179,6 +189,190 @@ class SourcesTest(unittest.TestCase):
             extra.symlink_to(archive)
             with self.assertRaisesRegex(ValueError, 'symlink'):
                 m.validate(output)
+
+
+class ApprovedLocationTests(unittest.TestCase):
+    """Compact authored policy/report/key-stat fixtures; never access the real key/tree."""
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory(prefix='approved-root-')
+        self.addCleanup(self.directory.cleanup)
+        self.base = Path(self.directory.name)
+        self.repo = self.base / 'feature'
+        self.source = self.base / 'canonical/.work/lz8-native/sources'
+        for name in m.ARCHIVES:
+            (self.source / name).mkdir(parents=True)
+        (self.repo / 'native').mkdir(parents=True)
+        (self.repo / 'gradle').mkdir()
+        (self.repo / 'patches').mkdir()
+        for name in m.PATCHES:
+            (self.repo / 'patches' / name).write_bytes(b'authored patch fixture')
+        self.report = {'schema': 1, 'trees': {name: {'fixture': '1' * 64} for name in m.ARCHIVES},
+                       'archives': {name: value[1] for name, value in m.ARCHIVES.items()},
+                       'patches': {name: m.sha(self.repo / 'patches' / name) for name in m.PATCHES}}
+        self.profile = {'schema': 2, 'status': 'ADOPTED', 'source_root': str(self.source)}
+        self.lock = {'schema': 1, 'tree_sha256': {name: m.tree_sha(files) for name, files in self.report['trees'].items()},
+                     'patches': self.report['patches']}
+        self.write_policy()
+        self.root_patch = patch.object(m, 'ROOT', self.repo)
+        self.root_patch.start(); self.addCleanup(self.root_patch.stop)
+        self.env = patch.dict(os.environ, {'LLM_ASR_USE_CANONICAL_DEBUG_KEY': ''})
+        self.env.start(); self.addCleanup(self.env.stop)
+
+    def write_policy(self):
+        for name, value in [('native/object-inventory.json', self.profile), ('native/source-lock.json', self.lock)]:
+            (self.repo / name).write_text(json.dumps(value))
+        self.write_report()
+        pins = {name: m.sha(self.repo / name) for name in ('native/object-inventory.json', 'native/source-lock.json')}
+        (self.repo / 'gradle/baseline-inputs.json').write_text(json.dumps({'schema': 1, 'files': pins}))
+
+    def write_report(self):
+        (self.source / 'sources.json').write_text(json.dumps(self.report))
+
+    def test_source_and_default_key_no_io(self):
+        self.assertEqual(m.approved_source_root(), self.source)
+        # No source preparation/live tree hashing or missing-local-key check on default configuration.
+        with patch.object(m, 'validate', side_effect=AssertionError('no live tree validation in locator')):
+            self.assertEqual(m.approved_source_root(), self.source)
+        with patch.object(Path, 'open', side_effect=AssertionError('default key locator must not open')):
+            self.assertEqual(m.approved_debug_key_path(), self.repo / '.cache/android-signing/debug.p12')
+        with patch.dict(os.environ, {'LLM_ASR_USE_CANONICAL_DEBUG_KEY': '0'}):
+            self.assertEqual(m.approved_debug_key_path(), self.repo / '.cache/android-signing/debug.p12')
+        with patch.object(m, 'ROOT', self.source.parents[2]):
+            # The same layout derives main's original local key (default does not require policy access).
+            self.assertEqual(m.approved_debug_key_path(), self.source.parents[2] / '.cache/android-signing/debug.p12')
+
+    def test_pins_before_root_parse(self):
+        p = self.repo / 'native/object-inventory.json'
+        p.write_text(json.dumps(dict(self.profile, source_root=str(self.base / 'unapproved'))))
+        with self.assertRaisesRegex(ValueError, 'policy pin mismatch'):
+            m.approved_source_root()
+        self.write_policy()
+        p = self.repo / 'native/source-lock.json'; p.write_bytes(p.read_bytes() + b' ')
+        with self.assertRaisesRegex(ValueError, 'policy pin mismatch'):
+            m.approved_source_root()
+
+    def test_policy_status_schema_and_path(self):
+        for key, value, diagnostic in [('status', 'DRAFT', 'schema/status'), ('schema', 1, 'schema/status'), ('schema', True, 'schema/status'),
+                ('source_root', '', 'root malformed'), ('source_root', 'relative', 'root malformed'),
+                ('source_root', str(self.source) + '/..', 'Parent traversal'),
+                ('source_root', str(self.source) + '/', 'root malformed'),
+                ('source_root', str(self.source) + ' bad', 'root malformed')]:
+            with self.subTest(key=key, value=value):
+                old = self.profile[key]; self.profile[key] = value; self.write_policy()
+                try:
+                    with self.assertRaisesRegex(ValueError, diagnostic): m.approved_source_root()
+                finally:
+                    self.profile[key] = old; self.write_policy()
+
+    def test_duplicate_json_and_unknown_report(self):
+        for relative, text, diagnostic in [('gradle/baseline-inputs.json', '{"schema":1,"schema":1}', 'Duplicate'),
+                ('native/object-inventory.json', '{"schema":2,"schema":2}', 'Duplicate')]:
+            p = self.repo / relative; original = p.read_bytes(); p.write_text(text)
+            if relative.startswith('native/'):
+                baseline = self.repo / 'gradle/baseline-inputs.json'; data = json.loads(baseline.read_text())
+                data['files'][relative] = m.sha(p); baseline.write_text(json.dumps(data))
+            try:
+                with self.assertRaisesRegex(ValueError, diagnostic): m.approved_source_root()
+            finally:
+                p.write_bytes(original); self.write_policy()
+        for key, value, diagnostic in [('schema', 9, 'report schema'), ('archives', {}, 'archive mismatch'),
+                ('trees', {}, 'trees malformed'), ('trees', {name: {} for name in m.ARCHIVES}, 'tree lock mismatch'),
+                ('patches', {}, 'patch lock mismatch')]:
+            with self.subTest(key=key):
+                old = self.report[key]; self.report[key] = value; self.write_report()
+                try:
+                    with self.assertRaisesRegex(ValueError, diagnostic): m.approved_source_root()
+                finally:
+                    self.report[key] = old; self.write_report()
+
+    def test_missing_links_and_patch_drift(self):
+        report = self.source / 'sources.json'; original = report.read_bytes(); report.unlink()
+        with self.assertRaisesRegex(ValueError, 'metadata file missing'): m.approved_source_root()
+        report.write_bytes(original)
+        for target in [report, self.source / 'mnn', self.source, self.source.parent]:
+            saved = target.with_name(target.name + '-saved'); target.rename(saved); target.symlink_to(saved)
+            try:
+                with self.assertRaisesRegex(ValueError, 'Symlink'): m.approved_source_root()
+            finally:
+                target.unlink(); saved.rename(target)
+        target = self.source / 'kleidiai'; target.rmdir()
+        with self.assertRaisesRegex(ValueError, 'directory missing'): m.approved_source_root()
+        target.mkdir()
+        target = self.repo / 'patches' / m.PATCHES[0]; target.write_bytes(b'drift')
+        with self.assertRaisesRegex(ValueError, 'patch lock mismatch'): m.approved_source_root()
+
+    def test_explicit_key_stat_only_and_rejections(self):
+        key = self.source.parents[2] / '.cache/android-signing/debug.p12'
+        key.parent.mkdir(parents=True); key.write_bytes(b'')
+        original_open = Path.open
+        def guarded(path, *args, **kwargs):
+            if path == key: raise AssertionError('key content must never open')
+            return original_open(path, *args, **kwargs)
+        with patch.dict(os.environ, {'LLM_ASR_USE_CANONICAL_DEBUG_KEY': '1'}), patch.object(Path, 'open', guarded):
+            self.assertEqual(m.approved_debug_key_path(), key)
+            key.unlink()
+            with self.assertRaisesRegex(ValueError, 'key missing'): m.approved_debug_key_path()
+            key.mkdir()
+            with self.assertRaisesRegex(ValueError, 'must be regular'): m.approved_debug_key_path()
+            key.rmdir(); key.symlink_to(self.base / 'absent')
+            with self.assertRaisesRegex(ValueError, 'Symlink'): m.approved_debug_key_path()
+        for flag in ('yes', 'true', '2', ' 1', '1\n'):
+            with patch.dict(os.environ, {'LLM_ASR_USE_CANONICAL_DEBUG_KEY': flag}):
+                with self.assertRaisesRegex(ValueError, 'flag must be'): m.approved_debug_key_path()
+
+    def test_key_ancestor_layout_and_report_shapes(self):
+        key = self.source.parents[2] / '.cache/android-signing/debug.p12'
+        key.parent.mkdir(parents=True); key.write_bytes(b'')
+        with patch.dict(os.environ, {'LLM_ASR_USE_CANONICAL_DEBUG_KEY': '1'}):
+            cache = key.parents[1]; saved = cache.with_name('cache-saved'); cache.rename(saved); cache.symlink_to(saved)
+            try:
+                with self.assertRaisesRegex(ValueError, 'Symlink'): m.approved_debug_key_path()
+            finally:
+                cache.unlink(); saved.rename(cache)
+            old_source = self.source; moved = old_source.with_name('wrong-layout'); old_source.rename(moved)
+            self.source = moved; self.profile['source_root'] = str(moved); self.write_policy()
+            try:
+                with self.assertRaisesRegex(ValueError, 'source layout mismatch'): m.approved_debug_key_path()
+            finally:
+                moved.rename(old_source); self.source = old_source; self.profile['source_root'] = str(old_source); self.write_policy()
+        for raw, diagnostic in [('[]', 'object required'), ('{"schema":1,"schema":1}', 'Duplicate'),
+                                ('{"schema":NaN}', 'Invalid native metadata constant')]:
+            (self.source / 'sources.json').write_text(raw)
+            with self.assertRaisesRegex(ValueError, diagnostic): m.approved_source_root()
+            self.write_report()
+        for relative in ('native/object-inventory.json', 'native/source-lock.json'):
+            path = self.repo / relative; saved = path.with_name(path.name + '-saved'); path.rename(saved); path.symlink_to(saved)
+            try:
+                with self.assertRaisesRegex(ValueError, 'Symlink'): m.approved_source_root()
+            finally:
+                path.unlink(); saved.rename(path)
+
+    def test_cli_process_root_current_source_and_errors(self):
+        # Only this script is copied; ROOT derives from fixture, no real vendor/key access.
+        script = self.repo / 'scripts/prepare-native-sources.py'; script.parent.mkdir()
+        script.write_bytes((ROOT / 'scripts/prepare-native-sources.py').read_bytes())
+        result = subprocess.run([sys.executable, '-B', str(script), '--print-approved-root'],
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, str(self.source) + '\n')
+        target = self.repo / 'native/object-inventory.json'; target.write_text('{}')
+        result = subprocess.run([sys.executable, '-B', str(script), '--print-approved-root'],
+                                capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')
+        self.assertIn('policy pin mismatch', result.stderr)
+
+    def test_cli_single_line_and_conflicts(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output): m.main(['--print-approved-root'])
+        self.assertEqual(output.getvalue(), str(self.source) + '\n')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output): m.main(['--print-debug-key'])
+        self.assertEqual(output.getvalue(), str(self.repo / '.cache/android-signing/debug.p12') + '\n')
+        for args in [[], ['--print-approved-root', '--check'], ['--print-debug-key', '--output', 'out'],
+                     ['--print-approved-root', '--cache', 'cache'], ['--print-approved-root', '--print-debug-key']]:
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as failure: m.main(args)
+            self.assertEqual(failure.exception.code, 2)
 
 
 if __name__ == '__main__':

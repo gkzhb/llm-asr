@@ -9,7 +9,10 @@ plugins {
 
 val generated = layout.buildDirectory.dir("controlled-inputs")
 // Source preparation is deliberately separate from configuration/compilation.
-val nativeSources = rootProject.layout.projectDirectory.dir(".work/lz8-native/sources")
+@Suppress("UNCHECKED_CAST")
+val nativeSources = rootProject.extra["approvedNativeSource"] as org.gradle.api.provider.Provider<java.io.File>
+@Suppress("UNCHECKED_CAST")
+val approvedDebugKeyFile = rootProject.extra["approvedDebugKeyFile"] as org.gradle.api.provider.Provider<java.io.File>
 val nativeBuild = layout.buildDirectory.dir("native-debug")
 val buildNativeArtifact by tasks.registering(Exec::class) {
     description = "Build pinned explicit MNN OBJECT/JNI artifact and recheck source/config/ELF identity"
@@ -22,7 +25,7 @@ val buildNativeArtifact by tasks.registering(Exec::class) {
     // No Gradle shortcut: even cached native must pass current source/object/provenance gates.
     outputs.upToDateWhen { false }
     commandLine("bash", rootProject.file("scripts/build-native-artifact.sh"),
-        nativeSources.asFile, nativeBuild.get().asFile)
+        nativeSources.get(), nativeBuild.get().asFile)
 }
 val prepareInputs by tasks.registering(Exec::class) {
     description = "Stage verified public assets/current native artifact and identity-preserving manifest"
@@ -55,8 +58,8 @@ android {
         applicationId = "org.llmasr.minimal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.11-debug"
+        versionCode = 13
+        versionName = "0.13-debug"
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets.named("main") {
@@ -70,7 +73,7 @@ android {
     }
     signingConfigs.named("debug") {
         // Same pre-existing local identity; never create/substitute another key here.
-        storeFile = rootProject.file(".cache/android-signing/debug.p12")
+        storeFile = approvedDebugKeyFile.get()
         storePassword = "android"
         keyAlias = "androiddebugkey"
         keyPassword = "android"

@@ -11,11 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = {'AppGraph', 'AsrImeService', 'MainActivity', 'LogsActivity',
-       'ModelManagementActivity', 'ActivityWindow', 'AsrOperation', 'AppReportWriter'}
+       'ModelManagementActivity', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter'}
 RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo', 'OperationContext', 'ImeBackend'}
 
 
-# Reviewed baseline source inventory: original 73 plus the three core IME owners.
+# Reviewed source inventory: 77 prior owners plus core geometry and app IME window.
 # Keep paths/extensions explicit: an arbitrary same-sized baseline is not authorization.
 REVIEWED_SOURCES = frozenset("""
 android/app/src/org/llmasr/minimal/AppGraph.kt
@@ -54,6 +54,7 @@ android/app/src/org/llmasr/minimal/ime/ImeFieldPolicy.kt
 android/app/src/org/llmasr/minimal/ime/ImeHistory.java
 android/app/src/org/llmasr/minimal/ime/ImeHistoryStore.java
 android/app/src/org/llmasr/minimal/ime/ImeSession.java
+android/app/src/org/llmasr/minimal/ime/ImePanelGeometry.kt
 android/app/src/org/llmasr/minimal/model/AndroidModelVerificationIo.kt
 android/app/src/org/llmasr/minimal/model/FileSafety.kt
 android/app/src/org/llmasr/minimal/model/FixedModelPackage.kt
@@ -82,6 +83,7 @@ android/app/src/org/llmasr/minimal/modelmanagement/ModelPageSession.kt
 android/app/src/org/llmasr/minimal/modelmanagement/ModelPickerTickets.kt
 android/app/src/org/llmasr/minimal/modelmanagement/ModelUiText.kt
 android/app/src/org/llmasr/minimal/platform/ActivityWindow.kt
+android/app/src/org/llmasr/minimal/platform/ImePanelWindow.kt
 android/app/src/org/llmasr/minimal/platform/OperationContext.kt
 android/app/src/org/llmasr/minimal/task/RequestContext.java
 android/app/src/org/llmasr/minimal/task/RequestRunner.kt

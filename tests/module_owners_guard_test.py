@@ -5,7 +5,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from module_owners_test import check, ROOT, source_inventory
+from module_owners_test import check, ROOT, source_inventory, REVIEWED_SOURCES
 
 APP = Path('android/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes')
 RUNTIME = Path('android/asr-runtime/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes')
@@ -33,6 +33,21 @@ class OwnersTests(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / relative, destination)
         source_inventory(self.root)
+
+    def test_floating_owner_source_and_classes(self):
+        for owner, directory in [('ime/ImePanelGeometry', Path('core/build/classes/kotlin/main')),
+                                  ('platform/ImePanelWindow', APP_KOTLIN)]:
+            source = self.root / 'android/app/src/org/llmasr/minimal' / (owner + '.kt')
+            original = source.read_bytes()
+            source.unlink()
+            with self.assertRaisesRegex(AssertionError, 'production source input drift'): check(self.root)
+            source.write_bytes(original)
+            compiled = self.root / directory / PREFIX / (owner + '.class')
+            data = compiled.read_bytes(); compiled.unlink()
+            try:
+                with self.assertRaisesRegex(AssertionError, 'direct production owner missing/extra'): check(self.root)
+            finally:
+                compiled.write_bytes(data)
 
     def test_source_omission(self):
         (self.root / 'android/app/src/org/llmasr/minimal/ime/ImeHistory.java').unlink()
@@ -180,6 +195,100 @@ class OwnersTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'not a declared production owner')
         with self.assertRaisesRegex(AssertionError, 'extra|owner'):
+            check(self.root)
+
+
+class FloatingOwnerPolicyTests(unittest.TestCase):
+    """Synthetic class-name inventories exercise the real checker, NOT compiled bytecode."""
+    def setUp(self):
+        import json
+        import module_owners_test as producer
+        self.producer = producer
+        self.directory = tempfile.TemporaryDirectory(prefix='floating-owner-policy-')
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        pins = {}
+        for relative in REVIEWED_SOURCES:
+            p = self.root / relative; p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text('// authored fixture, never compiled\n')
+            pins[relative] = hashlib.sha256(p.read_bytes()).hexdigest()
+        baseline = self.root / 'gradle/baseline-inputs.json'; baseline.parent.mkdir(parents=True)
+        baseline.write_text(json.dumps({'files': pins}))
+        for directory in [APP, APP_KOTLIN, RUNTIME, RUNTIME_KOTLIN, CORE, Path('core/build/classes/kotlin/main')]:
+            (self.root / directory).mkdir(parents=True, exist_ok=True)
+        for relative in REVIEWED_SOURCES:
+            source = Path(relative)
+            directory = APP_KOTLIN if source.stem in producer.APP else RUNTIME_KOTLIN if source.stem in producer.RUNTIME else Path('core/build/classes/kotlin/main')
+            target = self.root / directory / source.relative_to('android/app/src').with_suffix('.class')
+            target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(b'synthetic name-policy fixture, not JVM bytecode')
+        self.assertEqual(len(REVIEWED_SOURCES), 79); self.assertEqual(len(producer.APP), 9)
+
+    def test_current_reviewed_source_proposal_without_adopting_baseline(self):
+        import json
+        proposal = json.loads((ROOT / 'gradle/baseline-inputs.json').read_text())
+        updates = ['android/app/src/org/llmasr/minimal/AsrImeService.kt',
+                   'android/app/src/org/llmasr/minimal/ime/ImePanelGeometry.kt',
+                   'android/app/src/org/llmasr/minimal/platform/ImePanelWindow.kt']
+        original = json.loads(json.dumps(proposal))
+        for relative in updates:
+            proposal['files'][relative] = hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
+        inverse = json.loads(json.dumps(proposal))
+        for relative in updates:
+            if relative in original['files']: inverse['files'][relative] = original['files'][relative]
+            else: del inverse['files'][relative]
+        self.assertEqual(inverse, original)
+        target = self.root / 'reviewed-real-sources'; target.mkdir()
+        baseline = target / 'gradle/baseline-inputs.json'; baseline.parent.mkdir()
+        baseline.write_text(json.dumps(proposal))
+        for relative in REVIEWED_SOURCES:
+            destination = target / relative; destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes((ROOT / relative).read_bytes())
+        self.assertEqual(len(source_inventory(target)), 79)
+        # A stale temporary pre-feature inventory must fail; never modify the maintained baseline.
+        stale = json.loads(json.dumps(proposal))
+        for relative in updates[1:]: del stale['files'][relative]
+        baseline.write_text(json.dumps(stale))
+        with self.assertRaisesRegex(AssertionError, 'source inventory changed'): source_inventory(target)
+        baseline.write_text(json.dumps(proposal))
+        self.assertEqual(len(source_inventory(target)), 79)
+        self.assertEqual(json.loads((ROOT / 'gradle/baseline-inputs.json').read_text()), original)
+
+    def test_exact_inventory_and_floating_negative_matrix(self):
+        import json
+        check(self.root)
+        for owner, directory in [('ime/ImePanelGeometry', Path('core/build/classes/kotlin/main')), ('platform/ImePanelWindow', APP_KOTLIN)]:
+            relative = 'android/app/src/org/llmasr/minimal/' + owner + '.kt'
+            source = self.root / relative; old = source.read_bytes()
+            for kind in ('missing', 'drift'):
+                try:
+                    if kind == 'missing': source.unlink()
+                    else: source.write_bytes(old + b'// drift')
+                    with self.assertRaisesRegex(AssertionError, 'production source input drift'): check(self.root)
+                finally: source.write_bytes(old)
+            baseline = self.root / 'gradle/baseline-inputs.json'; pins = baseline.read_bytes(); values = json.loads(pins)
+            del values['files'][relative]; baseline.write_text(json.dumps(values))
+            try:
+                with self.assertRaisesRegex(AssertionError, 'source inventory changed'): check(self.root)
+            finally: baseline.write_bytes(pins)
+            duplicate = dict(json.loads(pins)); duplicate['files'][relative[:-3] + '.java'] = duplicate['files'][relative]
+            baseline.write_text(json.dumps(duplicate))
+            try:
+                with self.assertRaisesRegex(AssertionError, 'source inventory changed'): check(self.root)
+            finally: baseline.write_bytes(pins)
+            actual = self.root / directory / PREFIX / (owner + '.class'); data = actual.read_bytes()
+            actual.unlink()
+            try:
+                with self.assertRaisesRegex(AssertionError, 'direct production owner missing/extra'): check(self.root)
+            finally: actual.write_bytes(data)
+            wrong = self.root / RUNTIME_KOTLIN / PREFIX / (owner + '.class'); wrong.parent.mkdir(parents=True, exist_ok=True)
+            actual.unlink(); wrong.write_bytes(data)
+            try:
+                with self.assertRaisesRegex(AssertionError, 'direct production owner missing/extra'): check(self.root)
+            finally: wrong.unlink(); actual.write_bytes(data)
+            wrong.write_bytes(data)
+            try:
+                with self.assertRaisesRegex(AssertionError, 'owner|duplicate|extra'): check(self.root)
+            finally: wrong.unlink()
             check(self.root)
 
 

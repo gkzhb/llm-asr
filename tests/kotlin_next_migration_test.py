@@ -27,7 +27,7 @@ def load(name, path):
 owned = load('_next_owned', ROOT / 'tests/logs_activity_picker_test.py')
 window = load('_next_window_fixtures', ROOT / 'tests/activity_window_test.py')
 SELECTED = ('modelmanagement/ModelManagementController', 'AppGraph', 'transcription/AsrOperation',
-            'AsrImeService', 'LogsActivity', 'platform/ActivityWindow')
+            'AsrImeService', 'LogsActivity', 'platform/ActivityWindow', 'platform/ImePanelWindow')
 APP_BASE = ROOT / 'android/app/src/org/llmasr/minimal'
 STUBS = {
     'android/system/ErrnoException.java': 'package android.system; public class ErrnoException extends Exception {public final int errno;public ErrnoException(String name,int code){super(name);errno=code;}}',
@@ -266,6 +266,82 @@ public ScrollView(android.content.Context c){}public void addView(android.view.V
         'android/graphics/Canvas.java': 'package android.graphics;public class Canvas {public int commands;public int save(){return 1;}public void restoreToCount(int n){}public void translate(float x,float y){}public void scale(float x,float y){}public void drawRoundRect(float a,float b,float c,float d,float e,float f,Paint p){commands++;}public void drawArc(float a,float b,float c,float d,float e,float f,boolean b1,Paint p){commands++;}public void drawLine(float a,float b,float c,float d,Paint p){commands++;}public void drawRect(float a,float b,float c,float d,Paint p){commands++;}public void drawPoint(float a,float b,Paint p){commands++;}public void drawPath(Path path,Paint p){commands++;}}',
         'android/graphics/drawable/Drawable.java': 'package android.graphics.drawable;public abstract class Drawable {private final android.graphics.Rect bounds=new android.graphics.Rect();public android.graphics.Rect getBounds(){return bounds;}public void setBounds(int a,int b,int c,int d){bounds.left=a;bounds.top=b;bounds.right=c;bounds.bottom=d;}public void invalidateSelf(){}public boolean isStateful(){return false;}protected boolean onStateChange(int[] s){return false;}public boolean setState(int[] s){return onStateChange(s);}public abstract void draw(android.graphics.Canvas c);public abstract void setAlpha(int a);public abstract void setColorFilter(android.graphics.ColorFilter c);public abstract int getOpacity();}',
     })
+    # Minimal observable IME window/layout API surface; not Android measurement/routing.
+    result['android/view/View.java'] = result['android/view/View.java'].replace('public boolean post(Runnable r){return true;}', '''
+public boolean post(Runnable r){android.os.Handler.pending.add(r);return true;}
+public boolean removeCallbacks(Runnable r){return android.os.Handler.pending.remove(r);}
+public View(){}public View(android.content.Context c){}
+public static final int LAYOUT_DIRECTION_LTR=0,LAYOUT_DIRECTION_RTL=1;public int layoutDirection;
+public int width=800,height=600,windowX,windowY,left,top;public boolean attached=true,clickable,focusable;
+public int getLeft(){return left;}public int getTop(){return top;}public int getRight(){return left+width;}public int getBottom(){return top+height;}
+public void setLayoutDirection(int d){layoutDirection=d;}public int getLayoutDirection(){return layoutDirection;}
+public boolean isShown(){return attached&&isVisibleForHost();}
+public float translationX,translationY;public android.graphics.drawable.Drawable background;
+public android.view.ViewGroup.LayoutParams layoutParams=new android.view.ViewGroup.LayoutParams(-1,-2);
+public final java.util.List<OnLayoutChangeListener> layoutListeners=new java.util.ArrayList<>();
+public interface OnLayoutChangeListener{void onLayoutChange(View v,int a,int b,int c,int d,int e,int f,int g,int h);}
+public void addOnLayoutChangeListener(OnLayoutChangeListener l){layoutListeners.add(l);}
+public void removeOnLayoutChangeListener(OnLayoutChangeListener l){layoutListeners.remove(l);}
+public void dispatchLayout(){for(OnLayoutChangeListener l:layoutListeners.toArray(new OnLayoutChangeListener[0]))l.onLayoutChange(this,0,0,width,height,0,0,0,0);}
+public interface OnAttachStateChangeListener{void onViewAttachedToWindow(View v);void onViewDetachedFromWindow(View v);}
+public final java.util.List<OnAttachStateChangeListener> attachListeners=new java.util.ArrayList<>();
+public void addOnAttachStateChangeListener(OnAttachStateChangeListener l){attachListeners.add(l);}public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){attachListeners.remove(l);}
+public interface OnTouchListener{boolean onTouch(View v,MotionEvent e);}public OnTouchListener touch;
+public void setOnTouchListener(OnTouchListener l){touch=l;}
+public static class AccessibilityDelegate {public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo i){}public boolean performAccessibilityAction(View v,int a,android.os.Bundle b){return false;}}
+public AccessibilityDelegate accessibilityDelegate;public void setAccessibilityDelegate(AccessibilityDelegate d){accessibilityDelegate=d;}public AccessibilityDelegate getAccessibilityDelegate(){return accessibilityDelegate;}
+public void setClickable(boolean b){clickable=b;}public boolean isClickable(){return clickable;}public void setFocusable(boolean b){focusable=b;}public boolean isFocusable(){return focusable;}
+public int getWidth(){return width;}public int getHeight(){return height;}public boolean isAttachedToWindow(){return attached;}
+public void getLocationInWindow(int[] a){if(parent!=null){parent.getLocationInWindow(a);a[0]+=left+Math.round(translationX);a[1]+=top+Math.round(translationY);}else{a[0]=windowX;a[1]=windowY;}}
+public android.content.res.Resources getResources(){return new android.content.res.Resources();}
+public android.graphics.drawable.Drawable getBackground(){return background;}
+public WindowInsets rootInsets=new WindowInsets();public WindowInsets getRootWindowInsets(){return rootInsets;}
+public void setLayoutParams(android.view.ViewGroup.LayoutParams p){layoutParams=p;}public android.view.ViewGroup.LayoutParams getLayoutParams(){return layoutParams;}
+public void setTranslationX(float f){translationX=f;}public float getTranslationX(){return translationX;}public void setTranslationY(float f){translationY=f;}public float getTranslationY(){return translationY;}
+public void requestLayout(){}
+public static class MeasureSpec{public static final int EXACTLY=1073741824;public static int makeMeasureSpec(int s,int m){return s|m;}public static int getSize(int s){return s&1073741823;}}
+protected void onMeasure(int w,int h){width=MeasureSpec.getSize(w);height=MeasureSpec.getSize(h);}public final void measure(int w,int h){onMeasure(w,h);}
+''')
+    result['android/view/ViewGroup.java'] = '''package android.view;public class ViewGroup extends View {
+public ViewGroup(){}public ViewGroup(android.content.Context c){super(c);}public final java.util.List<View> children=new java.util.ArrayList<>();
+public void addView(View v){v.parent=this;children.add(v);}public void addView(View v,LayoutParams p){v.layoutParams=p;addView(v);}
+public void removeAllViews(){children.clear();}public int getChildCount(){return children.size();}public View getChildAt(int i){return children.get(i);}
+public static class LayoutParams {public int width,height;public LayoutParams(int w,int h){width=w;height=h;}}
+}'''
+    result['android/widget/LinearLayout.java'] = '''package android.widget;public class LinearLayout extends android.view.ViewGroup {
+public static final int VERTICAL=1;public int orientation;public LinearLayout(android.content.Context c){super(c);}public void setOrientation(int n){orientation=n;}public int getOrientation(){return orientation;}
+public static class LayoutParams extends android.view.ViewGroup.LayoutParams {public float weight;public LayoutParams(int w,int h){super(w,h);}public LayoutParams(int w,int h,float f){super(w,h);weight=f;}}}'''
+    result['android/widget/ScrollView.java'] = '''package android.widget;public class ScrollView extends android.view.ViewGroup {
+public boolean fill;public ScrollView(android.content.Context c){super(c);}public void setFillViewport(boolean b){fill=b;}public boolean isFillViewport(){return fill;}public boolean fullScroll(int n){return true;}}'''
+    result['android/widget/FrameLayout.java'] = '''package android.widget;public class FrameLayout extends android.view.ViewGroup {
+public FrameLayout(android.content.Context c){super(c);}
+public void dispatchLayout(){if(width<=0||height<=0){super.dispatchLayout();return;}for(android.view.View child:children){LayoutParams p=(LayoutParams)child.layoutParams;
+child.width=p.width>=0?p.width:width;child.height=p.height>=0?p.height:Math.min(child.height,height);
+int g=p.gravity==-1?(android.view.Gravity.TOP|android.view.Gravity.START):p.gravity;
+boolean relative=(g&0x00800000)!=0;int horizontal=g&7;boolean right=relative?(layoutDirection==LAYOUT_DIRECTION_RTL?horizontal==3:horizontal==5):horizontal==5;
+child.left=right?width-child.width:0;child.top=(g&112)==80?height-child.height:0;}
+super.dispatchLayout();for(android.view.View child:children)child.dispatchLayout();}
+public static class LayoutParams extends android.view.ViewGroup.LayoutParams {public int gravity=-1;public LayoutParams(int w,int h){super(w,h);}public LayoutParams(int w,int h,int g){super(w,h);gravity=g;}}}'''
+    result['android/widget/TextView.java'] = result['android/widget/TextView.java'].replace('public void setTextIsSelectable', 'public int gravity;public void setGravity(int n){gravity=n;}public int getGravity(){return gravity;}public void setTextIsSelectable')
+    result['android/graphics/Rect.java'] = '''package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(){}public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public int width(){return right-left;}public int height(){return bottom-top;}public boolean intersect(int l,int t,int r,int b){left=Math.max(left,l);top=Math.max(top,t);right=Math.min(right,r);bottom=Math.min(bottom,b);return right>left&&bottom>top;}}'''
+    result['android/graphics/Region.java'] = '''package android.graphics;public class Region {public Rect rect;public void setEmpty(){rect=null;}public boolean set(Rect r){rect=new Rect(r.left,r.top,r.right,r.bottom);return true;}public boolean contains(int x,int y){return rect!=null&&x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom;}}'''
+    result['android/graphics/drawable/ColorDrawable.java'] = '''package android.graphics.drawable;public class ColorDrawable extends Drawable {public ColorDrawable(int c){}public void draw(android.graphics.Canvas c){}public void setAlpha(int a){}public void setColorFilter(android.graphics.ColorFilter f){}public int getOpacity(){return -3;}}'''
+    result['android/view/Gravity.java'] = 'package android.view;public class Gravity {public static final int CENTER=17,TOP=48,LEFT=3,RIGHT=5,START=0x00800003;}'
+    result['android/view/accessibility/AccessibilityNodeInfo.java'] = '''package android.view.accessibility;public class AccessibilityNodeInfo {public void addAction(AccessibilityAction a){}public static class AccessibilityAction {public AccessibilityAction(int id,CharSequence label){}}}'''
+    result['android/view/MotionEvent.java'] = '''package android.view;public class MotionEvent {
+public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;
+public int action,index;public int[] ids;public float[] xs,ys;public MotionEvent(int a,int i,int[] p,float[] x,float[] y){action=a;index=i;ids=p;xs=x;ys=y;}
+public int getActionMasked(){return action;}public int getActionIndex(){return index;}public int getPointerId(int i){return ids[i];}public int findPointerIndex(int id){for(int i=0;i<ids.length;i++)if(ids[i]==id)return i;return -1;}public float getRawX(){return xs[0];}public float getRawY(){return ys[0];}public float getRawX(int i){return xs[i];}public float getRawY(int i){return ys[i];}}'''
+    result['android/view/Window.java'] = result['android/view/Window.java'].replace('public View decor=new View();', '''public int width=-1,height=-2;public android.graphics.drawable.Drawable background=new android.graphics.drawable.ColorDrawable(0);
+public void setLayout(int w,int h){width=w;height=h;}public void setBackgroundDrawable(android.graphics.drawable.Drawable d){background=d;}
+public View decor=new View();''')
+    result['android/view/WindowInsets.java'] = result['android/view/WindowInsets.java'].replace('public static int ime(){return 4;}', 'public static int ime(){return 4;}public static int systemGestures(){return 8;}').replace('public int requested;', 'public android.graphics.Insets getSystemGestureInsets(){return new android.graphics.Insets(0,0,0,0);}public int requested;')
+    result['android/app/Dialog.java'] = 'package android.app;public class Dialog {public final android.view.Window window=new android.view.Window();public android.view.Window getWindow(){return window;}}'
+    result['android/inputmethodservice/InputMethodService.java'] = result['android/inputmethodservice/InputMethodService.java'].replace('public void onCreate(){}', '''public final android.app.Dialog dialog=new android.app.Dialog();public int defaultInsets,connectionReads;
+public android.app.Dialog getWindow(){return dialog;}public void onConfigureWindow(android.view.Window w,boolean f,boolean c){w.setLayout(-1,-2);}public void onConfigurationChanged(android.content.res.Configuration c){}
+public static class Insets {public static final int TOUCHABLE_INSETS_REGION=3;public int contentTopInsets,visibleTopInsets,touchableInsets;public final android.graphics.Region touchableRegion=new android.graphics.Region();}
+public void onComputeInsets(Insets i){defaultInsets++;i.contentTopInsets=123;i.visibleTopInsets=123;}
+public void onCreate(){}''').replace('getCurrentInputConnection(){return connection;}', 'getCurrentInputConnection(){connectionReads++;return connection;}')
     return result
 
 

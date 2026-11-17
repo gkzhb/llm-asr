@@ -18,7 +18,11 @@ CONFIGS = ('settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'buil
            'android/asr-runtime/build.gradle.kts', 'android/asr-runtime/gradle.lockfile',
            'android/test-host/build.gradle.kts', 'android/test-host/gradle.lockfile',
            'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties',
-           'gradle/verification-metadata.xml')
+           'gradle/verification-metadata.xml', 'scripts/prepare-native-sources.py',
+           'native/object-inventory.json', 'native/source-lock.json',
+           'patches/mnn-p0.patch', 'patches/mnn-whisper-periodic-hann.patch',
+           'patches/mnn-asr-boundary-positions.patch', 'patches/mnn-asr-request-cleanup.patch',
+           'patches/mnn-asr-primary-runtime.patch', 'patches/mnn-asr-opencl-isolation.patch')
 ROOTS = ('android/app/src', 'android/asr-runtime/src', 'core/src', 'android/test-host/src')
 
 
@@ -113,7 +117,12 @@ def main():
                 shutil.copyfile(root / name, p)
                 require(hashlib.sha256(p.read_bytes()).digest() == hashlib.sha256((root / name).read_bytes()).digest(),
                         'copied source identity mismatch')
-        for missing in ('settings.gradle.kts', 'gradle/verification-metadata.xml', 'android/test-host/gradle.lockfile'):
+        original_hashes = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in inventory}
+        for missing in ('settings.gradle.kts', 'gradle/verification-metadata.xml', 'android/test-host/gradle.lockfile',
+                        'scripts/prepare-native-sources.py', 'native/object-inventory.json', 'native/source-lock.json',
+                        'patches/mnn-p0.patch', 'patches/mnn-whisper-periodic-hann.patch',
+                        'patches/mnn-asr-boundary-positions.patch', 'patches/mnn-asr-request-cleanup.patch',
+                        'patches/mnn-asr-primary-runtime.patch', 'patches/mnn-asr-opencl-isolation.patch'):
             p = root / missing
             data = p.read_bytes()
             p.unlink()
@@ -121,11 +130,17 @@ def main():
                 try:
                     FIXTURE.fixture_inputs(root)
                 except FileNotFoundError as error:
-                    require(missing in str(error), 'wrong missing-required-config diagnostic')
+                    require(str(error) == 'required fixture config missing or non-regular: ' + missing,
+                            'wrong missing-required-config diagnostic')
                 else:
                     raise RuntimeError('missing required config silently skipped: ' + missing)
             finally:
                 p.write_bytes(data)
+            require(p.read_bytes() == data and FIXTURE.fixture_inputs(root) == inventory,
+                    'restored required config bytes/inventory mismatch: ' + missing)
+            require(original_hashes == {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in inventory},
+                    'missing-required-config check changed fixture inputs: ' + missing)
+            print('PASS missing required config exact FileNotFoundError/restored bytes/inventory: ' + missing)
         print('PASS actual collector four roots/configs/fixture source byte identities; generated/private/symlink exclusion; missing required config fails')
     # Before Gradle: independently use Git's current cached+untracked inventory
     # (not filesystem walker implementation) to catch real package omissions.

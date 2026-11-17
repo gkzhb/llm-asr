@@ -10,10 +10,26 @@ extra["p1LintConsumerTypes"] = listOf(
     com.android.build.gradle.internal.lint.AndroidLintAnalysisTask::class.java)
 apply(from = "gradle/verify-lint-tools.gradle")
 
+// Only the already-adopted policy chooses SOURCE; BUILD stays project-local.
+fun approvedNativePath(endpoint: String) = providers.exec {
+    workingDir(rootProject.projectDir)
+    commandLine("python3", rootProject.file("scripts/prepare-native-sources.py"), endpoint)
+}.standardOutput.asText.map { output ->
+    val value = output.removeSuffix("\n")
+    check(value.isNotEmpty() && value.none { it.isWhitespace() } && java.io.File(value).isAbsolute && output == "$value\n") {
+        "Approved native locator must emit exactly one absolute path"
+    }
+    file(value)
+}
+val approvedNativeSource = approvedNativePath("--print-approved-root")
+val approvedDebugKeyFile = approvedNativePath("--print-debug-key")
+extra["approvedNativeSource"] = approvedNativeSource
+extra["approvedDebugKeyFile"] = approvedDebugKeyFile
+
 // Exact source ownership, shared by real module compilers; physical paths stay
 // stable during this first extraction. No source is compiled by two modules.
 extra["appSources"] = listOf("AppGraph.kt", "AsrImeService.kt", "MainActivity.java",
-    "LogsActivity.kt", "ModelManagementActivity.java", "platform/ActivityWindow.kt",
+    "LogsActivity.kt", "ModelManagementActivity.java", "platform/ActivityWindow.kt", "platform/ImePanelWindow.kt",
     "transcription/AsrOperation.kt", "transcription/AppReportWriter.java")
     .map { "org/llmasr/minimal/$it" }
 extra["runtimeSources"] = listOf("asr/JniNativeTranscription.java", "audio/ForegroundRecorder.kt",
@@ -79,7 +95,7 @@ val verifyJni by tasks.registering(Exec::class) {
     group = "verification"
     description = "Generated JNI header, NDK bridge object and actual symbol verification"
     environment("JNI_CHECK_OUT", layout.buildDirectory.dir("jni-check").get().asFile.absolutePath)
-    environment("JNI_MNN_SOURCE", file(".work/lz8-native/sources/mnn").absolutePath)
+    doFirst { environment("JNI_MNN_SOURCE", approvedNativeSource.get().resolve("mnn").absolutePath) }
     inputs.files(fileTree("android/app/src"), fileTree("core/src"), fileTree("android/asr-runtime/src"),
         fileTree("native/apk"), fileTree("scripts"))
     commandLine("bash", "scripts/compile-jni-object.sh")

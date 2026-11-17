@@ -17,6 +17,38 @@ def require(value, message):
         raise AssertionError(message)
 
 
+def approved_members():
+    spec = importlib.util.spec_from_file_location('backend_approved_sources', ROOT / 'scripts/prepare-native-sources.py')
+    preparer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(preparer)
+    prepared = preparer.approved_source_root()
+    source = prepared / 'mnn'
+    report = preparer.strict_json(prepared / 'sources.json')
+    members = {}
+    external = {}
+    for relative in ('source/backend/opencl/core/runtime/OpenCLRuntime.cpp', 'express/Executor.cpp'):
+        path = source / relative
+        preparer.safe_path(path)
+        if not path.is_file():
+            raise ValueError('Required backend source missing or non-regular: ' + relative)
+        data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if report['trees']['mnn'].get(relative) != digest:
+            raise ValueError('Approved backend source identity mismatch: ' + relative)
+        members[relative] = data
+        external[str(path)] = digest
+    paths = [ROOT / 'native/apk/asr_jni.cpp', ROOT / 'tests/native_backend_isolation_probe.cpp',
+             Path(__file__), ROOT / 'scripts/prepare-native-sources.py', ROOT / 'gradle/baseline-inputs.json',
+             ROOT / 'native/object-inventory.json', ROOT / 'native/source-lock.json',
+             ROOT / 'tests/mixed_compiler_lifecycle.py', ROOT / 'tests/logs_activity_picker_test.py']
+    paths += [ROOT / 'patches' / name for name in preparer.PATCHES]
+    return source, members, {'schema': 1, 'maintained': {str(p.relative_to(ROOT)): preparer.sha(p) for p in paths},
+                             'external': {'prepared_root': str(prepared), 'mnn_root': str(source),
+                                          'source_report_sha256': preparer.sha(prepared / 'sources.json'),
+                                          'final_patched_members': external},
+                             'source_mode': 'approved final patched bytes; no hunk reapplication'}
+
+
 def suite(evidence):
     evidence.mkdir(parents=True, exist_ok=False)
     compiler = shutil.which('c++')
@@ -32,28 +64,19 @@ def suite(evidence):
         tool = life.run([compiler, '--version'], evidence, 'compiler-identity', 15)
         require(tool.returncode == 0, 'compiler identity failure')
         (evidence / 'compiler.json').write_text(json.dumps({'path': compiler, 'sha256': hashlib.sha256(Path(compiler).read_bytes()).hexdigest(), 'version': (tool.stdout + tool.stderr).decode()}, indent=2) + '\n')
-        # Reconstruct only the exact patched production runtime file from bounded
-        # original source and its reviewed hunk. Never configure/build vendor tree.
-        original_root = ROOT / '.work/native-session-reuse/sources/mnn'
+        # The approved SOURCE already contains the reviewed patches. Admit BOTH
+        # final members before copying; native preparation retains its patch gates.
+        source_root, members, inputs = approved_members()
         relative = Path('source/backend/opencl/core/runtime/OpenCLRuntime.cpp')
-        require((original_root / relative).is_file(), 'original pinned runtime source missing')
-        runtime = tree / 'runtime' / relative
-        runtime.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(original_root / relative, runtime)
-        patch_text = (ROOT / 'patches/mnn-asr-opencl-isolation.patch').read_text()
-        marker = 'diff --git a/' + str(relative) + ' b/' + str(relative) + '\n'
-        require(patch_text.count(marker) == 1, 'exact runtime patch member')
-        member = marker + patch_text.split(marker, 1)[1].split('diff --git ', 1)[0]
-        patch_file = tree / 'runtime.patch'
-        patch_file.write_text(member)
         cache_relative = Path('express/Executor.cpp')
+        runtime = tree / 'runtime' / relative
         cache_source = tree / 'runtime' / cache_relative
-        cache_source.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(original_root / cache_relative, cache_source)
-        cache_marker = 'diff --git a/' + str(cache_relative) + ' b/' + str(cache_relative) + '\n'
-        require(patch_text.count(cache_marker) == 1, 'exact cache policy patch member')
-        cache_patch = tree / 'cache.patch'
-        cache_patch.write_text(cache_marker + patch_text.split(cache_marker, 1)[1].split('diff --git ', 1)[0])
+        for name, data in members.items():
+            target = tree / 'runtime' / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        inputs['compiler'] = json.loads((evidence / 'compiler.json').read_text())
+        (evidence / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
         attempts = []
 
         def run(argv, label, budget):
@@ -74,10 +97,6 @@ def suite(evidence):
                 require(result.returncode == 1 and result.stderr == b'ASSERTION: unconfirmed completion must retain complete graph without disposal\n', 'not exact runtime mutant red')
             else:
                 require(result.returncode == 0 and b'PASS production terminal policy' in result.stdout, 'production terminal green failed')
-        result = run(['patch', '--batch', '--fuzz=0', '-p1', '-d', str(tree / 'runtime'), '-i', str(patch_file)], 'bounded-runtime-hunk', 15)
-        require(result.returncode == 0, 'runtime hunk reconstruction failed: ' + result.stderr.decode())
-        result = run(['patch', '--batch', '--fuzz=0', '-p1', '-d', str(tree / 'runtime'), '-i', str(cache_patch)], 'bounded-cache-hunk', 15)
-        require(result.returncode == 0, 'cache hunk reconstruction failed')
         # Explicit contrast to pinned -fno-exceptions policy: compile failure is
         # policy-necessity evidence only, NEVER a behavioral mutant red.
         result = run([compiler, '-std=c++17', '-O1', '-pthread', '-fno-exceptions',
@@ -138,7 +157,15 @@ def suite(evidence):
         for p in tree.glob('*'):
             if p.is_file():
                 shutil.copyfile(p, closed / p.name)
-        (evidence / 'inputs.json').write_text(json.dumps({str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in [ROOT / 'native/apk/asr_jni.cpp', ROOT / 'tests/native_backend_isolation_probe.cpp', ROOT / 'patches/mnn-asr-opencl-isolation.patch', original_root / relative, Path(__file__)]}, indent=2) + '\n')
+        require(bridge.read_bytes() == original and original == (ROOT / 'native/apk/asr_jni.cpp').read_bytes(),
+                'restored bridge bytes mismatch')
+        for name, data in members.items():
+            require((tree / 'runtime' / name).read_bytes() == data and (source_root / name).read_bytes() == data,
+                    'restored/current approved backend source mismatch: ' + name)
+        (evidence / 'restored-sources.json').write_text(json.dumps({
+            'bridge_sha256': hashlib.sha256(original).hexdigest(),
+            'final_patched_members': {name: hashlib.sha256(data).hexdigest() for name, data in members.items()},
+            'owned_copies_restored': True, 'canonical_sources_unchanged': True}, indent=2) + '\n')
     print('PASS actual terminal/drain routines compile0/green0/three exact mutant red1/restored0; no OpenCL driver evidence')
 
 

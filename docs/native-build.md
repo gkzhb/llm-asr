@@ -1,5 +1,15 @@
 # M2 显式 MNN/JNI 原生构建
 
+## llm-asr-4jl B：固定 canonical SOURCE / 功能树隔离 BUILD（支持实施阶段）
+
+父协调选择 B：为避免新的外部 DSO 复用模式及 verifier 改造，功能树之后独立编译当前 JNI 与740对象，最终 DSO 仍须匹配 `339840b40fbbfc0e85554a2fb627090d5b9808c0fe723a1a19aa7858dd7b700c`，不复制对象、源码树、缓存或旧 DSO，也不更新 source-lock/object-inventory/native SHA 凑绿。
+
+`prepare-native-sources.py --print-approved-root` 只从当前 baseline 已 pin 的 ADOPTED 库存选取 canonical SOURCE，拒绝未 pin/重复 JSON/状态或路径错误/缺失/链接/报告和 patch lock 漂移；它仅作元数据准入，不冒充9037文件实时校验。root Gradle 的单一 provider 供 app native 与独立 JNI 使用，APK verifier 调同一生产 resolver。原 builder、native verifier、对象/配置/FileAPI/JNI/ELF gate 保持不变，实际 BUILD、JNI classes/header、verification 和 APK 全在功能树。
+
+签名默认仍返回仓库原 `.cache/android-signing/debug.p12` 路径，不在配置时要求本地 key 已存在。显式 `LLM_ASR_USE_CANONICAL_DEBUG_KEY=1` 才定位 canonical 仓库同一路径，并只作安全路径与常规文件 stat；无任意 key 路径覆盖、keytool/密钥读取或复制。app/test-host 共用 provider；只有之后另获授权的 AGP 签名阶段读取原 key，最终三包仍核原公共证书。其他 flag 值拒绝。
+
+当前仅 Python 微型 fixture 支持验证获准；真实 Gradle provider 配置、JNI/740 编译、公共样例与两个配置准备、真实密钥读取、版本13/baseline 采纳、full/APK/提交均另 gate。默认 main 路径含义保持；此段不是功能树构建成功或设备验收声明。
+
 ## lz8 CPU / OpenCL candidate（待 native/full gate）
 
 源码身份已按独立审查的精确提议采纳：`native/source-lock.json` SHA `c4dff5f51d67d960dda3999ce26ae2efc6394daf69f6f0d121a784d0fc9961c2`，MNN tree `273adeb763bf425a97708137c49448db6e2452e95b7282b12c9784be9dc32ebb`；原 revision/归档/四补丁与 KleidiAI 不变，追加 primary/isolation 两补丁。此阶段仅授权 unchanged strict preparer 的 fresh canonical 源准备与 configure-only；生产脚本明确设置 `MNN_LLM_BUILD_DEMO=OFF`、`MNN_LLM_BUILD_TEST=OFF`、`BUILD_MLS=OFF`，与已审 bootstrap 配置一致。canonical 库存仍是未采纳提议；源码锁采纳不等于 native 二进制 SHA、库存、最终链接、APK 或设备通过，旧时点证据保持历史。

@@ -19,6 +19,49 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+class NativeBoundaryTests(unittest.TestCase):
+    """Root admission and real verifier entry boundary; no APK/native tools required."""
+    def test_real_verify_uses_approved_root_and_local_build(self):
+        import native_sources_test
+        fixture = native_sources_test.ApprovedLocationTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        class StopAfterNativeBoundary(Exception):
+            pass
+        called = []
+        def intercept(build, prepared):
+            called.append((build, prepared))
+            self.assertEqual(prepared, fixture.source)
+            raise StopAfterNativeBoundary()
+        original_loader = importlib.util.spec_from_file_location
+        def loader(name, location, *args, **kwargs):
+            spec = original_loader(name, location, *args, **kwargs)
+            if name == 'approved_native_sources':
+                original_exec = spec.loader.exec_module
+                def execute(loaded):
+                    original_exec(loaded); loaded.ROOT = fixture.repo
+                spec.loader.exec_module = execute
+            if name == 'native_verify':
+                original_exec = spec.loader.exec_module
+                def execute_native(loaded):
+                    original_exec(loaded); loaded.verify = intercept
+                spec.loader.exec_module = execute_native
+            return spec
+        build = fixture.repo / 'android/app/build/native-debug'
+        with patch.object(importlib.util, 'spec_from_file_location', side_effect=loader), patch.object(module.subprocess, 'run') as owners:
+            with self.assertRaises(StopAfterNativeBoundary):
+                module.verify(fixture.repo / 'apk', fixture.repo / 'report', build)
+            owners.assert_called_once_with(['python3', str(ROOT / 'tests/module_owners_test.py')], check=True)
+            self.assertEqual(called, [(build.absolute(), fixture.source)])
+            # Unreviewed root edit must fail at the real production resolver before native invocation.
+            target = fixture.repo / 'native/object-inventory.json'
+            target.write_text(json.dumps(dict(fixture.profile, source_root=str(fixture.base / 'wrong'))))
+            called.clear()
+            with self.assertRaisesRegex(ValueError, 'policy pin mismatch'):
+                module.verify(fixture.repo / 'apk', fixture.repo / 'report', build)
+            self.assertEqual(called, [])
+
+
 class IdentityTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -48,7 +91,7 @@ class IdentityTests(unittest.TestCase):
         called = []
         def intercept(build, prepared):
             called.append((build, prepared))
-            if prepared != ROOT / '.work/lz8-native/sources':
+            if prepared != module.approved_native_source():
                 raise AssertionError('APK verifier selected stale/override prepared root')
             raise StopAfterNativeBoundary()
         original_loader = importlib.util.spec_from_file_location
@@ -67,7 +110,7 @@ class IdentityTests(unittest.TestCase):
             with self.assertRaises(StopAfterNativeBoundary):
                 module.verify(self.report / 'apk', self.report / 'reports', build)
             module_owner.assert_called_once_with(['python3', str(ROOT / 'tests/module_owners_test.py')], check=True)
-        self.assertEqual(called, [(build.absolute(), ROOT / '.work/lz8-native/sources')])
+        self.assertEqual(called, [(build.absolute(), module.approved_native_source())])
 
     def test_zip_owner_definitions_required_in_actual_dex(self):
         # Use the actual parser over the current APK, remove one owner definition

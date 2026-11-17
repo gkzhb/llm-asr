@@ -61,7 +61,12 @@ def fixture_inputs(root):
              'android/asr-runtime/build.gradle.kts', 'android/asr-runtime/gradle.lockfile',
              'android/test-host/build.gradle.kts', 'android/test-host/gradle.lockfile',
              'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties',
-             'gradle/verification-metadata.xml'}
+             'gradle/verification-metadata.xml',
+             'scripts/prepare-native-sources.py',
+             'native/object-inventory.json', 'native/source-lock.json',
+             'patches/mnn-p0.patch', 'patches/mnn-whisper-periodic-hann.patch',
+             'patches/mnn-asr-boundary-positions.patch', 'patches/mnn-asr-request-cleanup.patch',
+             'patches/mnn-asr-primary-runtime.patch', 'patches/mnn-asr-opencl-isolation.patch'}
     excluded = {'build', '.gradle', '.cache', '__pycache__', '.git', 'assets',
                 'private', 'models', 'weights', 'keys', 'secrets'}
 
@@ -148,7 +153,7 @@ def main():
                   ('red-cleanup', cleanup, 'cleanupRetainsOwner', 'cleanup must wait for release'),
                   ('green-final', original, None, None)]
         env = os.environ.copy()
-        env['GRADLE_USER_HOME'] = str(ROOT / '.cache/gradle-user-home')
+        env['GRADLE_USER_HOME'] = os.environ.get('GRADLE_USER_HOME') or str(ROOT / '.cache/gradle-user-home')
         tools = Path(env['ANDROID_HOME']) / 'build-tools/35.0.0'
         for name, content, red_method, diagnostic in phases:
             # Fresh classes/build per phase, not merely a rerun over stale outputs.

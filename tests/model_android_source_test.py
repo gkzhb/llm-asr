@@ -12,22 +12,22 @@ def require_contract(condition, diagnostic):
     if not condition:
         raise AssertionError(diagnostic)
 
-require_contract(manifest.get(ns+'versionName') == '0.11-debug', 'manifest/package contract assertion')
-require_contract(manifest.get(ns+'versionCode') == '11', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionName') == '0.12-debug', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionCode') == '12', 'manifest/package contract assertion')
 def check_version_declarations(source, xml):
     # AGP owns final package version after staging removes the source attributes.
     code = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', source, re.M)
     name = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', source, re.M)
-    if code != ['11'] or name != ['0.11-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
-        raise AssertionError('App version declarations must agree at 11 / 0.11-debug')
+    if code != ['12'] or name != ['0.12-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
+        raise AssertionError('App version declarations must agree at 12 / 0.12-debug')
 dsl = (android / 'build.gradle.kts').read_text()
 check_version_declarations(dsl, manifest)
-for before, after in [('versionCode = 11', 'versionCode = 10'), ('versionName = "0.11-debug"', 'versionName = "0.10-debug"')]:
+for before, after in [('versionCode = 12', 'versionCode = 11'), ('versionName = "0.12-debug"', 'versionName = "0.11-debug"')]:
     require_contract(dsl.count(before) == 1, 'unique version declaration fixture')
     try:
         check_version_declarations(dsl.replace(before, after), manifest)
     except AssertionError as failure:
-        require_contract(str(failure) == 'App version declarations must agree at 11 / 0.11-debug', 'manifest/package contract assertion')
+        require_contract(str(failure) == 'App version declarations must agree at 12 / 0.12-debug', 'manifest/package contract assertion')
     else:
         raise AssertionError('version declaration guard accepted independent stale field')
 require_contract([p.get(ns+'name') for p in manifest.findall('uses-permission')] == ['android.permission.RECORD_AUDIO'], 'manifest/package contract assertion')

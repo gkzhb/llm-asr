@@ -47,8 +47,14 @@ class ModelAccess @JvmOverloads constructor(private val repository: ModelReposit
     @Throws(IOException::class)
     fun cachePath(fallback: String): String = if (catalog == null) fallback else
         effectiveCache(pinned ?: throw IOException("模型请求尚未绑定")).absolutePath
-    private fun effectiveCache(binding: Binding): java.io.File = if (binding.selection.backend == InferenceBackend.CPU) binding.deployment.cache
-        else java.io.File(binding.deployment.cache, "opencl-v1")
+    private fun effectiveCache(binding: Binding): java.io.File {
+        if (binding.selection.backend == InferenceBackend.CPU) return binding.deployment.cache
+        val base = (catalog ?: throw IOException("模型管理尚未初始化")).prepareCache(binding.deployment)
+        val dir = java.io.File(base, "opencl-v1")
+        if (java.nio.file.Files.isSymbolicLink(dir.toPath()) || dir.absoluteFile != dir.canonicalFile || dir.canonicalFile.parentFile != base ||
+            (!dir.isDirectory && !dir.mkdir())) throw IOException("推理缓存目录无效")
+        return dir
+    }
     private fun executionGeneration(): String = executionIdentity(readyGeneration())
     private fun executionIdentity(g: String): String {
         if (catalog == null) return g // legacy CPU callers keep the original identity
@@ -80,13 +86,8 @@ class ModelAccess @JvmOverloads constructor(private val repository: ModelReposit
         settings?.requireConfirmed()
         catalog?.let { models ->
             val binding = pinned ?: throw IOException("模型请求尚未绑定")
-            models.prepareCache(binding.deployment)
+            if (binding.selection.backend == InferenceBackend.CPU) models.prepareCache(binding.deployment)
             val dir = effectiveCache(binding)
-            if (binding.selection.backend == InferenceBackend.OPENCL) {
-                val base = binding.deployment.cache.canonicalFile
-                if (dir.absoluteFile != dir.canonicalFile || dir.canonicalFile.parentFile != base ||
-                    (!dir.isDirectory && !dir.mkdir())) throw IOException("推理缓存目录无效")
-            }
             val resident = residency ?: throw IOException("模型内存管理未绑定")
             val g = executionGeneration()
             return resident.prepare(g, configPath(config), dir.absolutePath, binding.selection.backend) {

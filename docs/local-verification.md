@@ -1,5 +1,18 @@
 # P1-A 本地分层验证契约
 
+## llm-asr-wdb OpenCL cache 路径 targeted（非 APK 交付）
+
+可信 `Context.cacheDir` 祖先允许 Android 风格规范路径别名；其下 `model-variants`、content key 与 `opencl-v1` 仍为不可信 managed children，逐层拒绝 symlink、非目录、越界与创建失败。OpenCL 的 prepare / request cachePath 使用相同 canonical spelling，CPU 保留原路径/驻留行为，不迁移或递归删除缓存、不重导模型。
+
+```bash
+bash scripts/nix-env.sh apk --cache-only python3 -B tests/cache_path_contract_test.py --evidence-dir NEW_CACHE_DIR
+bash scripts/nix-env.sh apk --cache-only python3 -O tests/cache_path_contract_test.py --evidence-dir NEW_CACHE_OPT_DIR
+```
+
+独立 host 入口每模式1200秒、最多5次 mixed compile（各180秒）/5次 JVM（各30秒、`-Xmx256m`）：初绿、OpenCL child/自定义 content child 两个真实可编译 unsafe-acceptance mutant 各精确外部 AssertionError1、原字节恢复 fresh compile/run0。旧 host 命令和预算不变。caller 实际通过 Catalog/Access/Repository/Verification/Residency，使用小型合成文件、内存 journal 和计数 Native 端口；覆盖 legacy+两个自定义变体、普通/可信祖先 alias、CPU 原路径、missing/existing OpenCL child、prepare/cachePath 一致与变体隔离。各 managed 层的 file、escape/inside/direct/dangling/self links、missing/non-directory trusted base 均在 fake native 前拒绝并保留 sentinel；mkdir 失败使用自有目录 POSIX 权限且先观测 OS `AccessDeniedException`，不以文件碰撞冒充权限失败。需要非特权 POSIX 主机；能力不足失败而非跳过。
+
+`--expect-alias-red` 只用于同一冻结 caller 对旧生产字节的一次 fresh compile0/精确 `LEGAL_CONTEXT_CACHE_ALIAS_MUST_PREPARE_OPENCL: 推理缓存目录无效` runtime AssertionError1，driver0 表示成功捕获预期旧红，不是旧产品 green。普通/-O 的增强 old-red、新 green、mutant/restore 与输入/工具/owned exit 证据独立保留于本批 `.work/wdb-cache/stage2/`。版本声明本轮递增12 / 0.12-debug，但新 full/APK、baseline JVM pin 采纳、fresh 审查和安全本地提交另阶段授权；旧 APK 不是修复产物。Android runner/真实 Context mount、OpenCL driver/GPU/模型推理/设备/麦克风/私人文件均 NOT RUN，主机路径复现不替代设备验收。
+
 ## llm-asr-w05 A 模型页面呈现重构（targeted，非 APK 交付）
 
 `ModelManagementController.pagePresentation(detailKey, residentSnapshot)` 是内存只读入口；返回现有 `ModelUiText` 内嵌的不可变卡片/详情文本与模型展示资格。Activity 保留 View、inspect 调度后的 busy 重读、页面所有权/取消/生命周期及实际操作命令；展示资格不授权执行，删除仍复核 key、installation、epoch 与确认串。不承诺跨 catalog/readiness/controller 的全局原子快照，不增加跨锁等待或渲染 IO。

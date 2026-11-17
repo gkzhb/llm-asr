@@ -188,6 +188,10 @@ timeout 600 python3 -B tests/model_verification_contract_test.py --corefault --c
 timeout 600 python3 -O tests/model_verification_contract_test.py --corefault --contracts "$classes" --evidence-dir "$verification_evidence/corefault-optimized"
 # Fifteen mixed compile routes (30 compiler commands) + fifteen Java runs + owned teardown < 7200s.
 timeout 7200 python3 -B tests/kotlin_runtime_migration_test.py
+# Trusted Context cache aliases and strict managed children: independent five-route JVM matrix.
+cache_evidence=$(mktemp -d .work/cache-path-contracts-XXXXXX)
+timeout 1200 python3 -B tests/cache_path_contract_test.py --evidence-dir "$cache_evidence/ordinary"
+timeout 1200 python3 -O tests/cache_path_contract_test.py --evidence-dir "$cache_evidence/optimized"
 # lz8 backend contracts are independent bounded host gates; old budgets unchanged.
 backend_evidence=$(mktemp -d .work/backend-contracts-XXXXXX)
 timeout 4200 python3 -B tests/backend_selection_contract_test.py --evidence-dir "$backend_evidence/ordinary"

@@ -187,18 +187,20 @@ class ModelCatalog(private val fixed: FixedModelPackage, private val files: File
         persist(selectedKey, models.values + created) // Descriptor is durable BEFORE any model asset mutation.
         models[created.key] = created; observe(created); refresh(); return created
     }
-    private fun ensureCache(model: ModelDeployment) {
+    private fun ensureCache(model: ModelDeployment): File {
         val parent = cache.canonicalFile
         if (!parent.isDirectory) throw IOException("模型cache父目录不可用")
-        if (model.policy.trustedLegacy) return
+        if (model.policy.trustedLegacy) return parent
         val variants = File(parent, "model-variants")
         ModelManifest.requireSafeRoot(variants)
         if (ModelRepository.checkRoot(variants) != ModelRepository.RootStatus.ROOT_OK) throw IOException("模型cache父目录不安全")
         val leaf = File(variants, model.key)
         ModelManifest.requireSafeRoot(leaf)
         if (ModelRepository.checkRoot(leaf) != ModelRepository.RootStatus.ROOT_OK) throw IOException("模型cache目录不安全")
+        return leaf
     }
-    fun prepareCache(model: ModelDeployment) { ensureCache(model) }
+    /** Canonicalize only the trusted Context ancestor, never a managed child. */
+    fun prepareCache(model: ModelDeployment): File = ensureCache(model)
     fun select(key: String) {
         load(); val next = require(key)
         if (selectedKey == key) return

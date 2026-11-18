@@ -102,6 +102,14 @@ App/IME 共用持久后端与 worker binding，请求中不重读偏好。OpenCL
 - Android源码编译、XML资源编译/打包、版本与组件manifest检查、唯一RECORD_AUDIO权限、单DSO/签名/资产校验。
 - 冻结源码后独立只读审查，再集中修复并重新构建。host检查不能替代Android服务/连接/音频硬件测试。
 
+## 悬浮窗口的可用范围与测量契约
+
+悬浮仍为 `InputMethodService` 自身窗口，不申请 overlay 权限。可拖动范围是**当前父布局允许的 IME 可用窗口**，不是无条件使用整块物理屏幕：悬浮 stage 在已附着且收到有效 EXACTLY/AT_MOST 高度约束时使用本次约束，不用上次 decor 布局高度。零尺寸、UNSPECIFIED 或未附着时保守交回父布局，等待有效布局；分屏/紧凑窗口不得被扩成物理全屏。实际 stage、decor 与系统栏/cutout/手势安全区的交集决定边界；空间不足仍恢复停靠，不缩掉固定48dp底部手柄或越界制造可拖动假象。
+
+已复现的 HOST 模型缺陷：旧 decor600、本次父可用1200时，旧实现把 stage 测成600，面板底部592而非安全底部1168；这是当前生产调用路径的测量时序回归，不是手机 OEM 根因确诊。新测试区分 measured 与 laid-out 尺寸，检查首遍/后续测量、紧凑父约束、非零原点/insets、RTL、resize pointer取消及隐藏零触摸区。透明面板外不拦截编辑器，悬浮不额外声明编辑器遮挡；录音/提交/会话 owner 与测量逻辑分离。
+
+实际厂商窗口是否允许完整下半屏、系统重新测量/adjustResize、真实触摸路由、TalkBack和Android runner均仍需设备验证；不能用 HOST fake 通过替代这些验收。版本15旧APK不因本文更新成为修复产物；新版本构建/身份绑定/提交另行交付。
+
 ## 测试证据边界
 
 host测试执行生产Controller/RequestRunner/TaskCoordinator/RecordingControl及字段策略；fake backend仅证明字节引用转交、会话次序和清理调用/owner，不证明真实WAV→JNI、Android回调或磁盘不可删除。外部UI测试验证生产方法按invalidate→hide命令→launch顺序调用，并模拟新input-view建立，不运行系统选择器。真实Backend、Service、App隐私路径由独立源码追踪和Android编译补充；手机验收仍待执行。

@@ -40,8 +40,8 @@ static void configure(NextAppContractTest.ImeFixture f,int api)throws Exception{
 android.os.Build.VERSION.SDK_INT=api;View stage=f.root;stage.width=800;stage.height=600;stage.windowX=11;stage.windowY=17;
 View decor=f.service.getWindow().getWindow().decor;decor.width=900;decor.height=700;
 ((Button)find(stage,"悬浮输入法")).performClick();pump();stage.dispatchLayout();
-stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(100,View.MeasureSpec.EXACTLY));
-check(stage.height==700,"floating stage must measure full actual decor height");stage.height=600;actualLayout(f.root);
+stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(700,View.MeasureSpec.AT_MOST));
+check(stage.height==700,"floating stage must measure current bounded parent height");stage.height=600;actualLayout(f.root);
 }
 static void actualLayout(ViewGroup stage){stage.dispatchLayout();stage.dispatchLayout();}
 static void regionMatchesVisible(NextAppContractTest.ImeFixture f,String diagnostic)throws Exception{
@@ -161,12 +161,91 @@ static void hiddenAndSensitive()throws Exception{try(NextAppContractTest.ImeFixt
 configure(f,35);f.service.onWindowHidden();InputMethodService.Insets i=new InputMethodService.Insets();f.service.onComputeInsets(i);check(i.touchableRegion.rect==null&&!f.original.valid(),"hidden region empty and old preview invalid");
 f.service.info.inputType=129;f.service.onStartInputView(f.service.info,false);render(f.service);check(!((Button)find(f.root,"开始录音")).isEnabled()&&!((Button)find(f.root,"输入预览文本")).isEnabled(),"sensitive field remains protected");
 }}
+// Bounded HOST measurement/layout model. This is not an Android/OEM traversal oracle.
+static void measuredLayout(NextAppContractTest.ImeFixture f,int width,int parentHeight,int mode,int decorHeight,int x,int y)throws Exception{
+View stage=f.root,decor=f.service.getWindow().getWindow().decor;
+stage.measurementModel=true;stage.windowX=x;stage.windowY=y;
+stage.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(parentHeight,mode));
+check(stage.getMeasuredWidth()==width&&stage.getMeasuredHeight()<=parentHeight,"FLOAT_PARENT_MEASURE_CONSTRAINT_REQUIRED");
+decor.width=width+x;decor.height=decorHeight;
+stage.width=stage.getMeasuredWidth();stage.height=stage.getMeasuredHeight();
+decor.dispatchLayout();pump();actualLayout(f.root);
+}
+static void dragExtreme(View handle,float x,float y){
+check(handle.touch.onTouch(handle,event(0,7,100,100)),"measured current footer starts drag");
+handle.touch.onTouch(handle,event(2,7,x,y));handle.touch.onTouch(handle,event(3,7,x,y));
+}
+static void measuredBottom(NextAppContractTest.ImeFixture f,int expected,boolean lowerHalf)throws Exception{
+View panel=f.root.getChildAt(0),h=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");
+dragExtreme(h,10000,10000);actualLayout(f.root);int[] at=new int[2];panel.getLocationInWindow(at);
+check(at[1]+panel.height==expected&&(!lowerHalf||at[1]>=600),"LOWER_HALF_BOTTOM_SAFE_REACHABILITY");
+regionMatchesVisible(f,"measured actual panel region must match clipped visible panel");
+InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);
+check(in.contentTopInsets==f.service.getWindow().getWindow().decor.height&&in.visibleTopInsets==in.contentTopInsets,"measured float does not resize editor");
+check(!in.touchableRegion.contains(1,1),"measured transparent outside never intercepts editor");
+}
+static void measurement()throws Exception{
+for(int measureMode:new int[]{View.MeasureSpec.AT_MOST,View.MeasureSpec.EXACTLY})
+for(int direction:new int[]{View.LAYOUT_DIRECTION_LTR,View.LAYOUT_DIRECTION_RTL})try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
+View stage=f.root,decor=f.service.getWindow().getWindow().decor;
+stage.setLayoutDirection(direction);decor.width=800;decor.height=600;stage.width=800;stage.height=600;
+int reads=f.service.connectionReads,captures=f.captures,writes=f.writes;ImeSession session=(ImeSession)field(f.service,"session");
+((Button)find(stage,"悬浮输入法")).performClick();f.service.onConfigureWindow(f.service.getWindow().getWindow(),false,false);
+measuredLayout(f,800,1200,measureMode,1200,0,0);
+measuredBottom(f,1168,true);
+View panel=f.root.getChildAt(0),h=find(stage,"拖动悬浮输入法，可使用无障碍移动操作");
+check(panel.width==360&&panel.height==360&&panel.left==0&&panel.top==0,"measured full controls and physical RTL origin preserved");
+ViewGroup root=(ViewGroup)panel,footer=(ViewGroup)root.getChildAt(root.getChildCount()-1);
+check(footer.layoutParams.height==48&&footer.getChildAt(0)==h,"measured footer remains fixed48 outside scroll");
+int requests=stage.layoutRequests;float beforeX=panel.translationX,beforeY=panel.translationY;
+measuredLayout(f,800,1200,measureMode,1200,0,0);
+check(panel.translationX==beforeX&&panel.translationY==beforeY&&stage.layoutRequests==requests,"followup measurement stable without layout loop");
+// Origin and system-safe edge arithmetic must stay in actual window coordinates.
+measuredLayout(f,800,1200,measureMode,1200,11,17);measuredBottom(f,1168,true);
+dragExtreme(h,-10000,-10000);actualLayout(f.root);int[] at=new int[2];panel.getLocationInWindow(at);
+check(at[0]==49&&at[1]==30,"measured origin/insets/cutout/gesture upper edges preserved");
+float left=panel.translationX,top=panel.translationY;
+check(h.touch.onTouch(h,event(0,5,100,100)),"measured diagonal pointer admitted");h.touch.onTouch(h,event(2,5,112,112));
+check(panel.translationX==left+12&&panel.translationY==top+12,"measured raw continuous diagonal movement");
+// Current parent shrinks while previous decor is large: never use physical screen height.
+measuredLayout(f,800,600,measureMode,600,0,0);beforeY=panel.translationY;
+h.touch.onTouch(h,event(2,5,10000,10000));check(panel.translationY==beforeY,"measurement resize cancels active pointer");
+check(stage.height==600,"compact parent bounds honored despite previous full decor");measuredBottom(f,568,false);
+// Same compact parent but larger decor remains a compact stage (split-screen/inputArea).
+measuredLayout(f,800,600,measureMode,1200,0,0);check(stage.height==600,"parenthalf never expands to larger decor");measuredBottom(f,592,false);
+((Button)find(stage,"停靠输入法")).performClick();check(f.service.getWindow().getWindow().height==-2,"measured dock restores WRAP_CONTENT");
+((Button)find(stage,"悬浮输入法")).performClick();measuredLayout(f,800,1200,measureMode,1200,0,0);measuredBottom(f,1168,true);
+check(session==(ImeSession)field(f.service,"session")&&session.valid()&&session.preview().equals("synthetic preview"),"measurement retains preview identity");
+check(f.service.connectionReads==reads&&f.captures==captures&&f.writes==writes,"measurement never reads editor captures or commits");
+f.service.onWindowHidden();InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);check(in.touchableRegion.rect==null,"measured hidden zero region");
+}
+// Zero/UNSPECIFIED/unattached constraints are deferred, never replaced with stale decor.
+for(int mode:new int[]{View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.EXACTLY,View.MeasureSpec.AT_MOST})try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
+View stage=f.root,decor=f.service.getWindow().getWindow().decor;stage.measurementModel=true;decor.height=1200;
+((Button)find(stage,"悬浮输入法")).performClick();
+stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,mode));
+check(stage.getMeasuredHeight()==0&&View.MeasureSpec.getMode(stage.lastHeightSpec)==mode,"empty/unbounded measurement delegates without guessing decor");
+stage.height=0;stage.dispatchLayout();InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);check(in.touchableRegion.rect==null,"measured zero stage empty region");
+}
+try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
+View stage=f.root;stage.measurementModel=true;((Button)find(stage,"悬浮输入法")).performClick();stage.attached=false;
+stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(500,View.MeasureSpec.AT_MOST));
+check(stage.getMeasuredHeight()==500&&View.MeasureSpec.getMode(stage.lastHeightSpec)==View.MeasureSpec.AT_MOST,"unattached measurement defers to superclass");
+InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);check(in.touchableRegion.rect==null,"measured detached zero region");
+}
+}
 public static void main(String[] args)throws Exception{
-if(args[0].equals("geometry")){ImeSessionTest.main(new String[]{"two-axis"});}else if(args[0].equals("rtl")){rtlOrigin();}else if(args[0].equals("zero-width")){collapsedStage(true);}else if(args[0].equals("zero-height")){collapsedStage(false);}else if(args[0].equals("stale")){stale();}else{contract();stale();smallWindow();hiddenAndSensitive();busyLayout();rtlOrigin();collapsedStage(true);collapsedStage(false);twoAxis();ImeSessionTest.main(new String[0]);}
+if(args[0].equals("measurement")){measurement();}else if(args[0].equals("geometry")){ImeSessionTest.main(new String[]{"two-axis"});}else if(args[0].equals("rtl")){rtlOrigin();}else if(args[0].equals("zero-width")){collapsedStage(true);}else if(args[0].equals("zero-height")){collapsedStage(false);}else if(args[0].equals("stale")){stale();}else{contract();stale();smallWindow();hiddenAndSensitive();busyLayout();rtlOrigin();collapsedStage(true);collapsedStage(false);twoAxis();measurement();ImeSessionTest.main(new String[0]);}
 android.os.Handler.drain();check(android.os.Handler.pending.isEmpty(),"all owned UI callbacks removed");System.out.println("PASS floating production contracts");
 }}
 '''
 MUTANTS = (
+    ('stale-measurement', 'ImePanelWindow', 'View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.EXACTLY) else heightSpec',
+     'View.MeasureSpec.makeMeasureSpec(window.decorView.height, View.MeasureSpec.EXACTLY) else heightSpec',
+     'measurement', 'LOWER_HALF_BOTTOM_SAFE_REACHABILITY'),
+    ('parent-measurement', 'ImePanelWindow', 'View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.EXACTLY) else heightSpec',
+     'View.MeasureSpec.makeMeasureSpec(available + 1, View.MeasureSpec.EXACTLY) else heightSpec',
+     'measurement', 'FLOAT_PARENT_MEASURE_CONSTRAINT_REQUIRED'),
     ('phone-travel', 'ImePanelGeometry', 'val width = minOf(dp(360), area.width - dp(TRAVEL_DP))',
      'val width = minOf(dp(360), area.width)', 'geometry', 'FLOAT_PHONE_HORIZONTAL_TRAVEL_REQUIRED'),
     ('tablet-travel', 'ImePanelGeometry', 'val height = minOf(dp(360), area.height - dp(TRAVEL_DP))',
@@ -257,7 +336,7 @@ def run_suite(out):
         route(label + '-restored')
     owned.write_json(out / 'result.json', {'attempts': attempts, 'elapsed_seconds': time.monotonic() - start,
                                          'ordinary_or_optimized': __debug__, 'android_runtime': 'NOT RUN'})
-    print('PASS actual floating IME five original plus RTL/stage-clip compiled mutants and restorations')
+    print('PASS actual floating IME ' + str(len(MUTANTS)) + ' compiled mutants and restorations')
 
 
 if __name__ == '__main__':

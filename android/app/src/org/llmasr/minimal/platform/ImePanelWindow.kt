@@ -40,8 +40,12 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         val token = generation
         val stage = object : FrameLayout(content.context) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                val available = window.decorView.height
-                val height = if (requestedFloat && available > 0)
+                // getHeight() describes the previous layout, not this traversal's space.
+                // Use only bounded current parent constraints; never guess physical screen size.
+                val available = View.MeasureSpec.getSize(heightSpec)
+                val mode = View.MeasureSpec.getMode(heightSpec)
+                val height = if (requestedFloat && isAttachedToWindow && available > 0 &&
+                    (mode == View.MeasureSpec.EXACTLY || mode == View.MeasureSpec.AT_MOST))
                     View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.EXACTLY) else heightSpec
                 super.onMeasure(widthSpec, height)
             }

@@ -301,9 +301,13 @@ public android.graphics.drawable.Drawable getBackground(){return background;}
 public WindowInsets rootInsets=new WindowInsets();public WindowInsets getRootWindowInsets(){return rootInsets;}
 public void setLayoutParams(android.view.ViewGroup.LayoutParams p){layoutParams=p;}public android.view.ViewGroup.LayoutParams getLayoutParams(){return layoutParams;}
 public void setTranslationX(float f){translationX=f;}public float getTranslationX(){return translationX;}public void setTranslationY(float f){translationY=f;}public float getTranslationY(){return translationY;}
-public void requestLayout(){}
-public static class MeasureSpec{public static final int EXACTLY=1073741824;public static int makeMeasureSpec(int s,int m){return s|m;}public static int getSize(int s){return s&1073741823;}}
-protected void onMeasure(int w,int h){width=MeasureSpec.getSize(w);height=MeasureSpec.getSize(h);}public final void measure(int w,int h){onMeasure(w,h);}
+public int layoutRequests;public void requestLayout(){layoutRequests++;}
+public static class MeasureSpec{public static final int UNSPECIFIED=0,EXACTLY=1073741824,AT_MOST=-2147483648;public static int makeMeasureSpec(int s,int m){return s|m;}public static int getSize(int s){return s&1073741823;}public static int getMode(int s){return s&-1073741824;}}
+// Opt-in measurement/layout ordering only, NOT an Android traversal implementation.
+// Other fixture users retain the original measure-mutates-layout behavior.
+public boolean measurementModel;public int measuredWidth,measuredHeight,lastWidthSpec,lastHeightSpec;
+public int getMeasuredWidth(){return measurementModel?measuredWidth:width;}public int getMeasuredHeight(){return measurementModel?measuredHeight:height;}
+protected void onMeasure(int w,int h){lastWidthSpec=w;lastHeightSpec=h;if(measurementModel){measuredWidth=MeasureSpec.getSize(w);measuredHeight=MeasureSpec.getSize(h);}else{width=MeasureSpec.getSize(w);height=MeasureSpec.getSize(h);}}public final void measure(int w,int h){onMeasure(w,h);}
 ''')
     result['android/view/ViewGroup.java'] = '''package android.view;public class ViewGroup extends View {
 public ViewGroup(){}public ViewGroup(android.content.Context c){super(c);}public final java.util.List<View> children=new java.util.ArrayList<>();

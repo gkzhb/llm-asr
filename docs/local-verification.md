@@ -283,6 +283,17 @@ bash scripts/nix-env.sh apk --cache-only python3 -O tests/mixed_compiler_lifecyc
 
 C1证据更正：旧batch复杂度compare.json0字节、无独立exit/stderr，旧“实际exit2”无法证实。两collect0及路径语言scopeunknown事实仍在；另授的一次新compare保存原输入/comparatorSHA、新时间/argv/exit2/完整stderr，不追溯替代旧终态，不改旧freeze或基线。
 
+## oms 悬浮测量接缝（HOST 模型，不等于设备验收）
+
+`tests/ime_floating_contract_test.py` 直接编译真实 Service/window/geometry，触发切换→父 MeasureSpec→测量/布局→底部手柄原始坐标拖动→真实 insets。共享 fixture 的 measured/laid-out 分离为 opt-in，默认旧使用者语义不变；此模型仅明确测量先于布局，不冒完整 Android traversal/OEM oracle。首遍必须到当前窗口安全底部，后续测量稳定；父约束半屏时禁止扩大到物理全屏。保持原十个可编译行为 mutants/restores，再加入旧 decor 高度复活的精确下半屏负例；编译错误不是行为红。
+
+```bash
+bash scripts/nix-env.sh apk --cache-only python3 -B tests/ime_floating_contract_test.py --evidence-dir NEW_ORDINARY_DIR
+bash scripts/nix-env.sh apk --cache-only python3 -O tests/ime_floating_contract_test.py --evidence-dir NEW_OPTIMIZED_DIR
+```
+
+两模式均须全新目录，外层4200秒、每compile270秒/JVM45秒及原heap不放宽；沿用 owned-session/reap/lease，未确认退出不得还原/清理输入。配套同源UI完整负例、默认fake消费者与SDK35全源码compile另外绑定当前输入；它们仍不是Gradle/full/APK或设备证明。旧decor600/本次parent1200→stage600的模型源码缺陷与实际手机根因分开，真实系统父约束/IME窗口/adjustResize/触摸/TalkBack/runner均NOT RUN。版本/pins/full/新APK/安全提交仍为后续独立gate，不得用旧15APK替当前修复验证。
+
 ## 未覆盖/授权边界
 
 上述P1-A历史slice未覆盖P1-B；当前新增P1-B本地测试工程范围见本文2B章节及reports/android-test-p1/status.md。P1-C策略ADR、远端CI配置、release/R8/新签名、模型性能和设备运行仍不在本slice。若宿主工具或Lint缺缓存，保留入口代码及可验证检查点，报告所缺准备输入，由父决定后续授权；不交旧APK、不称本轮全部完成或M4关闭。

@@ -17,7 +17,17 @@ def require(value, message):
         raise AssertionError(message)
 
 
-def approved_members():
+def approved_members(bounded_source=None):
+    if bounded_source is not None:
+        source = Path(bounded_source).absolute()
+        members = {}
+        for relative in ('source/backend/opencl/core/runtime/OpenCLRuntime.cpp', 'express/Executor.cpp'):
+            path = source / relative
+            require(path.is_file() and not path.is_symlink(), 'bounded inspected source required')
+            members[relative] = path.read_bytes()
+        return source, members, {'source_mode': 'explicit bounded implementation source, NOT approved tree/ABI',
+            'members': {name: hashlib.sha256(data).hexdigest() for name, data in members.items()}}
+
     spec = importlib.util.spec_from_file_location('backend_approved_sources', ROOT / 'scripts/prepare-native-sources.py')
     preparer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(preparer)
@@ -42,6 +52,8 @@ def approved_members():
              ROOT / 'native/object-inventory.json', ROOT / 'native/source-lock.json',
              ROOT / 'tests/mixed_compiler_lifecycle.py', ROOT / 'tests/logs_activity_picker_test.py']
     paths += [ROOT / 'patches' / name for name in preparer.PATCHES]
+    require(b'bool OpenCLRuntime::asrRequestComplete()' in members['source/backend/opencl/core/runtime/OpenCLRuntime.cpp'],
+            'resident probe needs freshly adopted request-completion source; old14 native root is not this ABI')
     return source, members, {'schema': 1, 'maintained': {str(p.relative_to(ROOT)): preparer.sha(p) for p in paths},
                              'external': {'prepared_root': str(prepared), 'mnn_root': str(source),
                                           'source_report_sha256': preparer.sha(prepared / 'sources.json'),
@@ -49,7 +61,7 @@ def approved_members():
                              'source_mode': 'approved final patched bytes; no hunk reapplication'}
 
 
-def suite(evidence):
+def suite(evidence, bounded_source=None):
     evidence.mkdir(parents=True, exist_ok=False)
     compiler = shutil.which('c++')
     require(compiler, 'fixed cached compiler required')
@@ -66,7 +78,7 @@ def suite(evidence):
         (evidence / 'compiler.json').write_text(json.dumps({'path': compiler, 'sha256': hashlib.sha256(Path(compiler).read_bytes()).hexdigest(), 'version': (tool.stdout + tool.stderr).decode()}, indent=2) + '\n')
         # The approved SOURCE already contains the reviewed patches. Admit BOTH
         # final members before copying; native preparation retains its patch gates.
-        source_root, members, inputs = approved_members()
+        source_root, members, inputs = approved_members(bounded_source)
         relative = Path('source/backend/opencl/core/runtime/OpenCLRuntime.cpp')
         cache_relative = Path('express/Executor.cpp')
         runtime = tree / 'runtime' / relative
@@ -172,4 +184,6 @@ def suite(evidence):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evidence-dir', required=True, type=Path)
-    suite(parser.parse_args().evidence_dir.resolve())
+    parser.add_argument('--bounded-source', type=Path)
+    args = parser.parse_args()
+    suite(args.evidence_dir.resolve(), args.bounded_source)

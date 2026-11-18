@@ -1,6 +1,12 @@
 # 0.5 模型管理使用与设备验收
 
-## lz8 CPU / OpenCL candidate（待 native/full gate）
+## clq 当前源码候选（尚未交付）
+
+CPU / OpenCL 显式准备后均以同一已加载图驻留，App和输入法共用共享worker；复用资格绑定内容安装generation、backend和设置revision。OpenCL逐请求先非终结检查host/所有owned队列完成，再清敏感语义，不能借最终stopworker实例伪造驻留。明确释放、维护/换模型/后端及请求失败仍checked终态释放或完整quarantine+sticky poison；没有自动CPU回退。CPU音频编码、算子可能fallback及设备质量性能未验仍披露。设置保存失败的不确定状态仍暂停推理直到明确重写确认，与资源POISONED区分。
+
+当前只是新ABI源码/定向验证候选，source-lock/inventory/nativeSHA/version14旧pin未采纳本候选；fresh native准备/编译、审查、15完整APK及正常提交后才能交付。旧章节以下是原时点事实，不是新候选实测证明。
+
+## lz8 CPU / OpenCL candidate（待 native/full gate，历史阶段）
 
 文件证明不代表 GPU 能力。CPU prepare→LOADED 驻留复用；OpenCL probe 实际 load/query/checked drain/destroy→PREPARED 非驻留配方，请求重新加载检查 actual-primary。CPU/UNKNOWN/坏报告不能冒 OpenCL 成功。CPU 音频编码、算子可 fallback，速度质量未验证。保存失败保留已发布选择但持久化状态不确定，禁止准备/录音/推理；须在共享 worker 明确选择并确认重写成功，不能声称旧磁盘值回滚或重启必为 CPU；POISONED 后所有模型维护/释放/重试拒绝，须完整进程重启。
 

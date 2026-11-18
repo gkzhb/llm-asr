@@ -140,21 +140,44 @@ class ImeSessionTest {
             check(g.placement == box(-42, 18, 318, 378), "accessible nudge clamps safely")
             g.reset(); check(g.placement == box(70, 442, 430, 802), "reset is bounded bottom center")
             check(!g.toggle() && g.toggle(), "dock float retains layout memory")
-            g.viewport(box(0, 0, 280, 240), 1f)
-            check(g.placement == box(0, 0, 280, 240), "minimum viewport zero travel no margin")
+            check(g.viewport(box(0, 0, 280, 240), 1f) && !g.floating, "zero-travel viewport explicitly docks")
+            check(!g.down(2, 0f, 0f), "docked pointer rejected")
+            g.viewport(box(0, 0, 328, 288), 1f)
+            check(g.toggle() && g.placement == box(24, 40, 304, 280), "minimum two-axis travel retains reachable panel")
             check(g.down(2, 0f, 0f), "minimum pointer admitted"); g.up(2)
             check(g.activePointer == -1, "pointer up cancels")
-            check(g.viewport(box(0, 0, 279, 240), 1f) && !g.floating, "small viewport safely docks")
+            check(g.viewport(box(0, 0, 327, 288), 1f) && !g.floating, "small viewport safely docks")
             g.viewport(box(0, 0, 800, 600), 2f)
-            check(g.toggle() && g.placement == box(40, 16, 760, 584), "density scales minimum and target")
+            check(g.toggle() && g.placement == box(48, 80, 752, 584), "density scales minimum and target")
             g.viewport(box(0, 0, 0, 0), Float.NaN)
             check(!g.floating && !g.toggle() && g.placement.width == 0, "zero viewport invalid density safe dock")
             g.viewport(box(0, 0, 800, 600), 1f); g.toggle(); g.down(4, 0f, 0f)
             check(!g.move(4, Float.NaN, 0f) && g.activePointer == -1, "invalid gesture cancels")
         }
+        private fun twoAxisGeometry() {
+            for (density in listOf(1f, 2f)) for ((width, height) in listOf(360 to 700, 800 to 360)) {
+                val g = org.llmasr.minimal.ime.ImePanelGeometry()
+                fun px(n: Int) = (n * density).toInt()
+                g.viewport(org.llmasr.minimal.ime.ImePanelGeometry.Box(px(13), px(17), px(13 + width), px(17 + height)), density)
+                check(g.toggle(), "common viewport floats")
+                g.nudge(-px(16), -px(16)); val middle = g.placement
+                check(g.down(3, 100f, 100f), "two-axis down")
+                g.move(3, 100f + px(12), 100f)
+                check(g.placement.left == middle.left + px(12) && g.placement.top == middle.top, "FLOAT_PHONE_HORIZONTAL_TRAVEL_REQUIRED")
+                g.move(3, 100f, 100f + px(12))
+                check(g.placement.left == middle.left && g.placement.top == middle.top + px(12), "FLOAT_TABLET_VERTICAL_TRAVEL_REQUIRED")
+                g.move(3, 100f + px(12), 100f + px(12))
+                check(g.placement.left == middle.left + px(12) && g.placement.top == middle.top + px(12), "continuous diagonal uses both axes")
+                g.viewport(org.llmasr.minimal.ime.ImePanelGeometry.Box(0, 0, px(height), px(width)), density)
+                check(g.activePointer == -1 && g.placement.left >= 0 && g.placement.top >= 0, "rotation reclamps and cancels active pointer")
+            }
+            check(org.llmasr.minimal.ime.ImePanelGeometry.MIN_HEIGHT_DP == 240 &&
+                org.llmasr.minimal.ime.ImePanelGeometry.MIN_BODY_DP == 64, "fixed footer retains minimum body budget")
+        }
         @Suppress("UNUSED_PARAMETER")
         @JvmStatic @Throws(Exception::class)
         fun main(args: Array<out String?>?) {
+            if (args?.firstOrNull() == "two-axis") { twoAxisGeometry(); return }
             for (t in intArrayOf(0, 0x1000, 0x81, 0x91, 0xe1, 0x12, 0x10081)) check(ImeFieldPolicy.isSensitive(t, 0), "sensitive " + t)
             for (t in intArrayOf(1, 2, 3, 4, 0x21, 0x20001)) check(!ImeFieldPolicy.isSensitive(t, 0), "ordinary " + t)
             check(ImeFieldPolicy.isSensitive(1, 0x01000000), "private flag")
@@ -247,6 +270,7 @@ class ImeSessionTest {
             releaseCleanup.countDown(); co.awaitFree(); check(!co.isBusy(), "cleanup completion releases owner")
             externalExitRetainsOwner()
             floatingGeometry()
+            twoAxisGeometry()
             println("PASS " + checks + " IME production controller checks (not Android hardware/InputConnection tests)")
         }
     }

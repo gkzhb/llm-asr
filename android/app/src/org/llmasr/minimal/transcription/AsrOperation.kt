@@ -65,15 +65,15 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
         val binding = modelAccess.pin()
         try {
             val load = modelAccess.prepare(modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath), modelAccess.cachePath(context!!.cacheDir()!!.absolutePath))
-            appState!!.setLastStatus(String.format(Locale.ROOT, if (modelAccess.loadsPerRequest())
-                "OpenCL 配方已准备，探测实例已释放 · %.2fs；每次请求重新加载；CPU 音频，算子可能回退 CPU。" else
+            appState!!.setLastStatus(String.format(Locale.ROOT, if (modelAccess.executionBackend() == InferenceBackend.OPENCL)
+                "OpenCL 模型已驻留 · 加载 %.2fs；App / 输入法共用；CPU 音频，算子可能回退 CPU。" else
                 "模型已显式准备 · 加载 %.2fs；App / 输入法共用 CPU 内存实例。", load))
         } finally { modelAccess.unpin(binding) }
     })
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun startBackendChange(next: InferenceBackend): Boolean = runner.submit(TaskKind.MAINTENANCE, {
         modelAccess.changeBackend(next)
-        appState!!.setLastStatus("推理设置已保存：" + next.id + "；请显式准备。OpenCL 为实验性 CPU 音频 / GPU 主运行时，算子可能回退 CPU，每次请求重新加载。")
+        appState!!.setLastStatus("推理设置已保存：" + next.id + "；请显式准备。OpenCL 为实验性 CPU 音频 / GPU 主运行时，准备后驻留复用，算子可能回退 CPU。")
     })
     @Volatile private var recording: RecordingControl? = null
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open fun recording(): RecordingControl? = recording
@@ -166,7 +166,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     }
     @Throws(IOException::class)
     private fun runInference(ctx: RequestContext, wav: File, seconds: Double, language: String?, source: String) {
-        appState!!.setLastStatus(if (modelAccess.loadsPerRequest()) "OpenCL 每次重新加载并转写；CPU 音频编码，算子可能回退 CPU……" else "使用已准备模型转写中（CPU）……")
+        appState!!.setLastStatus(if (modelAccess.executionBackend() == InferenceBackend.OPENCL) "使用已驻留 OpenCL 模型转写；CPU 音频编码，算子可能回退 CPU……" else "使用已准备模型转写中（CPU）……")
         val r = inference!!.transcribe(RuntimeLogSource.APP, ctx.requestId,
             modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath), wav.absolutePath, language, modelAccess.cachePath(context!!.cacheDir()!!.absolutePath))
         reports!!.writeSuccess(ctx, r, wav, seconds, language, source)

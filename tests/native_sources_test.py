@@ -126,7 +126,11 @@ class SourcesTest(unittest.TestCase):
         expected = {'CMakeLists.txt', 'include/MNN/expr/Scope.hpp', 'include/MNN/expr/Executor.hpp', 'express/Executor.cpp', 'source/core/Backend.hpp',
                     'source/backend/opencl/core/OpenCLBackend.hpp', 'source/backend/opencl/core/OpenCLBackend.cpp',
                     'source/backend/opencl/core/runtime/OpenCLRuntime.hpp', 'source/backend/opencl/core/runtime/OpenCLRuntime.cpp',
-                    'transformers/llm/engine/include/llm/llm.hpp', 'transformers/llm/engine/src/llm.cpp'}
+                    'transformers/llm/engine/include/llm/llm.hpp', 'transformers/llm/engine/src/llm.cpp',
+                    'source/backend/cpu/CPUBackend.hpp',
+                    'source/backend/opencl/execution/buffer/AttentionBufExecution.hpp',
+                    'source/backend/opencl/execution/buffer/AttentionBufExecution.cpp'}
+        self.assertEqual(len(expected), 14)
         self.assertEqual(set(members(isolation)), expected)
         self.assertEqual(len(members(isolation)), len(expected))
         self.assertIn('if (!ok) return false;', isolation)
@@ -134,7 +138,9 @@ class SourcesTest(unittest.TestCase):
         self.assertIn('MNN_ASR_CHECKED_TERMINAL_EXCEPTIONS', isolation)
         self.assertIn('asrPrepareTerminalCache', isolation)
         self.assertNotIn('const auto runtimes = Executor::getRuntime()', isolation)
-        self.assertNotIn('supportsRequestCleanup()', isolation)
+        self.assertIn('ExecutorScope::Current() != mExecutor || !supportsRequestCleanup() ||', isolation)
+        self.assertIn('primaryBackend() != MNN_FORWARD_OPENCL || processorBackend() != MNN_FORWARD_CPU', isolation)
+        self.assertIn('if (!completeAsrWork()) return AsrCompletion::UNCONFIRMED;', isolation)
 
     def test_request_patch_six_members_normal_module_contract(self):
         text = (ROOT / 'patches/mnn-asr-request-cleanup.patch').read_text()
@@ -346,6 +352,42 @@ class ApprovedLocationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Symlink'): m.approved_source_root()
             finally:
                 path.unlink(); saved.rename(path)
+
+    def test_two_exact_key_layouts_stat_only_and_bad_layouts(self):
+        original_source = self.source
+        original_open = Path.open
+        for namespace in ('lz8-native', 'clq-native'):
+            with self.subTest(namespace=namespace):
+                self.source = self.base / ('layout-' + namespace) / '.work' / namespace / 'sources'
+                for name in m.ARCHIVES: (self.source / name).mkdir(parents=True)
+                self.profile['source_root'] = str(self.source); self.write_policy()
+                key = self.source.parents[2] / '.cache/android-signing/debug.p12'
+                key.parent.mkdir(parents=True); key.write_bytes(b'')
+                def guarded(path, *args, **kwargs):
+                    if path == key: raise AssertionError('fixture key bytes must not open')
+                    return original_open(path, *args, **kwargs)
+                with patch.dict(os.environ, {'LLM_ASR_USE_CANONICAL_DEBUG_KEY': '1'}), patch.object(Path, 'open', guarded):
+                    self.assertEqual(m.approved_debug_key_path(), key)
+                    parent = key.parent; saved = parent.with_name('signing-saved')
+                    parent.rename(saved); parent.symlink_to(saved)
+                    try:
+                        with self.assertRaisesRegex(ValueError, 'Symlink'): m.approved_debug_key_path()
+                    finally:
+                        parent.unlink(); saved.rename(parent)
+                    key.unlink()
+                    with self.assertRaisesRegex(ValueError, 'key missing'): m.approved_debug_key_path()
+                for suffix in [('.work', 'wrong-native', 'sources'), ('.work', namespace, 'wrong-suffix'),
+                               ('.work', namespace, 'nested', 'sources')]:
+                    wrong = self.base / ('bad-' + namespace) / Path(*suffix)
+                    for name in m.ARCHIVES: (wrong / name).mkdir(parents=True, exist_ok=True)
+                    self.source = wrong; self.profile['source_root'] = str(wrong); self.write_policy()
+                    with patch.dict(os.environ, {'LLM_ASR_USE_CANONICAL_DEBUG_KEY': '1'}):
+                        with self.assertRaisesRegex(ValueError, 'source layout mismatch'): m.approved_debug_key_path()
+                # Even flag1 must reject a stale pin before parsing malicious root/report.
+                policy = self.repo / 'native/object-inventory.json'; policy.write_text('{not valid JSON')
+                with patch.dict(os.environ, {'LLM_ASR_USE_CANONICAL_DEBUG_KEY': '1'}):
+                    with self.assertRaisesRegex(ValueError, 'policy pin mismatch'): m.approved_debug_key_path()
+        self.source = original_source; self.profile['source_root'] = str(original_source); self.write_policy()
 
     def test_cli_process_root_current_source_and_errors(self):
         # Only this script is copied; ROOT derives from fixture, no real vendor/key access.

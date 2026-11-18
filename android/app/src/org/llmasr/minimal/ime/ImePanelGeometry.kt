@@ -63,22 +63,32 @@ class ImePanelGeometry {
     fun up(id: Int) { if (id == pointer) cancelDrag() }
     fun cancelDrag() { pointer = -1; dragging = false }
     private fun dp(value: Int): Int = (value * density).roundToInt()
-    private fun canFloat(): Boolean = viewport.width >= dp(280) && viewport.height >= dp(240)
-    private fun floatingArea(): Box {
-        val x = minOf(dp(8), ((viewport.width - dp(280)) / 2).coerceAtLeast(0))
-        val y = minOf(dp(8), ((viewport.height - dp(240)) / 2).coerceAtLeast(0))
-        return Box(viewport.left + x, viewport.top + y, viewport.right - x, viewport.bottom - y)
-    }
+    private fun canFloat(): Boolean = viewport.width >= dp(MIN_WIDTH_DP) + dp(TRAVEL_DP) + 2 * dp(MARGIN_DP) &&
+        viewport.height >= dp(MIN_HEIGHT_DP) + dp(TRAVEL_DP) + 2 * dp(MARGIN_DP)
+    private fun floatingArea(): Box = Box(viewport.left + dp(MARGIN_DP), viewport.top + dp(MARGIN_DP),
+        viewport.right - dp(MARGIN_DP), viewport.bottom - dp(MARGIN_DP))
     private fun layout() {
         if (!floating) {
             placement = Box(viewport.left, viewport.bottom - minOf(dp(360), viewport.height), viewport.right, viewport.bottom)
             return
         }
         val area = floatingArea()
-        val width = minOf(dp(360), area.width); val height = minOf(dp(360), area.height)
+        val width = minOf(dp(360), area.width - dp(TRAVEL_DP))
+        val height = minOf(dp(360), area.height - dp(TRAVEL_DP))
         val x = area.left + ((area.width - width) * normalizedX).roundToInt()
         val y = area.top + ((area.height - height) * normalizedY).roundToInt()
         placement = Box(x, y, x + width, y + height)
+    }
+    companion object {
+        const val HEADER_DP = 48
+        const val PRIMARY_DP = 64
+        const val FOOTER_DP = 48
+        const val PADDING_DP = 16
+        const val MIN_BODY_DP = 64
+        const val MIN_WIDTH_DP = 280
+        const val MIN_HEIGHT_DP = HEADER_DP + PRIMARY_DP + FOOTER_DP + PADDING_DP + MIN_BODY_DP
+        const val TRAVEL_DP = 32
+        const val MARGIN_DP = 8
     }
     private fun place(left: Long, top: Long) {
         val area = floatingArea()

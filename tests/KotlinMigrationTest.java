@@ -654,7 +654,7 @@ public final class KotlinMigrationTest {
             && type.getDeclaredConstructor().getModifiers() == Modifier.PUBLIC,
             "K2J RecordingControl constructor ABI");
         String[] names = {"start", "stop", "cancel", "captureReleased", "tryCommitInference",
-            "stopped", "cancelled", "released", "committed"};
+            "started", "stopped", "cancelled", "released", "committed"};
         require(type.getDeclaredMethods().length == names.length, "K2J RecordingControl method inventory");
         for (String name : names) {
             java.lang.reflect.Method method = type.getDeclaredMethod(name,
@@ -703,23 +703,32 @@ public final class KotlinMigrationTest {
         require(cancelled.stopped() && cancelled.cancelled() && cancelled.released() && !cancelled.committed()
             && !cancelled.start(null), "K2J cancellation state/nullable short circuit");
         RecordingControl control = new RecordingControl();
+        require(!control.started(), "K2J started accessor must be false before start");
         require(!control.stopped() && !control.cancelled() && !control.released() && !control.committed()
             && !control.tryCommitInference(), "K2J initial recording state");
         final boolean[] monitor = {false};
-        require(control.start(() -> { monitor[0] = Thread.holdsLock(control); }), "K2J first start");
+        require(control.start(() -> {
+            monitor[0] = Thread.holdsLock(control);
+            require(!control.started(), "K2J started accessor must remain false inside backend callback");
+        }), "K2J first start");
+        require(control.started(), "K2J started accessor must reflect successful start");
         require(monitor[0] && !control.start(null) && !control.tryCommitInference(), "K2J started before release");
         control.stop();
         require(control.stopped() && !control.released() && !control.cancelled(), "K2J stop is not release/cancel");
+        require(control.started(), "K2J started accessor must survive stop");
         control.captureReleased(); control.captureReleased();
+        require(control.started(), "K2J started accessor must survive release");
         require(control.tryCommitInference() && !control.tryCommitInference() && !control.cancel(),
             "K2J commit exactly once and rejects late cancel");
         control.stop();
         require(control.committed() && control.stopped() && control.released() && !control.cancelled(),
             "K2J committed terminal state");
+        require(control.started(), "K2J started accessor must survive stop release and commit");
         for (int mode = 0; mode < 3; mode++) {
             RecordingControl rejected = new RecordingControl();
             if (mode == 0) rejected.stop(); else if (mode == 1) rejected.cancel(); else rejected.captureReleased();
             require(!rejected.start(null) && !rejected.tryCommitInference(), "K2J rejected null never dereferenced");
+            require(!rejected.started(), "K2J started accessor must remain false after rejected never-started control");
         }
         RecordingControl reentrant = new RecordingControl();
         require(reentrant.start(() -> { reentrant.cancel(); reentrant.captureReleased(); }),

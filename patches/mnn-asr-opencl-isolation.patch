@@ -25,7 +25,7 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
 diff --git a/express/Executor.cpp b/express/Executor.cpp
 --- a/express/Executor.cpp
 +++ b/express/Executor.cpp
-@@ -1,3 +1,18 @@
+@@ -0,0 +1,15 @@
 +// Terminal cache policy is shared by real RuntimeManager and bounded port probe.
 +namespace MNN { namespace Express {
 +template<class Export>
@@ -41,13 +41,34 @@ diff --git a/express/Executor.cpp b/express/Executor.cpp
 +}
 +} }
 +#ifndef LLM_ASR_CACHE_POLICY_PROBE
- //
- //  Executor.cpp
- //  MNN
-@@ -279,6 +294,47 @@
-     }
- }
- 
+@@ -281,0 +297,68 @@
++// Shared production map traversal: no allocation, identity-based alias handling.
++static bool asrCompleteRuntimeMap(const RuntimeInfo& runtimes) noexcept {
++    bool ok = true;
++    for (auto it = runtimes.first.begin(); it != runtimes.first.end(); ++it) {
++        auto* runtime = it->second.get();
++        if (!runtime) { ok = false; continue; }
++        bool duplicate = false;
++        for (auto prior = runtimes.first.begin(); prior != it; ++prior)
++            if (prior->second.get() == runtime) duplicate = true;
++        if (!duplicate && !runtime->onAsrRequestComplete()) ok = false;
++    }
++    auto* backup = runtimes.second.get();
++    bool duplicate = false;
++    for (const auto& item : runtimes.first)
++        if (item.second.get() == backup) duplicate = true;
++    if (backup && !duplicate && !backup->onAsrRequestComplete()) ok = false;
++    return ok;
++}
++
++bool Executor::asrRequestCompleteRuntimes() noexcept {
++    return asrCompleteRuntimeMap(mRuntimeInfo);
++}
++
++bool Executor::RuntimeManager::asrRequestComplete() noexcept {
++    return mInside && asrCompleteRuntimeMap(mInside->mRuntime);
++}
++
 +bool Executor::asrTerminalDrainRuntimes() noexcept {
 +    bool ok = true;
 +    for (const auto& item : mRuntimeInfo.first) {
@@ -89,62 +110,29 @@ diff --git a/express/Executor.cpp b/express/Executor.cpp
 +    return ok;
 +}
 +
- bool Executor::RuntimeManager::getInfo(Interpreter::SessionInfoCode code, void* ptr) {
-     // Only support get memory
-     switch (code) {
-@@ -332,7 +388,7 @@
-     mInside->mContent->modes.outputMode = Interpreter::Session_Output_User;
- }
- Executor::RuntimeManager::~RuntimeManager() {
+@@ -335 +418 @@
 -    updateCache();
 +    asrCacheOnDestruction(mAsrTerminalCacheHandled, [this] { updateCache(); });
-     delete mInside;
- }
- Executor::RuntimeManager* Executor::RuntimeManager::createRuntimeManager(const ScheduleConfig &config) {
-@@ -425,7 +481,7 @@
- }
- 
- void Executor::RuntimeManager::updateCache() {
+@@ -428 +511 @@
 -    if (nullptr == mInside->mCache) {
 +    if (nullptr == mInside->mInfo || nullptr == mInside->mCache) {
-         return;
-     }
-     std::lock_guard<std::mutex> _l(mLock);
-@@ -719,3 +775,4 @@
- 
- } // namespace Express
- } // namespace MNN
+@@ -721,0 +805 @@
 +#endif // !LLM_ASR_CACHE_POLICY_PROBE
 diff --git a/include/MNN/expr/Executor.hpp b/include/MNN/expr/Executor.hpp
 --- a/include/MNN/expr/Executor.hpp
 +++ b/include/MNN/expr/Executor.hpp
-@@ -85,6 +85,8 @@
-     bool registerSubGraph(const std::string& submoduleName, VARPS outputs, VARPS inputs);
-     std::shared_ptr<SubGraph> findSubGraph(const std::string& submoduleName);
-     static RuntimeInfo getRuntime();
+@@ -87,0 +88,3 @@
 +    // Instance-owned map traversal, no RuntimeInfo copy/allocation at close.
 +    bool asrTerminalDrainRuntimes() noexcept;
-     /** Keep this executor's runtimes active until the returned guard is destroyed. */
-     std::shared_ptr<Activation> activte() const;
-     void setCallBack(TensorCallBackWithInfo&& before, TensorCallBackWithInfo&& after);
-@@ -148,12 +150,17 @@
-         // Session also sets the meta on created Backends through the common backend creation path.
-         void applyMetaToRuntime() const;
-         bool getInfo(Interpreter::SessionInfoCode code, void* ptr);
++    bool asrRequestCompleteRuntimes() noexcept;
+@@ -150,0 +154,4 @@
 +        // Terminal-only: visit actual primary/backup instances, including aliases once.
 +        bool asrTerminalDrain() noexcept;
++        bool asrRequestComplete() noexcept;
 +        bool asrPrepareTerminalCache() noexcept;
-         static bool getDeviceInfo(const std::string& deviceKey, const MNNForwardType type, std::string& deviceValue);
-         BackendConfig* getBnConfig();
-         const RuntimeAttr* getInside() const {
-             return mInside;
-         }
-     private:
+@@ -156,0 +164,2 @@
 +        bool mAsrTerminalCacheHandled = false;
 +        bool mAsrTerminalCacheSucceeded = false;
-         std::mutex mLock;
-         RuntimeAttr* mInside;
-         friend class StaticModule;
 diff --git a/include/MNN/expr/Scope.hpp b/include/MNN/expr/Scope.hpp
 --- a/include/MNN/expr/Scope.hpp
 +++ b/include/MNN/expr/Scope.hpp
@@ -171,89 +159,99 @@ diff --git a/include/MNN/expr/Scope.hpp b/include/MNN/expr/Scope.hpp
 diff --git a/source/backend/opencl/core/OpenCLBackend.cpp b/source/backend/opencl/core/OpenCLBackend.cpp
 --- a/source/backend/opencl/core/OpenCLBackend.cpp
 +++ b/source/backend/opencl/core/OpenCLBackend.cpp
-@@ -58,12 +58,22 @@
-     // Whether runtimeError
-     mCLRuntimeError = mOpenCLRuntime->isCreateError();
-     mTunedInfo = new TuneInfo;
+@@ -60,0 +61,2 @@
 +    // Partial initialization must fail availability, not dereference null CL context.
 +    if (mCLRuntimeError) return;
- 
-     mImagePool.reset(new ImagePool(mOpenCLRuntime->context()));
-     mBufferPool.reset(new BufferPool(mOpenCLRuntime->context(), CL_MEM_READ_WRITE | CL_MEM_ALLOC_HOST_PTR));
- }
- 
+@@ -65,0 +68,12 @@
++bool CLRuntime::onAsrRequestComplete() noexcept {
++    const bool asyncOk = asrWaitAsyncWorkChecked();
++    const bool queueOk = mOpenCLRuntime && mOpenCLRuntime->asrRequestComplete();
++    return asyncOk && queueOk;
++}
++
 +bool CLRuntime::onAsrTerminalDrain() noexcept {
 +    const bool asyncOk = Runtime::onAsrTerminalDrain();
 +    const bool queueOk = !mOpenCLRuntime || mOpenCLRuntime->asrTerminalDrain();
 +    return asyncOk && queueOk;
 +}
 +
- CLRuntime::~CLRuntime() {
+@@ -66,0 +81,2 @@
 +    // Defensive only; checked Llm close must already have drained before modules.
 +    onAsrTerminalDrain();
-     mImagePool = nullptr;
-     mBufferPool = nullptr;
-     mMmapPool = nullptr;
 diff --git a/source/backend/opencl/core/OpenCLBackend.hpp b/source/backend/opencl/core/OpenCLBackend.hpp
 --- a/source/backend/opencl/core/OpenCLBackend.hpp
 +++ b/source/backend/opencl/core/OpenCLBackend.hpp
-@@ -52,6 +52,7 @@
- public:
-     CLRuntime(const Backend::Info& info);
-     virtual ~CLRuntime();
+@@ -54,0 +55,2 @@
 +    bool onAsrTerminalDrain() noexcept override;
- 
-     virtual Backend* onCreate(const BackendConfig* config, Backend* origin) const override;
-     virtual void onReset(int numberThread, const BackendConfig* config, bool full) override;
++    bool onAsrRequestComplete() noexcept override;
 diff --git a/source/backend/opencl/core/runtime/OpenCLRuntime.cpp b/source/backend/opencl/core/runtime/OpenCLRuntime.cpp
 --- a/source/backend/opencl/core/runtime/OpenCLRuntime.cpp
 +++ b/source/backend/opencl/core/runtime/OpenCLRuntime.cpp
-@@ -1,3 +1,7 @@
+@@ -0,0 +1,4 @@
 +#ifdef LLM_ASR_TERMINAL_DRAIN_PROBE
 +#include LLM_ASR_TERMINAL_DRAIN_PORTS
 +namespace MNN {
 +#else
- //
- //  OpenCLRuntime.cpp
- //  MNN
-@@ -263,6 +267,7 @@
- #else
-             mCommandQueueTuning =
-                 std::make_shared<cl::CommandQueue>(*mContext, *mFirstGPUDevicePtr, CL_QUEUE_PROFILING_ENABLE, &res);
+@@ -10,0 +15,2 @@
++#include <exception>
++#include <stdexcept>
+@@ -265,0 +272 @@
 +            if (res != CL_SUCCESS) { mIsCreateError = true; return; }
- #endif
-             mCurrentCommandQueue = mCommandQueuePtr.get();
-             mFirstGPUDevicePtr->getInfo(CL_DEVICE_GLOBAL_MEM_CACHE_SIZE, &mGPUGlobalMemeryCacheSize);
-@@ -417,8 +422,9 @@
-     // Candidate programs are compiled in the foreground; this worker only measures them on a
-     // private profiling queue and never accesses the shared command queues.
-     cl_int qres = CL_SUCCESS;
+@@ -381 +388 @@
+-    if (mGemmTuneStop) {
++    if (mGemmTuneStop || mGemmAdmissionClosed) {
+@@ -401 +408,2 @@
+-        if (mGemmTuneStop) {
++        if (mGemmTuneStop || mGemmAdmissionClosed) {
++            mAsrDrainFailed.store(true);
+@@ -417,12 +425,2 @@
+-    // Candidate programs are compiled in the foreground; this worker only measures them on a
+-    // private profiling queue and never accesses the shared command queues.
+-    cl_int qres = CL_SUCCESS;
 -    auto tuneQueue =
-+    mGemmCommandQueue =
-         std::make_shared<cl::CommandQueue>(*mContext, *mFirstGPUDevicePtr, CL_QUEUE_PROFILING_ENABLE, &qres);
-+    auto& tuneQueue = mGemmCommandQueue;
-     if (qres != CL_SUCCESS) {
-         std::lock_guard<std::mutex> gemmLock(mGemmParamsMutex);
-         mGemmTuneStop = true;
-@@ -456,7 +462,8 @@
-             continue; // too large to tune safely; leave the heuristic result in place
-         }
-         cl_int res = CL_SUCCESS;
+-        std::make_shared<cl::CommandQueue>(*mContext, *mFirstGPUDevicePtr, CL_QUEUE_PROFILING_ENABLE, &qres);
+-    if (qres != CL_SUCCESS) {
+-        std::lock_guard<std::mutex> gemmLock(mGemmParamsMutex);
+-        mGemmTuneStop = true;
+-        mGemmTuneJobs.clear();
+-        mGemmTuneQueued.clear();
+-        return;
+-    }
++    // In-flight guard covers allocations/continue/exception and queue publication.
++    try {
+@@ -429,0 +428,11 @@
++        struct Idle {
++            OpenCLRuntime* runtime;
++            ~Idle() {
++                { std::lock_guard<std::mutex> lock(runtime->mGemmParamsMutex);
++                  if (std::uncaught_exception()) {
++                      runtime->mAsrDrainFailed.store(true); runtime->mGemmTuneStop = true;
++                  }
++                  runtime->mGemmTuneInFlight = false; }
++                runtime->mGemmIdleCV.notify_all();
++            }
++        } idle{this};
+@@ -436,0 +446 @@
++            mGemmTuneInFlight = true;
+@@ -440 +450,7 @@
+-
++        if (!mGemmCommandQueue) {
++            cl_int qres = CL_SUCCESS;
++            mGemmCommandQueue = std::make_shared<cl::CommandQueue>(
++                *mContext, *mFirstGPUDevicePtr, CL_QUEUE_PROFILING_ENABLE, &qres);
++            if (qres != CL_SUCCESS) throw std::runtime_error("ASR tuning queue unavailable");
++        }
++        auto& tuneQueue = mGemmCommandQueue;
+@@ -459 +475,2 @@
 -        std::vector<cl::Buffer> tensorMemory;
 +        mGemmWorkMemory.clear();
 +        auto& tensorMemory = mGemmWorkMemory;
-         tensorMemory.push_back(cl::Buffer(*mContext, CL_MEM_READ_WRITE, sizeA, nullptr, &res));
-         if (res != CL_SUCCESS) {
-             continue;
-@@ -476,8 +483,22 @@
-             }
-         }
- 
+@@ -479 +496,3 @@
 -        auto params = OpenCL::measureGemmTuneCandidates(job.candidates, job.gemmSize, *mFirstGPUDevicePtr, *tuneQueue,
 +        std::vector<uint32_t> params;
 +        try {
 +            params = OpenCL::measureGemmTuneCandidates(job.candidates, job.gemmSize, *mFirstGPUDevicePtr, *tuneQueue,
-                                                         tensorMemory);
+@@ -480,0 +500,12 @@
 +        } catch (...) {
 +            std::lock_guard<std::mutex> gemmLock(mGemmParamsMutex);
 +            mAsrDrainFailed = true; mGemmTuneStop = true;
@@ -266,50 +264,101 @@ diff --git a/source/backend/opencl/core/runtime/OpenCLRuntime.cpp b/source/backe
 +            return;
 +        }
 +        tensorMemory.clear();
-         if (params.size() != 14) {
-             continue;
-         }
-@@ -536,6 +557,7 @@
-     }
-     {
-         std::lock_guard<std::mutex> prebuildLock(mPrebuildMutex);
-+        if (mPrebuildStop) return;
-         auto insertPriorityTask = [this](PrebuildTask&& task) {
-             auto priorityEnd =
-                 std::find_if(mPrebuildQueue.begin(), mPrebuildQueue.end(), [&task](const PrebuildTask& queued) {
-@@ -640,31 +662,54 @@
-     }
- }
- 
+@@ -490,0 +522,5 @@
++    }
++    } catch (...) {
++        { std::lock_guard<std::mutex> lock(mGemmParamsMutex);
++          mAsrDrainFailed.store(true); mGemmTuneStop = true; mGemmTuneInFlight = false; }
++        mGemmIdleCV.notify_all();
+@@ -538,0 +575,3 @@
++        if (mPrebuildStop || mPrebuildAdmissionClosed) {
++            mAsrDrainFailed.store(true); return;
++        }
+@@ -589,0 +629 @@
++    try {
+@@ -602,0 +643 @@
++            mPrebuildInFlight = true; // before dequeue/key construction can throw
+@@ -607 +647,0 @@
+-            mPrebuildInFlight = true;
+@@ -635,2 +675,2 @@
+-            }
+-            mPrebuildInFlight = false;
++                mAsrDrainFailed.store(true);
++            }
+@@ -637,0 +678 @@
++            mPrebuildInFlight = false; // last: fallible bookkeeping still owns task
+@@ -641,6 +682,44 @@
+-}
+-
 -OpenCLRuntime::~OpenCLRuntime() {
 -#ifdef LOG_VERBOSE
 -    MNN_PRINT("start ~OpenCLRuntime !\n");
 -#endif
++    } catch (...) {
++        { std::lock_guard<std::mutex> lock(mPrebuildMutex);
++          mAsrDrainFailed.store(true); mPrebuildStop = true; mPrebuildInFlight = false; }
++        mPrebuildCV.notify_all();
++    }
++}
++
 +#endif // LLM_ASR_TERMINAL_DRAIN_PROBE
++bool OpenCLRuntime::asrRequestComplete() noexcept {
++    try {
++        // Sole foreground producer is at a synchronous boundary. Admission closes
++        // atomically with each queue inspection; workers may drain existing jobs.
++        bool valid = !mAsrDrainDone && !mAsrDrainFailed.load();
++        {
++            std::unique_lock<std::mutex> lock(mGemmParamsMutex);
++            mGemmAdmissionClosed = true;
++            mGemmIdleCV.wait(lock, [this] {
++                return !mGemmTuneInFlight && (mGemmTuneJobs.empty() || mGemmTuneStop);
++            });
++            if (mGemmTuneStop) valid = false;
++        }
++        {
++            std::unique_lock<std::mutex> lock(mPrebuildMutex);
++            mPrebuildAdmissionClosed = true;
++            // A pending foreground resize cannot resume while we wait here.
++            if (mPrebuildResizeDepth != 0 || mPrebuildTuneDepth != 0) valid = false;
++            else mPrebuildCV.wait(lock, [this] {
++                return !mPrebuildInFlight && (mPrebuildQueue.empty() || mPrebuildStop);
++            });
++            if (mPrebuildStop) valid = false;
++        }
++        // Do not touch a queue if producer quiescence is not established.
++        if (!valid) { mAsrDrainFailed.store(true); return false; }
++        const bool complete = asrFinishQueues();
++        if (!complete) return false;
++        { std::lock_guard<std::mutex> lock(mGemmParamsMutex); mGemmAdmissionClosed = false; }
++        { std::lock_guard<std::mutex> lock(mPrebuildMutex); mPrebuildAdmissionClosed = false; }
++        return true;
++    } catch (...) { mAsrDrainFailed.store(true); return false; }
++}
++
 +bool OpenCLRuntime::asrTerminalDrain() noexcept {
 +    try {
 +    if (mAsrDrainDone) return !mAsrDrainFailed;
-     {
-         std::lock_guard<std::mutex> gemmLock(mGemmParamsMutex);
-         mGemmTuneStop = true;
-     }
+@@ -651,4 +729,0 @@
 -    mGemmTuneCV.notify_all();
 -    if (mGemmTuneThread.joinable()) {
 -        mGemmTuneThread.join();
 -    }
-     {
-         std::lock_guard<std::mutex> prebuildLock(mPrebuildMutex);
-         mPrebuildStop = true;
-     }
+@@ -658,0 +734 @@
 +    mGemmTuneCV.notify_all();
-     mPrebuildCV.notify_all();
+@@ -660,3 +736,31 @@
 -    if (mPrebuildThread.joinable()) {
 -        mPrebuildThread.join();
 -    }
 +    if (mGemmTuneThread.joinable()) mGemmTuneThread.join();
 +    if (mPrebuildThread.joinable()) mPrebuildThread.join();
-+    // All host workers are joined before queue completion checks. All four
-+    // owned categories are retained; aliases are compared by actual CL handle.
++    const bool complete = asrFinishQueues();
++    mAsrDrainDone = true;
++    return complete;
++    } catch (...) { mAsrDrainFailed.store(true); return false; }
++}
++
++bool OpenCLRuntime::asrFinishQueues() noexcept {
++    // Caller proved producer idle or joined every worker. Never copy ownership.
 +    cl::CommandQueue* queues[] = {mCommandQueuePtr.get(), mCommandQueueTuning.get(),
 +        mRecordableQueuePtr.get(), mGemmCommandQueue.get()};
 +    for (int i = 0; i < 4; ++i) {
@@ -323,9 +372,7 @@ diff --git a/source/backend/opencl/core/runtime/OpenCLRuntime.cpp b/source/backe
 +        try { if (queue->finish() != CL_SUCCESS) mAsrDrainFailed = true; }
 +        catch (...) { mAsrDrainFailed = true; }
 +    }
-+    mAsrDrainDone = true;
-+    return !mAsrDrainFailed;
-+    } catch (...) { return false; }
++    return !mAsrDrainFailed.load();
 +}
 +
 +#ifndef LLM_ASR_TERMINAL_DRAIN_PROBE
@@ -333,94 +380,74 @@ diff --git a/source/backend/opencl/core/runtime/OpenCLRuntime.cpp b/source/backe
 +    // Product one-shot path invokes checked drain before deciding to destroy.
 +    // A quarantined instance never reaches a destructor.
 +    asrTerminalDrain();
-     clearEvent();
-     mBuildProgramMap.clear();
-     mCommandQueuePtr.reset();
-     mCommandQueueTuning.reset();
-     mRecordableQueuePtr.reset();
+@@ -667,0 +772,2 @@
 +    mGemmCommandQueue.reset();
 +    mGemmWorkMemory.clear();
-     mContext.reset();
-     mFirstGPUDevicePtr.reset();
- #ifdef LOG_VERBOSE
-@@ -959,6 +1004,7 @@
-     bool notifyWorker = false;
-     {
-         std::unique_lock<std::mutex> prebuildLock(mPrebuildMutex);
-+        if (mPrebuildStop) return false;
-         if (mPrebuildCompleted.find(key) == mPrebuildCompleted.end() &&
-             mPrebuildFailed.find(key) == mPrebuildFailed.end()) {
-             if (mPrebuildSeen.insert(key).second) {
-@@ -1513,4 +1559,5 @@
-     mEvents.clear();
- #endif
- }
+@@ -961,0 +1068,3 @@
++        if (mPrebuildStop || mPrebuildAdmissionClosed) {
++            mAsrDrainFailed.store(true); return false;
++        }
+@@ -1515,0 +1625 @@
 +#endif // !LLM_ASR_TERMINAL_DRAIN_PROBE
- } // namespace MNN
-\ No newline at end of file
 diff --git a/source/backend/opencl/core/runtime/OpenCLRuntime.hpp b/source/backend/opencl/core/runtime/OpenCLRuntime.hpp
 --- a/source/backend/opencl/core/runtime/OpenCLRuntime.hpp
 +++ b/source/backend/opencl/core/runtime/OpenCLRuntime.hpp
-@@ -94,6 +94,8 @@
- public:
-     OpenCLRuntime(int platformSize, int platformId, int deviceId, void* contextPtr, const RuntimeHint& hint);
-     ~OpenCLRuntime();
+@@ -11,0 +12 @@
++#include <atomic>
+@@ -96,0 +98,4 @@
 +    // Terminal-only. Called after host async work; never resumes inference.
 +    bool asrTerminalDrain() noexcept;
-     OpenCLRuntime(const OpenCLRuntime&) = delete;
-     OpenCLRuntime& operator=(const OpenCLRuntime&) = delete;
- 
-@@ -216,7 +218,11 @@
-         std::shared_ptr<char> Buffer;
-         int BufferSize = 0;
-     };
++    bool asrRequestComplete() noexcept;
++    bool asrFinishQueues() noexcept;
+@@ -219 +224,5 @@
 -    cl::CommandQueue* mCurrentCommandQueue;
 +    cl::CommandQueue* mCurrentCommandQueue = nullptr;
 +    std::shared_ptr<::cl::CommandQueue> mGemmCommandQueue;
 +    std::vector<cl::Buffer> mGemmWorkMemory;
-+    bool mAsrDrainFailed = false;
++    std::atomic<bool> mAsrDrainFailed{false};
 +    bool mAsrDrainDone = false;
-     std::mutex mProgramBuildMutex;
-     std::mutex mBuildProgramMutex;
-     std::map<std::tuple<std::string, std::string>, ProgramWithKernel> mBuildProgramMap;
+@@ -275,0 +285,3 @@
++    bool mGemmTuneInFlight = false;
++    bool mGemmAdmissionClosed = false;
++    std::condition_variable mGemmIdleCV;
+@@ -303,0 +316 @@
++    bool mPrebuildAdmissionClosed = false;
 diff --git a/source/core/Backend.hpp b/source/core/Backend.hpp
 --- a/source/core/Backend.hpp
 +++ b/source/core/Backend.hpp
-@@ -384,6 +384,11 @@
-     MNN_PUBLIC bool hasAsyncWork() const;
-     void setAsyncWork(std::future<int>&& future);
-     MNN_PUBLIC void waitAsyncWork();
+@@ -386,0 +387,15 @@
++    // Opt-in reusable boundary; unsupported runtimes never certify completion.
++    virtual bool onAsrRequestComplete() noexcept { return false; }
 +    // Terminal-only ASR instance boundary. Never used for CPU request reuse.
 +    virtual bool onAsrTerminalDrain() noexcept {
-+        try { mCancelled = true; waitAsyncWork(); return true; }
++        try { mCancelled = true; waitAsyncWork(); return !mAsrAsyncFailed; }
 +        catch (...) { return false; }
 +    }
- 
-     virtual void onConcurrencyBegin() const {
-         // Do nothing
++protected:
++    bool asrWaitAsyncWorkChecked() noexcept {
++        try {
++            if (mFuture.valid() && mFuture.get() != 0) mAsrAsyncFailed = true;
++        } catch (...) { mAsrAsyncFailed = true; }
++        return !mAsrAsyncFailed;
++    }
++public:
+@@ -405,0 +421 @@
++    bool mAsrAsyncFailed = false; // sole foreground owner; sticky checked-path failure
 diff --git a/transformers/llm/engine/include/llm/llm.hpp b/transformers/llm/engine/include/llm/llm.hpp
 --- a/transformers/llm/engine/include/llm/llm.hpp
 +++ b/transformers/llm/engine/include/llm/llm.hpp
-@@ -160,6 +160,10 @@
-     std::string getLog();
-     static Llm* createLLM(const std::string& config_path);
-     static void destroy(Llm* llm);// For Windows RT mode should use destroy
+@@ -162,0 +163,7 @@
 +    // Caller retains outer ExecutorScope established before GPU load. Consumes
 +    // pointer ONLY on true; false requires whole-request quarantine, no delete.
 +    // CPU request reuse never calls this.
 +    static bool destroyAsrTerminal(Llm* llm) noexcept;
-     Llm(std::shared_ptr<LlmConfig> config);
-     virtual ~Llm();
-     virtual bool load();
++    enum class AsrCompletion { COMPLETE, CLEANUP_FAILED, UNCONFIRMED };
++    bool completeAsrWork() noexcept;
++    AsrCompletion completeAsrRequest() noexcept;
 diff --git a/transformers/llm/engine/src/llm.cpp b/transformers/llm/engine/src/llm.cpp
 --- a/transformers/llm/engine/src/llm.cpp
 +++ b/transformers/llm/engine/src/llm.cpp
-@@ -99,6 +99,41 @@
- }
- void Llm::destroy(Llm* llm) {
-     delete llm;
-+}
-+
+@@ -103,0 +104,35 @@
 +bool Llm::destroyAsrTerminal(Llm* llm) noexcept {
 +    if (!llm) return true;
 +    // A copy, not a reference into the object destroyed below.
@@ -454,6 +481,55 @@ diff --git a/transformers/llm/engine/src/llm.cpp b/transformers/llm/engine/src/l
 +        // or release ownership while undrained native work remains.
 +        return false;
 +    }
- }
- 
- // RuntimeAttr is internal to the same rebuilt DSO. BACKENDS alone can report a
++}
++
+@@ -886,0 +922,19 @@
++}
++
++bool Llm::completeAsrWork() noexcept {
++    try {
++        if (ExecutorScope::Current() != mExecutor || !supportsRequestCleanup() ||
++            primaryBackend() != MNN_FORWARD_OPENCL || processorBackend() != MNN_FORWARD_CPU) return false;
++        bool ok = true;
++        if (!mRuntimeManager || !mRuntimeManager->asrRequestComplete()) ok = false;
++        if (!mProcessorRuntimeManager || !mProcessorRuntimeManager->asrRequestComplete()) ok = false;
++        if (!mExecutor || !mExecutor->asrRequestCompleteRuntimes()) ok = false;
++        return ok;
++    } catch (...) { return false; }
++}
++
++Llm::AsrCompletion Llm::completeAsrRequest() noexcept {
++    if (!mContext || mContext->status != LlmStatus::NORMAL_FINISHED) return AsrCompletion::CLEANUP_FAILED;
++    if (!completeAsrWork()) return AsrCompletion::UNCONFIRMED;
++    try { return clearRequestState() ? AsrCompletion::COMPLETE : AsrCompletion::CLEANUP_FAILED; }
++    catch (...) { return AsrCompletion::CLEANUP_FAILED; }
+diff --git a/source/backend/cpu/CPUBackend.hpp b/source/backend/cpu/CPUBackend.hpp
+--- a/source/backend/cpu/CPUBackend.hpp
++++ b/source/backend/cpu/CPUBackend.hpp
+@@ -37,0 +38 @@
++    bool onAsrRequestComplete() noexcept override { return asrWaitAsyncWorkChecked(); }
+diff --git a/source/backend/opencl/execution/buffer/AttentionBufExecution.hpp b/source/backend/opencl/execution/buffer/AttentionBufExecution.hpp
+--- a/source/backend/opencl/execution/buffer/AttentionBufExecution.hpp
++++ b/source/backend/opencl/execution/buffer/AttentionBufExecution.hpp
+@@ -8,0 +9,10 @@
++#ifndef MNN_ASR_KV_RANGE_DEFINED
++#define MNN_ASR_KV_RANGE_DEFINED
++namespace MNN { namespace OpenCL {
++struct AsrKVRange { int start, length; };
++inline AsrKVRange asrKVRange(int previous, int remove, int seqlen, int reserve) {
++    return {previous - remove, previous + seqlen - remove + reserve};
++}
++} }
++#endif
++#ifndef LLM_ASR_KV_RANGE_PROBE
+@@ -192,0 +203 @@
++#endif // !LLM_ASR_KV_RANGE_PROBE
+diff --git a/source/backend/opencl/execution/buffer/AttentionBufExecution.cpp b/source/backend/opencl/execution/buffer/AttentionBufExecution.cpp
+--- a/source/backend/opencl/execution/buffer/AttentionBufExecution.cpp
++++ b/source/backend/opencl/execution/buffer/AttentionBufExecution.cpp
+@@ -260,2 +260,3 @@
+-    int kvSeqlen = meta->previous + seqlen - meta->remove + meta->computeReverseSize();
+-    int start = mPastLength - meta->remove;
++    const auto range = asrKVRange(meta->previous, meta->remove, seqlen, meta->computeReverseSize());
++    int kvSeqlen = range.length;
++    int start = range.start;

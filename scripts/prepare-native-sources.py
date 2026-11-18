@@ -193,7 +193,8 @@ def approved_debug_key_path():
     if flag != '1':
         raise ValueError('Canonical debug key flag must be 0 or 1')
     source = approved_source_root()
-    if source.parts[-3:] != ('.work', 'lz8-native', 'sources'):
+    if source.parts[-3:] not in (('.work', 'lz8-native', 'sources'),
+                                 ('.work', 'clq-native', 'sources')):
         raise ValueError('Approved canonical source layout mismatch')
     key = source.parents[2] / '.cache/android-signing/debug.p12'
     safe_path(key)

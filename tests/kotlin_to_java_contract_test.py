@@ -159,6 +159,8 @@ def suite(args):
                      'public final boolean cancelled()', 'K2J RecordingControl synchronized ABI: cancelled'),
                     ('defaults', context, 'public int cleanedTemporary = 0;',
                      'public int cleanedTemporary = 1;', 'K2J RequestContext zero defaults'),
+                    ('started', gate, 'boolean started() { return started; }',
+                     'boolean started() { return false; }', 'K2J started accessor must reflect successful start'),
                 ]
                 for name, target, before, after, diagnostic in mutants:
                     original_bytes = target.read_bytes()
@@ -194,7 +196,7 @@ def suite(args):
         if dependency is not None:
             lifecycle.guard(dependency)
         print('PASS K2J ' + ('original-language baseline compile0/run0' if args.baseline else
-                            'four real production mutants compile0/green0/exact-red1/restored0; 12 routes'))
+                            'five real production mutants compile0/green0/exact-red1/restored0; 15 routes'))
     finally:
         (evidence / 'receipt.json').write_text(json.dumps({
             'baseline': args.baseline, 'dependency': str(dependency), 'inputs': original,

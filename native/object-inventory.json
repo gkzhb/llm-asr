@@ -2,7 +2,7 @@
   "schema": 2,
   "status": "ADOPTED",
   "profile": "android29-arm64-cpu-opencl-buffer-fast-checked-exceptions-static-libcxx-single-dso",
-  "source_root": "/home/zhb/gitrep/llm-asr/.work/lz8-native/sources",
+  "source_root": "/home/zhb/gitrep/llm-asr/.work/clq-native/sources",
   "expected_config": {
     "MNN_OPENCL": "ON",
     "MNN_OPENCL_SIZE_CUT": "OFF",
@@ -42584,7 +42584,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qai8dxp_f32.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qai8dxp_f32.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qai8dxp_f32.c",
@@ -42674,7 +42674,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f16_neon.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f16_neon.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f16_neon.c",
@@ -42764,7 +42764,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f32_neon.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f32_neon.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f32_neon.c",
@@ -42854,7 +42854,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32p_qau4c32s0s1_f32_f32_f32_neon.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32p_qau4c32s0s1_f32_f32_f32_neon.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32p_qau4c32s0s1_f32_f32_f32_neon.c",
@@ -42944,7 +42944,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxp_qs4cxs1s0.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxp_qs4cxs1s0.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxp_qs4cxs1s0.c",
@@ -43034,7 +43034,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxps1s0_qsu4cxs1s0_neon.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxps1s0_qsu4cxs1s0_neon.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxps1s0_qsu4cxs1s0_neon.c",
@@ -43124,7 +43124,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4x4_1x4_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4x4_1x4_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4x4_1x4_neon_dotprod.c",
@@ -43214,7 +43214,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp4x8_1x4x32_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp4x8_1x4x32_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp4x8_1x4x32_neon_dotprod.c",
@@ -43304,7 +43304,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp8x8_1x8x32_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp8x8_1x8x32_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp8x8_1x8x32_neon_dotprod.c",
@@ -43394,7 +43394,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x4_qsi4cxp8x4_8x8x32_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x4_qsi4cxp8x4_8x8x32_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x4_qsi4cxp8x4_8x8x32_neon_dotprod.c",
@@ -43484,7 +43484,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x4_16x4x32_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x4_16x4x32_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x4_16x4x32_neon_dotprod.c",
@@ -43574,7 +43574,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_4x4x32_neon_i8mm.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_4x4x32_neon_i8mm.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_4x4x32_neon_i8mm.c",
@@ -43664,7 +43664,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_8x4x32_neon_i8mm.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_8x4x32_neon_i8mm.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_8x4x32_neon_i8mm.c",
@@ -43754,7 +43754,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_4x8x32_neon_i8mm.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_4x8x32_neon_i8mm.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_4x8x32_neon_i8mm.c",
@@ -43844,7 +43844,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_8x8x32_neon_i8mm.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_8x8x32_neon_i8mm.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_8x8x32_neon_i8mm.c",
@@ -43934,7 +43934,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c",
@@ -44024,7 +44024,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S",
@@ -44107,7 +44107,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c",
@@ -44197,7 +44197,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S",
@@ -44280,7 +44280,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c",
@@ -44370,7 +44370,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S",
@@ -44453,7 +44453,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c",
@@ -44543,7 +44543,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S",
@@ -44626,7 +44626,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c",
@@ -44716,7 +44716,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S",
@@ -44799,7 +44799,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c",
@@ -44889,7 +44889,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S",
@@ -44972,7 +44972,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c",
@@ -45062,7 +45062,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S",
@@ -45145,7 +45145,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c",
@@ -45235,7 +45235,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S",
@@ -45318,7 +45318,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/kai_common_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/kai_common_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/kai_common_sme_asm.S",
@@ -45401,7 +45401,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme.c",
@@ -45491,7 +45491,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme_asm.S",
@@ -45574,7 +45574,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme.c",
@@ -45664,7 +45664,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme_asm.S",
@@ -45747,7 +45747,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme.c",
@@ -45837,7 +45837,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme_asm.S",
@@ -45920,7 +45920,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_bf16p2vlx2_f32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_bf16p2vlx2_f32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_bf16p2vlx2_f32_sme.c",
@@ -46010,7 +46010,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme.c",
@@ -46100,7 +46100,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme_asm.S",
@@ -46183,7 +46183,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme.c",
@@ -46273,7 +46273,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme_asm.S",
@@ -46356,7 +46356,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme.c",
@@ -46446,7 +46446,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme_asm.S",
@@ -46529,7 +46529,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c",
@@ -46619,7 +46619,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S",
@@ -46702,7 +46702,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme.c",
@@ -46792,7 +46792,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S",
@@ -46875,7 +46875,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme.c",
@@ -46965,7 +46965,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme_asm.S",
@@ -47048,7 +47048,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_bf16p2vlx2b_f32_x32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_bf16p2vlx2b_f32_x32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_bf16p2vlx2b_f32_x32_sme.c",
@@ -47138,7 +47138,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme.c",
@@ -47228,7 +47228,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme_asm.S",
@@ -47311,7 +47311,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme.c",
@@ -47401,7 +47401,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme_asm.S",
@@ -47484,7 +47484,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c",
@@ -47574,7 +47574,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S",
@@ -47657,7 +47657,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme.c",
@@ -47747,7 +47747,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S",
@@ -47830,7 +47830,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme.c",
@@ -47920,7 +47920,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme_asm.S",
@@ -48003,7 +48003,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s0s1_f32_f32_f32_neon.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s0s1_f32_f32_f32_neon.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s0s1_f32_f32_f32_neon.c",
@@ -48093,7 +48093,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s1s0_f32_f32_f32_neon.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s1s0_f32_f32_f32_neon.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s1s0_f32_f32_f32_neon.c",
@@ -48183,7 +48183,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme.c",
@@ -48273,7 +48273,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme_asm.S",
@@ -48356,7 +48356,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c",
@@ -48446,7 +48446,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S",
@@ -48529,7 +48529,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa.c",
@@ -48619,7 +48619,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa_asm.S",
@@ -48702,7 +48702,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla.c",
@@ -48792,7 +48792,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla_asm.S",
@@ -48875,7 +48875,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla.c",
@@ -48965,7 +48965,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla_asm.S",
@@ -49048,7 +49048,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c",
@@ -49138,7 +49138,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S",
@@ -49221,7 +49221,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c",
@@ -49311,7 +49311,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S",
@@ -49394,7 +49394,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot.c",
@@ -49484,7 +49484,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot_asm.S",
@@ -49567,7 +49567,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1vlx8_qsi4cxp4vlx8_1vlx4vl_sme2_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1vlx8_qsi4cxp4vlx8_1vlx4vl_sme2_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1vlx8_qsi4cxp4vlx8_1vlx4vl_sme2_mopa.c",
@@ -49657,7 +49657,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4vlx4_1x4vl_sme2_sdot.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4vlx4_1x4vl_sme2_sdot.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4vlx4_1x4vl_sme2_sdot.c",
@@ -49747,7 +49747,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa.c",
@@ -49837,7 +49837,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa_asm.S",
@@ -49920,7 +49920,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c",
@@ -50010,7 +50010,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S",
@@ -50093,7 +50093,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c",
@@ -50183,7 +50183,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S",
@@ -50266,7 +50266,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c",
@@ -50356,7 +50356,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S",
@@ -50439,7 +50439,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c",
@@ -50529,7 +50529,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S",
@@ -50612,7 +50612,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c",
@@ -50702,7 +50702,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S",
@@ -50785,7 +50785,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c",
@@ -50875,7 +50875,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S",
@@ -50958,7 +50958,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c",
@@ -51048,7 +51048,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S",
@@ -51131,7 +51131,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/dwconv/pack/kai_rhs_dwconv_pack_x32p1vlx1b_x32_x32_sme.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/dwconv/pack/kai_rhs_dwconv_pack_x32p1vlx1b_x32_x32_sme.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/dwconv/pack/kai_rhs_dwconv_pack_x32p1vlx1b_x32_x32_sme.c",
@@ -51221,7 +51221,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla.c.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla.c.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla.c",
@@ -51311,7 +51311,7 @@
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
       "nonlinked_reason": null
     },
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla_asm.S.o": {
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla_asm.S.o": {
       "target": "MNNARM64",
       "target_type": "OBJECT_LIBRARY",
       "source": "${SOURCE}/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla_asm.S",
@@ -57424,7 +57424,7 @@
         "${SOURCE}/mnn/transformers/llm/engine/demo/apply_template.cpp"
       ],
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
-      "nonlinked_reason": "Upstream unconditional template demonstration executable; no product linkage or runtime use, and not compiled by linked OBJECT target build."
+      "nonlinked_reason": "Upstream unconditional demonstration executable; configured, not built or product linked."
     },
     "CMakeFiles/MNN.dir/cmake/dummy.cpp.o": {
       "target": "MNN",
@@ -57515,7 +57515,7 @@
         "${SOURCE}/mnn/cmake/dummy.cpp"
       ],
       "compiler_sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532",
-      "nonlinked_reason": "Regular upstream MNN shared-library dummy is configured, not linked into the single qwen DSO; explicit qwen_mnn_dummy OBJECT replaces it."
+      "nonlinked_reason": "Upstream shared-library dummy is configured, not built or linked; explicit qwen_mnn_dummy OBJECT replaces it in future product ordered subset."
     },
     "CMakeFiles/qwen_mnn_dummy.dir/cmake/dummy.cpp.o": {
       "target": "qwen_mnn_dummy",
@@ -74248,107 +74248,107 @@
     "CMakeFiles/MNNARM64.dir/source/backend/cpu/kleidiai/KleidiAIConvolutionDepthwise.cpp.o",
     "CMakeFiles/MNNARM64.dir/source/backend/cpu/kleidiai/KleidiAIConvInt8.cpp.o",
     "CMakeFiles/MNNARM64.dir/source/backend/cpu/kleidiai/KleidiAIDenseConvolution.cpp.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qai8dxp_f32.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f16_neon.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f32_neon.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32p_qau4c32s0s1_f32_f32_f32_neon.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxp_qs4cxs1s0.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxps1s0_qsu4cxs1s0_neon.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4x4_1x4_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp4x8_1x4x32_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp8x8_1x8x32_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x4_qsi4cxp8x4_8x8x32_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x4_16x4x32_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_4x4x32_neon_i8mm.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_8x4x32_neon_i8mm.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_4x8x32_neon_i8mm.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_8x8x32_neon_i8mm.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/kai_common_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_bf16p2vlx2_f32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_bf16p2vlx2b_f32_x32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s0s1_f32_f32_f32_neon.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s1s0_f32_f32_f32_neon.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1vlx8_qsi4cxp4vlx8_1vlx4vl_sme2_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4vlx4_1x4vl_sme2_sdot.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/dwconv/pack/kai_rhs_dwconv_pack_x32p1vlx1b_x32_x32_sme.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla.c.o",
-    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/lz8-native/sources/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qai8dxp_f32.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f16_neon.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_quant_pack_qsi8d32pscalef32_f32_neon.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32p_qau4c32s0s1_f32_f32_f32_neon.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxp_qs4cxs1s0.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxps1s0_qsu4cxs1s0_neon.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4x4_1x4_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp4x8_1x4x32_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x8_qsi4cxp8x8_1x8x32_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x4_qsi4cxp8x4_8x8x32_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x4_16x4x32_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_4x4x32_neon_i8mm.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp4x8_8x4x32_neon_i8mm.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_4x8x32_neon_i8mm.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp4x8_qsi4cxp8x8_8x8x32_neon_i8mm.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4x4_1x4_neon_dotprod_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x8_qai4c32p4x8_1x4_neon_dotprod_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x4_qai4c32p4x4_8x4_neon_dotprod_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p4x8_qai4c32p4x8_8x4_neon_i8mm_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/kai_common_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x16p2vlx2_x16p_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x32p2vlx1_x32p_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_imatmul_pack_x8p2vlx4_x8p_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_bf16p2vlx2_f32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_f32p2vlx1_f32_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x16p2vlx2_x16_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_lhs_pack_x8p2vlx4_x8_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_bf16p2vlx2b_f32_x32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p16vlx1b_f32_f32_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s0s1_f32_f32_f32_neon.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qai4c32ps1s0nrx4_qau4c32s1s0_f32_f32_f32_neon.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/pack/kai_rhs_pack_nxk_x16p2vlx2b_x16_x16_sme_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p2vlx1_f32p2vlx1biasf32_sme2_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p16vlx1b_1x16vl_sme2_mla_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_f32_f32p/kai_matmul_clamp_f32_f32_f32p2vlx1b_1x16vl_sme2_mla_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16p_f16p/kai_matmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_f16_f16p/kai_matmul_clamp_f16_f16_f16p2vlx2b_1x16vl_sme2_dot_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1vlx8_qsi4cxp4vlx8_1vlx4vl_sme2_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4cxp/kai_matmul_clamp_f32_qai8dxp1x4_qsi4cxp4vlx4_1x4vl_sme2_sdot.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2b_2vlx2vl_sme_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f16_qsi8d32p_qai4c32p/kai_matmul_clamp_f16_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1vlx4_qai4c32p4vlx4_1vlx4vl_sme2_mopa_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/matmul/matmul_clamp_f32_qsi8d32p_qai4c32p/kai_matmul_clamp_f32_qsi8d32p1x4_qai4c32p4vlx4_1x4vl_sme2_dot_asm.S.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/dwconv/pack/kai_rhs_dwconv_pack_x32p1vlx1b_x32_x32_sme.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla.c.o",
+    "CMakeFiles/MNNARM64.dir/home/zhb/gitrep/llm-asr/.work/clq-native/sources/kleidiai/kai/ukernels/dwconv/dwconv_f32_f32_f32p/kai_dwconv_clamp_f32_f32_f32p1vlx1b_3x3_s1_4xc_sme2_mla_asm.S.o",
     "CMakeFiles/MNNARM64.dir/source/backend/cpu/arm/arm64/sme2_asm/MNNGemmInt8AddBiasScale16x32_SME2_w4_Fp16.S.o",
     "CMakeFiles/MNNARM64.dir/source/backend/cpu/arm/arm64/sme2_asm/MNNGemmInt8AddBiasScale16x32_SME2_w4_Fp32.S.o",
     "CMakeFiles/MNNARM64.dir/source/backend/cpu/arm/arm64/sme2_asm/MNNGemmInt8AddBiasScale16x32_SME2_w8_Fp16.S.o",
@@ -78818,7 +78818,7 @@
     "${SOURCE}/mnn/docs/transformers/models.md": "54514684b01e368cc2cb1e4dab798d33cbb12c54d0d8b8b282a9c3bec1456721",
     "${SOURCE}/mnn/docs/transformers/tokenizer.md": "f10631e558eb835ba0b5478cd2452b565463822f0d5e5c2807f23eddd372b965",
     "${SOURCE}/mnn/express/CMakeLists.txt": "2dc53dd9a87b85bc025b3fe9f3db6d2b40bcc255eee7dc33a194e82e6dd96b2c",
-    "${SOURCE}/mnn/express/Executor.cpp": "fb2db019fc11767fde90882179a95a2111b3925fe30b89124da4df860867aae5",
+    "${SOURCE}/mnn/express/Executor.cpp": "d2ac44195dbd7e5c19d82214722d688c9e2c969646943dc6c5ecc81acce3a8c4",
     "${SOURCE}/mnn/express/ExecutorScope.cpp": "17a02b1cd6587731d44de875094a5f5e219a7cad152ec53c7381301d26073327",
     "${SOURCE}/mnn/express/Expr.cpp": "6d2759abd84ed80122f0f366d13d659891a07c94df4240d52aa36ae9dcc80187",
     "${SOURCE}/mnn/express/MathOp.cpp": "dd0717f3cf9d89d215fcd1bca6349c4c82a25b2b60e38e75e41c3ee24a35086c",
@@ -78852,7 +78852,7 @@
     "${SOURCE}/mnn/include/MNN/Matrix.h": "4becb851c912f987b895b08c0b10743f107430c8552a34da9bac3c447c692d1e",
     "${SOURCE}/mnn/include/MNN/Rect.h": "cec3ec954565d2e03bb749ac9513b53dae8b2389208b490d9cfa588b2eca1ea4",
     "${SOURCE}/mnn/include/MNN/Tensor.hpp": "6f28b4d0338c6760582ed8d5632fa0c3691bdfacc421753b6d86407466a7bf5c",
-    "${SOURCE}/mnn/include/MNN/expr/Executor.hpp": "53a9591c11f6a4eaddabb592ab3ab6a64f5d312b3f9085c2bce5c61213491288",
+    "${SOURCE}/mnn/include/MNN/expr/Executor.hpp": "287a44b0e9de3c5f5eab95ae77fe3f7e101a034a66e6952a5a9849f08f3f6f03",
     "${SOURCE}/mnn/include/MNN/expr/ExecutorScope.hpp": "a7132e5e98cf1a5db9e5e2f22fbf2d940d484a0e73b6d30b00913c13e113e2ab",
     "${SOURCE}/mnn/include/MNN/expr/Expr.hpp": "61731668921de87770fc703c4675995c8f92103677432c78768481fa346f072b",
     "${SOURCE}/mnn/include/MNN/expr/ExprCreator.hpp": "853120410621ffad5fa47bc50732674d009e40aa3b5205bd4426baa1b0835f17",
@@ -79321,7 +79321,7 @@
     "${SOURCE}/mnn/source/backend/cpu/CPUAttention.cpp": "7dbb546372a72e55aa758c359db5f4f0953e80521a33670af1342c1fcd09457a",
     "${SOURCE}/mnn/source/backend/cpu/CPUAttention.hpp": "4d3b373cacd56f6fa14b017acbc490e907c7505cea1999ada7f0006ba342e75c",
     "${SOURCE}/mnn/source/backend/cpu/CPUBackend.cpp": "1cb1b0df8323098afc73a678f102617a1ee7422cddfdeca6fc0b38926f42d822",
-    "${SOURCE}/mnn/source/backend/cpu/CPUBackend.hpp": "cb5d1a409bd9e57b34d5056deabaea3f9e4c728474b6669dffaa48d17c8c7372",
+    "${SOURCE}/mnn/source/backend/cpu/CPUBackend.hpp": "f65eafc886cb498143a4b17e019b7aa7c73f7675f41823ac4c1fae863134f4b6",
     "${SOURCE}/mnn/source/backend/cpu/CPUBinary.cpp": "027356ffcc94aa7e64eefc229c757b8c72e5184804dd69e6bc434774c6eddda0",
     "${SOURCE}/mnn/source/backend/cpu/CPUBinary.hpp": "4743b612aa6f309a296a890204ddfcb3a6e5f08400ab3de5b8ac99becde72d34",
     "${SOURCE}/mnn/source/backend/cpu/CPUBinaryInt8.cpp": "cb496eb3bb11ba75657a4866fd9ce9a0d19e4c6b33f254c8b50c465d53dfd728",
@@ -80693,22 +80693,22 @@
     "${SOURCE}/mnn/source/backend/opencl/core/ImagePool.hpp": "cc639cb546d4b1e7e04f338fa6acb7500d68ac2c26b4ffb82166f99c227be854",
     "${SOURCE}/mnn/source/backend/opencl/core/MmapPool.cpp": "8e62816d67ba3761a813f8871a8783fa9af8a012b28d7719769109d0136e0734",
     "${SOURCE}/mnn/source/backend/opencl/core/MmapPool.hpp": "de925f4748359b4e7b91fb86cda3b87acce28c6c7a556989e19afb2e917a2610",
-    "${SOURCE}/mnn/source/backend/opencl/core/OpenCLBackend.cpp": "11227f749d341619f16a9ca60cc9392c60b28c02afcd98827b870e15d1380520",
-    "${SOURCE}/mnn/source/backend/opencl/core/OpenCLBackend.hpp": "21716501c8ad070a36cb55e23831e75c15bfc0402aae9539a98079ae03adb238",
+    "${SOURCE}/mnn/source/backend/opencl/core/OpenCLBackend.cpp": "838ff9566edd5fe100f05a58aeec554be4d62520645781e8fa821f9b6bf24690",
+    "${SOURCE}/mnn/source/backend/opencl/core/OpenCLBackend.hpp": "86f8189c9b19eda5da6f3fd77d790d50cb4bfac1a9dffe4b931294be28d35eaa",
     "${SOURCE}/mnn/source/backend/opencl/core/OpenCLGemmTune.cpp": "3212d1d157aa9685a71599ca5dedcb8e6c5aea7265db177e28941f8578ff231b",
     "${SOURCE}/mnn/source/backend/opencl/core/OpenCLOPRegister.cpp": "03e0f53d49162b544cb6aa9355a671d3bd5958aa1d078cd3cd4799701cb2e9db",
     "${SOURCE}/mnn/source/backend/opencl/core/OpenCLRunningUtils.cpp": "24e6d6b9f2a277adc7f1bfceea45f307bfffae720f0091186e492bfdd134236c",
     "${SOURCE}/mnn/source/backend/opencl/core/OpenCLRunningUtils.hpp": "0caf20a61498a88c5f0e758cd199e4b0a75eb3c29626045efaa4d9eb9e34a1b5",
     "${SOURCE}/mnn/source/backend/opencl/core/OpenCLTuneHeuristic.hpp": "c2d039814dc82073d4e4f62e3425a63c8b287643c8c2b52c013fc60c1b9c826b",
-    "${SOURCE}/mnn/source/backend/opencl/core/runtime/OpenCLRuntime.cpp": "b4afa3460e3f390654108bbf7e591685aba7d974bb8deabe9a48070214e158a5",
-    "${SOURCE}/mnn/source/backend/opencl/core/runtime/OpenCLRuntime.hpp": "28205aace10b4d54f5dc953ce530f49ad2f3a13d2e1f939b2f3fa8b63f80f7f7",
+    "${SOURCE}/mnn/source/backend/opencl/core/runtime/OpenCLRuntime.cpp": "31eb1ca41757fa78a0b472a218ab500638588de530f36b705b9f87fc2fe48862",
+    "${SOURCE}/mnn/source/backend/opencl/core/runtime/OpenCLRuntime.hpp": "b42e9500a9956d810fddf4e6305b0b8569d75a559d2e5843f65387cb96acf08c",
     "${SOURCE}/mnn/source/backend/opencl/core/runtime/OpenCLTuneInfo.hpp": "1f02aba8eec2ae1b80942adb5bb2ef5701ca5715342df8f1bb829f990e6386f1",
     "${SOURCE}/mnn/source/backend/opencl/core/runtime/OpenCLWrapper.cpp": "ca649ab8e87cc6dd88019c5bf672e03d543fa536692c21d900280504326a5ded",
     "${SOURCE}/mnn/source/backend/opencl/core/runtime/OpenCLWrapper.hpp": "abb0c62fdaa44f8232c3310215030913a581621296ed410d5d894e4a527d57c1",
     "${SOURCE}/mnn/source/backend/opencl/execution/buffer/ArgMaxBufExecution.cpp": "797ecf0d683bd4ae4f48b7cf3a67fd00b892822ade999395ad1c1336b75484aa",
     "${SOURCE}/mnn/source/backend/opencl/execution/buffer/ArgMaxBufExecution.hpp": "d54bd92958624946f133674b05c80b7f22195e304ae9b783b23e5829547ccebc",
-    "${SOURCE}/mnn/source/backend/opencl/execution/buffer/AttentionBufExecution.cpp": "8211e11cec591435d371644db0e76fc180e18e030db1a68e6365fffb5c76f6e6",
-    "${SOURCE}/mnn/source/backend/opencl/execution/buffer/AttentionBufExecution.hpp": "942bbaf702dfb849ea99277916c75bd89fa8c85ff897dded475350b34f029ff0",
+    "${SOURCE}/mnn/source/backend/opencl/execution/buffer/AttentionBufExecution.cpp": "65520d59d5ab304f07960b7446fc1046881af17baea45d49cce06cd202a55d9b",
+    "${SOURCE}/mnn/source/backend/opencl/execution/buffer/AttentionBufExecution.hpp": "e51c0a9b324d24fa9f7d860d84d9003fea8f96b734bd7612d22892d613e35ce0",
     "${SOURCE}/mnn/source/backend/opencl/execution/buffer/BinaryBufExecution.cpp": "455eaadea87b6555a0e2eee328f3718b55250e8a019fce26b3efb3835a4ae5d0",
     "${SOURCE}/mnn/source/backend/opencl/execution/buffer/BinaryBufExecution.hpp": "1ded86a784a20bfa03b9a718cdee0f2462647d237d9ada4b478216e7832ebdce",
     "${SOURCE}/mnn/source/backend/opencl/execution/buffer/CastBufExecution.cpp": "5e6d1b901611322b88506209781f53bdbe303d75279365a5e83e61122af93450",
@@ -81665,7 +81665,7 @@
     "${SOURCE}/mnn/source/core/AutoStorage.h": "60560b9846cb380934e80f279715c250d64246cc699a072f088a140a9473c958",
     "${SOURCE}/mnn/source/core/AutoTime.cpp": "aec738d8bf58b48d72c0f24961e1bae921831c9373f999c55ef16d8291c4dcf9",
     "${SOURCE}/mnn/source/core/Backend.cpp": "5908f4caf27f1b8aaabd53fc19b87fa66109194e9f6d24d55ee7041dc4b2b717",
-    "${SOURCE}/mnn/source/core/Backend.hpp": "8de01f432b4703b49f66b841402f013bc9afce2f80a65dea713c7ab10ab83238",
+    "${SOURCE}/mnn/source/core/Backend.hpp": "0373b401e29ab6aaf3e857a53822306c8b970daf3b4b61c91896e4c8750d92a0",
     "${SOURCE}/mnn/source/core/BufferAllocator.cpp": "cb59920708a8f221a807bada3335dc626a8969b20eaad38da61727d07557abc6",
     "${SOURCE}/mnn/source/core/BufferAllocator.hpp": "29d69f0d05ea45627ef65b39cfdef46997ea4b181b355748ef66fa4d35ad48d0",
     "${SOURCE}/mnn/source/core/Command.hpp": "548cac6837b3a36b16cd0130e8fb3920b102555514de895ba0d19b401d3aeca4",
@@ -82970,7 +82970,7 @@
     "${SOURCE}/mnn/transformers/llm/engine/demo/reranker_demo.cpp": "c98a46191920015564464a4cd6435ba2d8a3deb63630b79cbb6cb2d50644c064",
     "${SOURCE}/mnn/transformers/llm/engine/demo/rollback_demo.cpp": "ba91ec123ecbb6fc3aa2398a6687e2bd4c65cc039817069f8c3adb0583c10c3f",
     "${SOURCE}/mnn/transformers/llm/engine/demo/tokenizer_demo.cpp": "aed377b262290ebce8d1f441d2dc125f3b781fae2db902466ddfc1a892180de0",
-    "${SOURCE}/mnn/transformers/llm/engine/include/llm/llm.hpp": "cc08f3b9209ba5df02feed2eea4d8a9f0ca4b6a961b9f69f98043099a643a2d9",
+    "${SOURCE}/mnn/transformers/llm/engine/include/llm/llm.hpp": "bd53a1083e5c6e25b9fb27fe3cc005788a0509034f67a669e94b6d44fb448065",
     "${SOURCE}/mnn/transformers/llm/engine/include/llm/reranker.hpp": "8128f9a2ef9e8e178dba344bf76496e6c44874b86644c2a1ea76b177f0c8640f",
     "${SOURCE}/mnn/transformers/llm/engine/ios/.gitignore": "10d79408d0b562f855741307f821c9e0cc7cab2f25eea0303a27dc7d26f8fe7f",
     "${SOURCE}/mnn/transformers/llm/engine/ios/README.md": "a3f4eed1ddcfff903052cad78fa843524b1cec735c1c33503f6a3306a7be7f1d",
@@ -82996,7 +82996,7 @@
     "${SOURCE}/mnn/transformers/llm/engine/src/embedding.cpp": "4ddb048b96c076ba0adbcde6a6f9fe4f0f24e12e5f416d196a1f3aec573c5ce5",
     "${SOURCE}/mnn/transformers/llm/engine/src/httplib.h": "4d277a2276d127691ef9c51634c18fe247e8ad56addab52109eae1c268729362",
     "${SOURCE}/mnn/transformers/llm/engine/src/kvmeta.hpp": "02270d430476f878d74de0d9fd9a754fc5b8ca708a9426726350a266130f4456",
-    "${SOURCE}/mnn/transformers/llm/engine/src/llm.cpp": "97032e8f1ae3e5714cd0c5338edeb4d5a7445bc47ce161cf12cd37d54df9a8d2",
+    "${SOURCE}/mnn/transformers/llm/engine/src/llm.cpp": "070b51dbe53a41ff376694dbaf3c7b524007f225414451f0b127bf22eaa28dd9",
     "${SOURCE}/mnn/transformers/llm/engine/src/llmconfig.cpp": "cd8e29848bab81043236513f2428daded6ee78cd74f42e2580d271c6273b5d49",
     "${SOURCE}/mnn/transformers/llm/engine/src/llmconfig.hpp": "0235df8fe75f0f33f114b4782b6a19c3e85a7d4c48c3601758675d83b4970230",
     "${SOURCE}/mnn/transformers/llm/engine/src/omni.cpp": "2005c4e636d772f649e0e4ad930145045f6463c08e9c146fa8bfe8c85a77141d",
@@ -83650,7 +83650,6 @@
     "${SOURCE}/kleidiai"
   ],
   "input_files": [],
-  "adoption_requirement": "Independent parent audit and separately authorized adoption required; generated configuration is not approved policy by itself.",
   "compiler_identities": {
     "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++": {
       "literal": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++",
@@ -83680,5 +83679,6 @@
       "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-19",
       "sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532"
     }
-  }
+  },
+  "adoption_requirement": "Independent canonical locator/profile review and separate adoption/compile/product link required; objects absent."
 }

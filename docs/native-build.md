@@ -1,5 +1,21 @@
 # M2 显式 MNN/JNI 原生构建
 
+## clq 当前身份阶段：source-lock 采纳 / strict fresh / configure-only
+
+当前精确采纳已审源码锁 SHA `156c7ef329c4bb09523087ada7fa46c65aec11541e6662500fa6ecc1bdb074f4`，MNN tree `6ea2fd5d2f1567a842a17c57f6c2f23403110ca66d45f5bd55b972f153493198`；revision、归档、其余四补丁及 KleidiAI 不变。最终 SOURCE 选 `.work/clq-native/sources`，工程 BUILD 选 `.work/clq-native/canonical-build`。本阶段正式 strict preparer 从缓存归档 fresh 准备并 `--check`，然后仅配置与生成未采纳库存；不得复制 bootstrap 源树/对象冒充此严格准备或 canonical 编译。旧14根/产物不动，main object-inventory/baseline 仍旧 pin，approved-root 元数据准入预期拒绝直至后续分别采纳。
+
+签名 locator 显式 flag1 仅接受精确后缀 `('.work','lz8-native','sources')` 或 `('.work','clq-native','sources')`；先核 pinned metadata，再从同 repo 深度派生原 `.cache/android-signing/debug.p12`，仅安全路径/常规文件 stat，不读取真实密钥。默认/flag0 不变，其他 namespace、嵌套布局、flag、链接均拒绝；测试仅用临时空文件。
+
+新匹配 ABI host/CPU/RuntimeManager/Llm 与 Android bootstrap 全 TU/JNI 编译已有分层证据，但 canonical configure-only **不等于740对象已编译、最终DSO/native SHA、APK或设备通过**。bridge24受控案例没有独立 GPU 跨线程 mismatch 或 execution-report allocation/copy 故障案例，不能声称 GPU affinity 已测；这些尚 NOT RUN。GEMM候选任务持有 Program/string/params 等对象，不是仅数值；FAST与默认 Session_Backend_Fix 约束可达路径，不证明所有模式的借用寿命。真实 Omni/model/GPU driver/ASR 未运行。下面旧阶段身份与 pending 叙述保留历史，不替代当前提案/receipt。
+
+## clq 驻留源码候选：原源码阶段快照
+
+当前维护补丁新增非终结 `Runtime::onAsrRequestComplete`、Manager/Executor遍历及Llm work/request完成边界；OpenCL先关闭producer准入、等待GEMM/prebuild实际inflight与队列空，再检查四类distinct CL队列。成功重开准入而不设置terminal stop/drainDone，不逐请求导出cache。最终释放仍停止并join worker、checked drain/cache-before-destruction；未确认完成保留整个engine/executor/scope/request图并sticky POISONED，无silent CPU fallback。
+
+JNI候选在prepare前分配worker绑定outer scope/envelope，保存真正已load的GPU图；暖请求不create/load。正常完成后才清理Llm/Omni敏感语义、request stream和输入引用；保留正常Module/Session重绑定与previous/remove=previous KV合同，不声称物理擦除。异常、JNI/报告分配与copy不确定仍checked终态淘汰或完整隔离。CPU请求正常cleanup/math不改。
+
+隔离补丁精确新增成员CPUBackend.hpp和AttentionBufExecution.hpp/.cpp（后者仅抽取生产KV范围计算用于受控probe）；Runtime虚表/OpenCL字段/新方法改变ABI，**禁止旧host库配新headers或复用旧740对象冒验收**。此阶段只编辑有界scratch并形成维护patch、控制port例程测试；旧canonical源根/source-lock/inventory/baseline/nativeSHA保持14身份，新完整vendor prepare、匹配ABI host和Android编译/JNI链接/精确身份采纳另gate。受控port不是实际MNN ABI或GPU计算/性能证明；旧报告不覆盖本候选。
+
 ## llm-asr-4jl B：固定 canonical SOURCE / 功能树隔离 BUILD（支持实施阶段）
 
 父协调选择 B：为避免新的外部 DSO 复用模式及 verifier 改造，功能树之后独立编译当前 JNI 与740对象，最终 DSO 仍须匹配 `339840b40fbbfc0e85554a2fb627090d5b9808c0fe723a1a19aa7858dd7b700c`，不复制对象、源码树、缓存或旧 DSO，也不更新 source-lock/object-inventory/native SHA 凑绿。

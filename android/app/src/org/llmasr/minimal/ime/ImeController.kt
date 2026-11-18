@@ -32,8 +32,10 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     enum class Phase { IDLE, PREPARING, CAPTURING, TRANSCRIBING }
     private var phase = Phase.IDLE
     enum class UiState { IDLE, PREPARING, RECORDING, TRANSCRIBING, CANCELLING, ERROR, OTHER_BUSY, UNAVAILABLE }
+    enum class PrimaryAction { START, STOP, WAIT, UNAVAILABLE }
     data class Presentation(val state: UiState, val busy: Boolean, val ownsTask: Boolean,
-                            val hasPreview: Boolean, val detail: String, val discarded: Boolean)
+                            val hasPreview: Boolean, val detail: String, val discarded: Boolean,
+                            val primary: PrimaryAction)
     private var failed = false
     private var taskSession: ImeSession? = null
     /** One typed snapshot; never infer a phase or failure from translated status text. */
@@ -44,7 +46,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         val state = when {
             owned && recording!!.cancelled() -> UiState.CANCELLING
             owned && phase == Phase.PREPARING -> UiState.PREPARING
-            owned && phase == Phase.CAPTURING && recording!!.released() -> UiState.PREPARING
+            owned && phase == Phase.CAPTURING && !capturing() -> UiState.PREPARING
             owned && phase == Phase.CAPTURING -> UiState.RECORDING
             owned && phase == Phase.TRANSCRIBING -> UiState.TRANSCRIBING
             busy -> UiState.OTHER_BUSY
@@ -54,7 +56,12 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         }
         return Presentation(state, busy, owned, active != null && active.preview.isNotEmpty(),
             if (!owned || active === taskSession) active?.status ?: "" else "",
-            owned && active !== taskSession)
+            owned && active !== taskSession, when {
+                capturing() && active === taskSession -> PrimaryAction.STOP
+                busy -> PrimaryAction.WAIT
+                active == null -> PrimaryAction.UNAVAILABLE
+                else -> PrimaryAction.START
+            })
     }
     fun interface Commit { fun write(text: String?): Boolean }
     private var current: ImeSession? = null
@@ -88,7 +95,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     @Synchronized open fun ownsTask(): Boolean = recording != null
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
-    @Synchronized open fun capturing(): Boolean = phase == Phase.CAPTURING && recording != null && !recording!!.stopped() && !recording!!.released() && !recording!!.committed() && !recording!!.cancelled()
+    @Synchronized open fun capturing(): Boolean = phase == Phase.CAPTURING && recording != null && recording!!.started() && !recording!!.stopped() && !recording!!.released() && !recording!!.committed() && !recording!!.cancelled()
     @Synchronized fun phase(): Phase = phase
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     @Synchronized open fun stop() { if (capturing()) recording?.stop() }
@@ -174,6 +181,9 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         var primary: Throwable? = null
         try {
             capture.awaitStart()
+            // The start acknowledgement can precede RecordingControl.started publication.
+            // This synchronized read waits for that short hardware-start critical section.
+            if (control.started()) notifyChanged()
             if (control.cancelled()) { capture.finish(); throw CancellationException() }
             backend!!.prepare(control) { stage -> status(session, rev, stage) } // Backend validates resident/generation before returning.
         } catch (caught: Throwable) { primary = caught; control.cancel(); throw caught }

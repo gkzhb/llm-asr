@@ -20,6 +20,7 @@ bool complete(OwnedGraph& graph) noexcept {
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #ifndef LLM_ASR_ENGINE_FACTORY
 #define LLM_ASR_ENGINE_FACTORY MNN::Transformer::Llm::createLLM
 #endif
@@ -31,6 +32,15 @@ bool complete(OwnedGraph& graph) noexcept {
 #endif
 #ifndef LLM_ASR_PROCESSOR
 #define LLM_ASR_PROCESSOR(engine) (engine)->processorBackend()
+#endif
+#ifndef LLM_ASR_COMPLETE_WORK
+#define LLM_ASR_COMPLETE_WORK(engine) (engine)->completeAsrWork()
+#endif
+#ifndef LLM_ASR_COMPLETE_REQUEST
+#define LLM_ASR_COMPLETE_REQUEST(engine) (engine)->completeAsrRequest()
+#endif
+#ifndef LLM_ASR_DESTROY_TERMINAL
+#define LLM_ASR_DESTROY_TERMINAL(engine) Llm::destroyAsrTerminal(engine)
 #endif
 namespace {
 using MNN::Transformer::Llm;
@@ -48,18 +58,20 @@ struct NativeEntry {
 };
 std::unique_ptr<Llm> resident;
 std::string resident_config, resident_cache;
-bool recipe=false;
-std::string recipe_config, recipe_cache;
+struct RequestGraph;
+RequestGraph* gpu_resident=nullptr;
+bool closeGpuResident() noexcept;
+void requireGpuWorker();
 const char* last_report=nullptr;
 constexpr const char* CPU_REPORT="v1 cpu cpu cpu resident 0";
-constexpr const char* GPU_REPORT="v1 opencl opencl cpu oneshot 1";
+constexpr const char* GPU_REPORT="v1 opencl opencl cpu resident 0";
 constexpr const char* POISON_FAILURE="OpenCL completion unconfirmed; inference disabled until full process restart; resources retained";
 void healthy() { if (engine_poisoned.load()) throw std::runtime_error(POISON_FAILURE); }
 void evict() {
     // A quarantined graph is deliberately never owned by a static destructor.
     if (engine_poisoned.load()) return;
-    resident.reset(); resident_config.clear(); resident_cache.clear();
-    recipe=false; recipe_config.clear(); recipe_cache.clear(); last_report=nullptr;
+    if (!closeGpuResident()) return;
+    resident.reset(); resident_config.clear(); resident_cache.clear(); last_report=nullptr;
 }
 struct EvictUnlessCommitted {
     bool committed=false;
@@ -121,11 +133,13 @@ void gpuPrimary(Llm* engine) {
 struct RequestGraph {
     Llm* engine=nullptr;
     std::shared_ptr<MNN::Express::Executor> executor;
+    std::unique_ptr<MNN::Express::ExecutorScope> scope;
+    std::thread::id worker;
     std::ostringstream raw;
     std::string config, cache, wav, prompt, languageSetting;
     bool drain() noexcept {
         // Helper consumes engine only when true, after checked worker/queue drain.
-        return !engine || Llm::destroyAsrTerminal(engine);
+        return !engine || LLM_ASR_DESTROY_TERMINAL(engine);
     }
     void dispose() noexcept { engine=nullptr; delete this; }
     void quarantine() noexcept;
@@ -133,29 +147,38 @@ struct RequestGraph {
 RequestGraph* quarantined_graph=nullptr; // intentionally never deleted at shutdown
 void RequestGraph::quarantine() noexcept {
     engine_poisoned.store(true); // sticky before any JNI failure can escape
-    recipe=false; last_report=nullptr;
+    last_report=nullptr;
+    gpu_resident=nullptr;
     quarantined_graph=this;
 }
-struct GpuCall {
-    RequestGraph* graph;
-    std::unique_ptr<MNN::Express::ExecutorScope> scope;
-    explicit GpuCall(const std::string& c,const std::string& tmp):graph(new RequestGraph) {
-        try {
-            graph->config=c; graph->cache=tmp;
-            llm_asr_graph::inspectDeployment(c);
-            graph->engine=LLM_ASR_ENGINE_FACTORY(c);
-            if (!graph->engine) throw std::runtime_error("createLLM failed");
-            graph->executor=graph->engine->getExecutor();
-            scope.reset(new MNN::Express::ExecutorScope(graph->executor)); // before GPU load
-        } catch (...) { delete graph->engine; delete graph; throw; }
+void requireGpuWorker() {
+    if (gpu_resident && gpu_resident->worker != std::this_thread::get_id())
+        throw std::runtime_error("OpenCL owner worker mismatch");
+}
+bool closeGpuResident() noexcept {
+    if (!gpu_resident) return !engine_poisoned.load();
+    if (gpu_resident->worker != std::this_thread::get_id()) {
+        gpu_resident->quarantine(); return false;
     }
-    bool close() noexcept {
-        if (!graph) return !engine_poisoned.load();
-        auto* owned=graph; graph=nullptr;
-        return llm_asr_terminal::complete(*owned);
-    }
-    ~GpuCall() { close(); } // graph close precedes outer scope unwinding
-};
+    auto* graph=gpu_resident; gpu_resident=nullptr;
+    return llm_asr_terminal::complete(*graph);
+}
+void createGpuResident(const std::string& c,const std::string& tmp) {
+    std::unique_ptr<RequestGraph> graph(new RequestGraph);
+    graph->config=c; graph->cache=tmp; graph->worker=std::this_thread::get_id();
+    llm_asr_graph::inspectDeployment(c);
+    graph->engine=LLM_ASR_ENGINE_FACTORY(c);
+    if (!graph->engine) throw std::runtime_error("createLLM failed");
+    try {
+        graph->executor=graph->engine->getExecutor();
+        graph->scope.reset(new MNN::Express::ExecutorScope(graph->executor)); // before GPU load
+    } catch (...) { delete graph->engine; graph->engine=nullptr; throw; }
+    gpu_resident=graph.release(); // no shutdown destructor may release a live graph
+}
+void clearGpuEnvelope(RequestGraph& graph) {
+    graph.raw.str(""); graph.raw.clear();
+    graph.wav.clear(); graph.prompt.clear(); graph.languageSetting.clear();
+}
 jbyteArray bytes(JNIEnv* env,const std::string& data) {
     jbyteArray out=env->NewByteArray(static_cast<jsize>(data.size()));
     if (!out || env->ExceptionCheck()) return nullptr;
@@ -168,21 +191,25 @@ double prepare(JNIEnv* env,jstring config,jstring cache,int backend,jobject list
     if (!entry.entered) { throwFailure(env,"Reentrant native call rejected"); return -1; }
     try {
         std::lock_guard<std::mutex> lock(engine_mutex);
-        healthy(); EvictUnlessCommitted guard; last_report=nullptr;
+        healthy(); requireGpuWorker(); EvictUnlessCommitted guard; last_report=nullptr;
         if (env->ExceptionCheck()) return -1;
         if (backend!=0 && backend!=1) throw std::runtime_error("Unknown inference backend");
         const std::string c=utf(env,config),tmp=utf(env,cache);
         const auto configSettings=settings(tmp,backend==1);
         if ((backend==0 && resident && resident_config==c && resident_cache==tmp) ||
-            (backend==1 && recipe && recipe_config==c && recipe_cache==tmp)) { guard.committed=true; return 0; }
-        evict(); PhaseNotifier notifier(env,listener);
+            (backend==1 && gpu_resident && gpu_resident->config==c && gpu_resident->cache==tmp)) {
+            if (backend==1) gpuPrimary(gpu_resident->engine);
+            last_report=backend==1?GPU_REPORT:CPU_REPORT; guard.committed=true; return 0;
+        }
+        evict(); healthy(); PhaseNotifier notifier(env,listener);
         const auto begin=Clock::now(); notifier.phase(PHASE_MODEL_LOAD_STARTED);
         if (backend==1) {
-            GpuCall call(c,tmp);
-            if (!call.graph->engine->set_config(configSettings) || !call.graph->engine->load()) throw std::runtime_error("OpenCL preparation failed; select CPU");
-            freshState(call.graph->engine); gpuPrimary(call.graph->engine);
-            if (!call.close()) throw std::runtime_error(POISON_FAILURE);
-            recipe_config=c; recipe_cache=tmp; recipe=true; last_report=GPU_REPORT;
+            createGpuResident(c,tmp);
+            auto* engine=gpu_resident->engine;
+            if (!engine->set_config(configSettings) || !engine->load()) throw std::runtime_error("OpenCL preparation failed; select CPU");
+            freshState(engine); gpuPrimary(engine);
+            if (!LLM_ASR_COMPLETE_WORK(engine)) { gpu_resident->quarantine(); throw std::runtime_error(POISON_FAILURE); }
+            last_report=GPU_REPORT;
         } else {
             llm_asr_graph::inspectDeployment(c);
             std::unique_ptr<Llm> fresh(LLM_ASR_ENGINE_FACTORY(c));
@@ -190,7 +217,7 @@ double prepare(JNIEnv* env,jstring config,jstring cache,int backend,jobject list
             if (!fresh->set_config(configSettings) || !fresh->load()) throw std::runtime_error("Model preparation failed");
             freshState(fresh.get());
             if (LLM_ASR_PRIMARY(fresh.get())!=MNN_FORWARD_CPU) throw std::runtime_error("CPU actual primary mismatch");
-            resident=std::move(fresh); resident_config=c; resident_cache=tmp;
+            resident=std::move(fresh); resident_config=c; resident_cache=tmp; last_report=CPU_REPORT;
         }
         notifier.phase(PHASE_MODEL_LOAD_COMPLETED);
         if (env->ExceptionCheck()) return -1;
@@ -216,11 +243,13 @@ extern "C" JNIEXPORT jbyteArray JNICALL
 Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(JNIEnv* env,jclass) {
     NativeEntry entry;
     if (!entry.entered) { throwFailure(env,"Reentrant native call rejected"); return nullptr; }
-    try { std::lock_guard<std::mutex> lock(engine_mutex); healthy();
-        if (env->ExceptionCheck()) { evict(); return nullptr; }
-        if (!last_report) { evict(); throw std::runtime_error("Missing execution report"); }
+    try { std::lock_guard<std::mutex> lock(engine_mutex); healthy(); requireGpuWorker();
+        EvictUnlessCommitted guard;
+        if (env->ExceptionCheck()) return nullptr;
+        if (!last_report) throw std::runtime_error("Missing execution report");
         auto out=bytes(env,last_report);
-        if (!out || env->ExceptionCheck()) evict();
+        if (!out || env->ExceptionCheck()) return nullptr;
+        guard.committed=true;
         return out;
     } catch (...) { throwFailure(env,"Execution report unavailable"); return nullptr; }
 }
@@ -228,7 +257,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(JNIEnv* env,jclass) {
     NativeEntry entry;
     if (!entry.entered) { throwFailure(env,"Reentrant native call rejected"); return; }
-    try { std::lock_guard<std::mutex> lock(engine_mutex); healthy(); evict(); }
+    try { std::lock_guard<std::mutex> lock(engine_mutex); healthy(); requireGpuWorker(); evict(); healthy(); }
     catch (...) { throwFailure(env,"Native release unavailable; full process restart may be required"); }
 }
 extern "C" JNIEXPORT jbyteArray JNICALL
@@ -243,36 +272,40 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv
     if (!entry.entered) { throwFailure(env,"Reentrant native call rejected"); return nullptr; }
     try {
         std::lock_guard<std::mutex> lock(engine_mutex);
-        healthy(); std::ostringstream raw; EvictUnlessCommitted guard; last_report=nullptr;
+        healthy(); requireGpuWorker(); std::ostringstream raw; EvictUnlessCommitted guard; last_report=nullptr;
         if (env->ExceptionCheck()) return nullptr;
         const std::string c=utf(env,config),a=utf(env,wav),lang=utf(env,language),tmp=utf(env,cache);
         if (lang!="Chinese" && lang!="English" && lang!="auto") throw std::runtime_error("Invalid language");
-        const bool gpu=recipe && recipe_config==c && recipe_cache==tmp;
+        const bool gpu=gpu_resident && gpu_resident->config==c && gpu_resident->cache==tmp;
         if (!gpu && (!resident || resident_config!=c || resident_cache!=tmp)) throw std::runtime_error("Model not explicitly prepared");
         const std::string languageSetting="{\"asr_language\":\""+(lang=="auto"?std::string(""):lang)+"\"}";
         PhaseNotifier notifier(env,listener);
-        double load=0; std::unique_ptr<GpuCall> call;
-        Llm* engine=resident.get();
+        const double load=0;
+        Llm* engine=gpu?gpu_resident->engine:resident.get();
         std::ostream* stream=&raw;
         if (gpu) {
-            const auto loadBegin=Clock::now(); notifier.phase(PHASE_MODEL_LOAD_STARTED);
-            call.reset(new GpuCall(c,tmp)); engine=call->graph->engine;
-            call->graph->wav=a; call->graph->prompt="<audio>"+a+"</audio>"; call->graph->languageSetting=languageSetting;
-            if (!engine->set_config(settings(tmp,true)) || !engine->load()) throw std::runtime_error("OpenCL request load failed");
-            freshState(engine); gpuPrimary(engine);
-            load=std::chrono::duration<double>(Clock::now()-loadBegin).count();
-            notifier.phase(PHASE_MODEL_LOAD_COMPLETED); stream=&call->graph->raw;
+            gpu_resident->wav=a; gpu_resident->prompt="<audio>"+a+"</audio>";
+            gpu_resident->languageSetting=languageSetting;
+            gpuPrimary(engine); stream=&gpu_resident->raw;
         }
         if (!engine->set_config(languageSetting)) throw std::runtime_error("Language configuration failed");
         notifier.phase(PHASE_INFERENCE_STARTED);
         const auto begin=Clock::now();
-        LLM_ASR_RESPONSE(engine,gpu?call->graph->prompt:"<audio>"+a+"</audio>",stream);
+        LLM_ASR_RESPONSE(engine,gpu?gpu_resident->prompt:"<audio>"+a+"</audio>",stream);
         const auto done=Clock::now();
         const auto* ctx=engine->getContext();
         if (!ctx || ctx->status!=LlmStatus::NORMAL_FINISHED) throw std::runtime_error("Inference did not finish normally; use a shorter WAV");
         const auto generated=ctx->gen_seq_len;
-        const auto text=gpu?call->graph->raw.str():raw.str();
-        if (gpu) { gpuPrimary(engine); if (!call->close()) throw std::runtime_error(POISON_FAILURE); }
+        const auto text=gpu?gpu_resident->raw.str():raw.str();
+        if (gpu) {
+            gpuPrimary(engine);
+            const auto completion=LLM_ASR_COMPLETE_REQUEST(engine);
+            if (completion==Llm::AsrCompletion::UNCONFIRMED) {
+                gpu_resident->quarantine(); throw std::runtime_error(POISON_FAILURE);
+            }
+            if (completion!=Llm::AsrCompletion::COMPLETE) throw std::runtime_error("Native request cleanup failed");
+            clearGpuEnvelope(*gpu_resident);
+        }
         else {
             if (LLM_ASR_PRIMARY(resident.get())!=MNN_FORWARD_CPU) throw std::runtime_error("CPU actual primary mismatch");
             if (!resident->clearRequestState()) throw std::runtime_error("Native request cleanup failed");

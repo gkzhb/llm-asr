@@ -52,16 +52,16 @@ enum class InferenceBackend(@JvmField val code: Int, @JvmField val id: String) {
     class Report private constructor(@JvmField val requested: InferenceBackend,
         @JvmField val actualPrimary: InferenceBackend, @JvmField val disposed: Boolean) {
         fun status(): String = if (requested == CPU) "实际主运行时：CPU；驻留复用" else
-            "上次主运行时：OpenCL；CPU 音频编码；算子可能回退 CPU；实例已释放"
+            "实际主运行时：OpenCL；CPU 音频编码；算子可能回退 CPU；驻留复用"
         companion object {
             @JvmStatic fun parse(bytes: ByteArray?, expected: InferenceBackend): Report {
                 val text = when (expected) {
                     CPU -> "v1 cpu cpu cpu resident 0"
-                    OPENCL -> "v1 opencl opencl cpu oneshot 1"
+                    OPENCL -> "v1 opencl opencl cpu resident 0"
                 }
                 if (bytes == null || !bytes.contentEquals(text.toByteArray(StandardCharsets.US_ASCII)))
                     throw IOException("推理运行时报告无效；OpenCL 不可用或实际主运行时不符，请选择 CPU")
-                return Report(expected, expected, expected == OPENCL)
+                return Report(expected, expected, false)
             }
         }
     }

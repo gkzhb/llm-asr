@@ -1,5 +1,21 @@
 # P1-A 本地分层验证契约
 
+## clq source-lock / canonical configure-only 身份门槛
+
+本阶段精确采纳 source-lock `156c7ef3…`，使用正式 `scripts/prepare-native-sources.py --output .work/clq-native/sources` 与 `--check` 从固定缓存重新准备，核完整 MNN `6ea2fd5d…`/KleidiAI、9037文件及18已审成员；不是复制 bootstrap 准备结果。随后 `.work/clq-native/canonical-build` 只做原生产 CMake clause 配置、FileAPI/compile_commands 和必要 JNI header/object，派生真实 `(target,source,language)` 双射与有序 argv/outputID/完整输入闭包提案。main object-inventory/baseline 尚未采纳，因此 approved-root pin 拒绝属已知后置门槛；不伪称全部 validator/object compile 或最终 native/APK 通过。
+
+`native_sources_test.py` ordinary/-O 直接调用生产 locator，临时空 key fixture 覆盖仅 `.work/lz8-native/sources`、`.work/clq-native/sources` 两固定布局、pin-before-parse、错 namespace/suffix/nesting/flag/symlink/缺失/常规 stat，禁止打开 fixture key 内容，更不访问真实 key。默认 flag0/空和原目录语义保持。
+
+已完成匹配 ABI host、CPU 合成图、受控 JNI bridge24及 bootstrap Android 全TU/JNI，不等于实际 GPU/模型验收。bridge 尚无独立 GPU thread mismatch 或 execution-report alloc/copy 故障案例，CPU thread-serial 不作 GPU affinity 已测证据；这些明确 NOT RUN。GEMM job candidates 持有 Program/string/params，FAST及默认 Session_Backend_Fix 仅限定源码可达性，不作所有模式寿命证明。旧证据不回写；后续 canonical 实际编译、profile/baseline/native身份、产品链接/full/APK/提交另门槛。
+
+## clq 当前定向验证边界（源码阶段快照）
+
+先用冻结旧生产ImePanelGeometry编译0、phone/tablet分别精确runtime AssertionError/IllegalStateException目标红锁定零移动余量，再验证当前实际Service/controller/geometry/window生产路径及compiled mutants/restores。主UI旧17项契约按用户删叉/单主键迁移：cancel/owner/迟到结果转由实际返回/隐藏路径触发，Enter9项、poison、48dp、工具/Main导航等门槛不删；新同Button START/STOP/WAIT/RECOVER和底部fixedfooter/二维compact/multi-pointer/RTL/region/busy安全须行为断言。host树/layout参数断言不是Android测量结果；SDK35全维护Java/Kotlin编译另记。
+
+`tests/native_gpu_resident_test.py --bounded-source REVIEWED_MEMBER_ROOT --evidence-dir NEW_DIR`显式消费有界已审生产成员，编译同一非终结/最终队列例程与KV helper，不链接MNN旧ABI库、不读模型、不load驱动。`native_backend_isolation_test.py`额外显式bounded-source模式保留既有terminal/cache故障负例；普通默认仍要求批准源码根。新的真实Runtime/Llm ABI、tensor寿命与JNI native集成测试必须等待fresh matching-source/libs，不把控制port通过冒充这些门槛。
+
+本阶段Nix cache-only、有限owned runner/原compile-JVM预算及单heavy lease；不得prepare完整vendor/配置库编译、改pins/版本、full/APK/提交或读设备/模型/私人音频。所有当前结果以本批implementation证据和终态为准；下文冻结历史保持。新源码与旧14pin预期不一致不是自动刷SHA许可。
+
 ## llm-asr-wdb OpenCL cache 路径 targeted（非 APK 交付）
 
 可信 `Context.cacheDir` 祖先允许 Android 风格规范路径别名；其下 `model-variants`、content key 与 `opencl-v1` 仍为不可信 managed children，逐层拒绝 symlink、非目录、越界与创建失败。OpenCL 的 prepare / request cachePath 使用相同 canonical spelling，CPU 保留原路径/驻留行为，不迁移或递归删除缓存、不重导模型。

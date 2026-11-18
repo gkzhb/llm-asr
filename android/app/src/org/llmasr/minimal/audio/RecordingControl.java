@@ -40,6 +40,7 @@ public final class RecordingControl {
         stopped = true;
         return true;
     }
+    public final synchronized boolean started() { return started; }
     public final synchronized boolean stopped() { return stopped; }
     public final synchronized boolean cancelled() { return cancelled; }
     public final synchronized boolean released() { return released; }

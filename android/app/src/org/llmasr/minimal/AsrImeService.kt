@@ -43,8 +43,8 @@ class AsrImeService : InputMethodService() {
     private var status: TextView? = null
     private var preview: TextView? = null
     private var record: Button? = null
-    private var stop: Button? = null
-    private var cancel: Button? = null
+    private data class RecoveryTicket(val field: String, val generation: Long)
+    private var recovery: RecoveryTicket? = null
     private var commit: Button? = null
     private var enter: Button? = null
     private var inputView: View? = null
@@ -78,12 +78,7 @@ class AsrImeService : InputMethodService() {
         inputViewGeneration++; inputView = null
         panelWindow?.detach()
         val root = LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL)
-        val header = LinearLayout(ui); root.addView(header, LinearLayout.LayoutParams(-1, dp(64)))
-        val dragHandle = TextView(ui).apply {
-            text = "拖动语音面板"; contentDescription = "拖动悬浮输入法，可使用无障碍移动操作"
-            minimumHeight = dp(48); gravity = android.view.Gravity.CENTER; isFocusable = true
-        }
-        header.addView(dragHandle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val header = LinearLayout(ui); root.addView(header, LinearLayout.LayoutParams(-1, dp(org.llmasr.minimal.ime.ImePanelGeometry.HEADER_DP)))
         floatButton = button(header, "悬浮", "悬浮输入法", Icon.FLOAT) { panelWindow?.toggle() }
         val body = LinearLayout(ui); body.orientation = LinearLayout.VERTICAL
         val bodyScroll = ScrollView(ui); bodyScroll.isFillViewport = true; bodyScroll.addView(body)
@@ -98,11 +93,9 @@ class AsrImeService : InputMethodService() {
         language = Spinner(ui)
         language!!.setAdapter(ArrayAdapter<String>(ui, android.R.layout.simple_spinner_dropdown_item, arrayOf("Chinese", "English", "auto")))
         body.addView(language)
-        val row = LinearLayout(ui); root.addView(row, LinearLayout.LayoutParams(-1, dp(64)))
+        val row = LinearLayout(ui); root.addView(row, LinearLayout.LayoutParams(-1, dp(org.llmasr.minimal.ime.ImePanelGeometry.PRIMARY_DP)))
         language!!.setMinimumHeight(dp(48)); language!!.contentDescription = "转写语言"; language!!.tooltipText = "转写语言"
-        record = button(row, "", "开始录音", Icon.MIC, this::startRecording)
-        stop = button(row, "", "停止录音并转写", Icon.STOP) { if (controller != null) controller!!.stop(); render() }
-        cancel = button(row, "", "重新开始会话", Icon.CROSS, this::restartSession)
+        record = button(row, "", "开始录音", Icon.MIC) {}
         commit = button(row, "", "输入预览文本", Icon.CHECK, this::commitPreview)
         enter = button(row, "回车", "插入换行", Icon.ENTER) {}
         val tools = LinearLayout(ui); tools.setPadding(0, dp(8), 0, 0); body.addView(tools)
@@ -114,6 +107,14 @@ class AsrImeService : InputMethodService() {
         historyScroll = ScrollView(ui); historyScroll!!.addView(historyPanel)
         body.addView(historyScroll, LinearLayout.LayoutParams(-1, dp(160)))
         closeHistory()
+        val footer = LinearLayout(ui); footer.gravity = android.view.Gravity.CENTER
+        root.addView(footer, LinearLayout.LayoutParams(-1, dp(org.llmasr.minimal.ime.ImePanelGeometry.FOOTER_DP)))
+        val dragHandle = TextView(ui).apply {
+            text = "拖动语音面板"; contentDescription = "拖动悬浮输入法，可使用无障碍移动操作"
+            minimumHeight = dp(48); minimumWidth = dp(48)
+            gravity = android.view.Gravity.CENTER; isFocusable = true
+        }
+        footer.addView(dragHandle, LinearLayout.LayoutParams(dp(160), dp(48)))
         val platformWindow = window.window
         if (platformWindow != null && panelWindow == null) panelWindow = org.llmasr.minimal.platform.ImePanelWindow(platformWindow, panelGeometry, Runnable { render() })
         val stage = panelWindow?.attach(root, dragHandle) ?: root
@@ -151,20 +152,24 @@ class AsrImeService : InputMethodService() {
         super.onConfigurationChanged(configuration)
     }
     private fun leaveForExternalUi(launch: Runnable) {
-        visible = false; session = null
+        val field = currentInputEditorInfo?.let { key(it) }
+        visible = false; session = null; recovery = null
         if (controller != null) controller!!.leaveForExternalUi({ requestHideSelf(0) }, launch)
         else {
             try { requestHideSelf(0) } catch (ignored: RuntimeException) { /* Best-effort hide; still attempt the user action. */ }
             try { launch.run() } catch (ignored: RuntimeException) {}
         }
+        recovery = field?.let { RecoveryTicket(it, inputViewGeneration) }
         render()
     }
     private fun returnToPreviousInputMethod() {
+        val field = currentInputEditorInfo?.let { key(it) }
         visible = false; invalidate() // Return invalidates without clearing platform show intent.
         try {
             val accepted = try { switchToPreviousInputMethod() } catch (ignored: RuntimeException) { false }
             if (!accepted) showKeyboardPicker()
         } catch (ignored: RuntimeException) { /* Preserve the external-action boundary, including an unavailable picker hint. */ }
+        recovery = field?.let { RecoveryTicket(it, inputViewGeneration) }
         render()
     }
     private fun showKeyboardPicker() {
@@ -174,9 +179,40 @@ class AsrImeService : InputMethodService() {
         } catch (ignored: RuntimeException) { /* Do not expose platform/editor exception details. */ }
         Toast.makeText(this, "暂时无法切换，请使用系统输入法选择入口。", Toast.LENGTH_SHORT).show()
     }
+    private fun recoverable(): Boolean {
+        val ticket = recovery ?: return false
+        val info = currentInputEditorInfo ?: return false
+        return alive && controller != null && controller?.busy() == false && isInputViewShown &&
+            ticket.generation == inputViewGeneration && ticket.field == key(info) &&
+            !ImeFieldPolicy.isSensitive(info.inputType, info.imeOptions)
+    }
     private fun restartSession() {
-        if (!alive || controller == null || !isInputViewShown || currentInputEditorInfo == null) return
-        visible = true; renewSession(); render()
+        if (!recoverable()) return
+        recovery = null
+        visible = true; renewSession(); render() // This explicit tap never records.
+    }
+    private fun bindPrimary(action: ImeController.PrimaryAction, canRecover: Boolean) {
+        val view = record ?: return
+        val generation = inputViewGeneration
+        val expected = session
+        val revision = expected?.revision()
+        val ticket = recovery
+        view.setOnClickListener {
+            if (!alive || inputViewGeneration != generation || session !== expected ||
+                inputView?.isAttachedToWindow != true || !view.isAttachedToWindow || !isInputViewShown) return@setOnClickListener
+            val current = controller?.presentation()
+            if (expected?.revision() != revision || session !== expected) return@setOnClickListener
+            if (canRecover && recovery === ticket && recoverable() && current?.busy == false) restartSession()
+            else if (eligible() && current?.primary == action) when (action) {
+                ImeController.PrimaryAction.START -> startRecording()
+                ImeController.PrimaryAction.STOP -> { controller?.stop(); render() }
+                else -> Unit
+            }
+        }
+    }
+    private fun primaryIcon(icon: Icon) {
+        val drawable = ActionIcon(icon); drawable.setBounds(0, 0, dp(24), dp(24))
+        record?.setCompoundDrawables(null, drawable, null, null)
     }
     private fun dp(n: Int): Int = (n * resources.displayMetrics.density + 0.5f).toInt()
     private fun semantics(button: Button, description: String) { button.contentDescription = description; button.tooltipText = description }
@@ -225,7 +261,7 @@ class AsrImeService : InputMethodService() {
         override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
         @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
-    private fun invalidate() { panelWindow?.cancelGesture(); closeHistory(); rerecordFor = null; if (controller != null) controller!!.invalidate(); session = null }
+    private fun invalidate() { recovery = null; panelWindow?.cancelGesture(); closeHistory(); rerecordFor = null; if (controller != null) controller!!.invalidate(); session = null }
     private fun renewSession() {
         invalidate()
         val info = currentInputEditorInfo
@@ -257,7 +293,9 @@ class AsrImeService : InputMethodService() {
         return alive && visible && session != null && session!!.valid() && info != null && session!!.fieldKey!!.equals(key(info)) && !ImeFieldPolicy.isSensitive(info.inputType, info.imeOptions)
     }
     private fun startRecording() {
-        if (!eligible() || !isInputViewShown || !permitted() || graph?.modelAccess() == null) { render(); return }
+        if (!eligible() || !isInputViewShown || !permitted() || graph?.modelAccess() == null ||
+            graph?.coordinator()?.isPoisoned() == true || graph?.modelAccess()?.settingsStatus()?.isNotEmpty() == true ||
+            controller?.presentation()?.primary != ImeController.PrimaryAction.START) { render(); return }
         closeHistory()
         val expected = session!!
         if (expected.preview().isNotEmpty() && rerecordFor !== expected) {
@@ -311,15 +349,20 @@ class AsrImeService : InputMethodService() {
         val allowed = eligible()
         if (!allowed || !isInputViewShown || controller?.busy() == true) closeHistory()
         historyButton?.isEnabled = allowed && isInputViewShown && controller?.busy() == false
+        recovery?.let { ticket ->
+            val info = currentInputEditorInfo
+            if (!alive || !isInputViewShown || info == null || key(info) != ticket.field ||
+                ticket.generation != inputViewGeneration || ImeFieldPolicy.isSensitive(info.inputType, info.imeOptions)) recovery = null
+        }
         val presentation = controller?.presentation(); val busy = presentation?.busy == true
         val wired = graph?.modelAccess() != null
         val state = presentation?.state ?: ImeController.UiState.UNAVAILABLE
         if (!allowed || !permitted() || !isInputViewShown || busy || presentation?.hasPreview != true || rerecordFor !== session) rerecordFor = null
         val confirmRerecord = rerecordFor != null
         val stage = if (confirmRerecord) "丢弃此预览并重录？再次点麦克风确认；点勾保留并输入。" else when (state) {
-            ImeController.UiState.PREPARING -> "准备模型 · 录音结束后等待转写"
+            ImeController.UiState.PREPARING -> "准备或等待收尾 · 可返回上一键盘 / 收起键盘丢弃"
             ImeController.UiState.RECORDING -> "录音中 · 最长30秒"
-            ImeController.UiState.TRANSCRIBING -> if (presentation?.discarded == true) "结果已丢弃，转写继续" else "转写中，完成后预览"
+            ImeController.UiState.TRANSCRIBING -> if (presentation?.discarded == true) "结果已丢弃，转写继续" else "转写中，完成后预览；返回上一键盘 / 收起键盘可丢弃"
             ImeController.UiState.CANCELLING -> "正在取消，等待收尾"
             ImeController.UiState.ERROR -> "失败，请检查原因后重试"
             ImeController.UiState.OTHER_BUSY -> "应用或上一会话处理中"
@@ -328,23 +371,28 @@ class AsrImeService : InputMethodService() {
         val poisoned = graph?.coordinator()?.isPoisoned() == true
         val settingsUncertain = graph?.modelAccess()?.settingsStatus().orEmpty()
         status!!.setText(if (poisoned) graph!!.coordinator()!!.poisonStatus() else if (settingsUncertain.isNotEmpty()) settingsUncertain else if (controller == null) setupError else if (presentation?.ownsTask == true) stage + (if (allowed && presentation.detail.isNotEmpty()) "\n" + presentation.detail else "")
+            else if (recoverable()) "旧会话已作废。点「重新开始会话」仅建立空会话，再点录音开始。"
             else if (!allowed) "此输入框不可录音，请切换到普通输入框。"
             else if (!permitted()) "请在App授权麦克风；授权不开始录音。"
             else if (state != ImeController.UiState.ERROR && !wired) "模型管理不可用，请打开App检查安装。"
             else stage + (if (presentation?.detail?.isNotEmpty() == true) "\n" + presentation.detail else ""))
         preview!!.setText(if (allowed) session!!.preview() else "")
-        record!!.setEnabled(!poisoned && settingsUncertain.isEmpty() && allowed && isInputViewShown && permitted() && !busy && wired)
-        stop!!.setEnabled(allowed && state == ImeController.UiState.RECORDING && controller!!.capturing())
-        cancel!!.setEnabled(alive && controller != null && state != ImeController.UiState.CANCELLING)
+        val primary = presentation?.primary ?: ImeController.PrimaryAction.UNAVAILABLE
+        val canRecover = !poisoned && settingsUncertain.isEmpty() && recoverable()
+        val canStart = !poisoned && settingsUncertain.isEmpty() && allowed && isInputViewShown && permitted() && !busy && wired
+        record!!.setEnabled(canRecover || (allowed && isInputViewShown && primary == ImeController.PrimaryAction.STOP) ||
+            (primary == ImeController.PrimaryAction.START && canStart))
+        primaryIcon(if (primary == ImeController.PrimaryAction.STOP) Icon.STOP else Icon.MIC)
+        bindPrimary(primary, canRecover)
         commit!!.setEnabled(!poisoned && allowed && !busy && presentation?.hasPreview == true)
-        semantics(record!!, if (confirmRerecord) "确认丢弃预览并录音" else if (state == ImeController.UiState.ERROR) "重试录音" else if (presentation?.hasPreview == true) "重新录音" else "开始录音")
-        semantics(cancel!!, when (state) {
-            ImeController.UiState.PREPARING -> "取消准备并丢弃"
-            ImeController.UiState.RECORDING -> "取消录音并丢弃"
-            ImeController.UiState.TRANSCRIBING -> "丢弃本次结果，转写继续"
-            ImeController.UiState.CANCELLING -> "正在取消，等待任务释放"
-            ImeController.UiState.ERROR -> "清除失败并重新开始"
-            else -> if (presentation?.hasPreview == true) "丢弃预览" else "重新开始会话"
+        semantics(record!!, when {
+            canRecover -> "重新开始会话"
+            primary == ImeController.PrimaryAction.STOP -> "停止录音并转写"
+            primary == ImeController.PrimaryAction.WAIT -> "正在处理，请等待；返回上一键盘可丢弃"
+            confirmRerecord -> "确认丢弃预览并录音"
+            state == ImeController.UiState.ERROR -> "重试录音"
+            presentation?.hasPreview == true -> "重新录音"
+            else -> "开始录音"
         })
         language!!.setEnabled(!busy)
     }

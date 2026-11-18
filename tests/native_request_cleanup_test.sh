@@ -15,6 +15,8 @@ if mode not in ['--build','--prebuilt']:raise ValueError('explicit mode required
 out.mkdir(parents=True,exist_ok=False);sys.path.insert(0,str(R/'tests'))
 from mixed_compiler_lifecycle import run
 spec=importlib.util.spec_from_file_location('native_sources',R/'scripts/prepare-native-sources.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.validate(source.parent)
+if 'completeAsrRequest' not in (source/'transformers/llm/engine/include/llm/llm.hpp').read_text():
+ raise ValueError('fresh resident ABI sources required; old14 host artifacts cannot validate this candidate')
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def execute(label,argv,seconds):
  r=run(argv,out,label,seconds)

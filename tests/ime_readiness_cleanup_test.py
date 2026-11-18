@@ -39,7 +39,7 @@ def case(module, *, primary=None, ledger='valid', restore_failure=None, probe_fa
         stdlib = root / 'lib/kotlin-stdlib.jar'
         stdlib.parent.mkdir(); stdlib.write_bytes(b'fake-stdlib')
         target = root / 'evidence/AsrImeService.kt'
-        original = (b' && !busy && wired)\n'
+        original = (b' && !busy && wired\n'
                     b'service.isInputViewShown && service.permitted()\n'
                     b'stage + (if (allowed && presentation.detail.isNotEmpty()) "\\n" + presentation.detail else "")\n')
         calls = []

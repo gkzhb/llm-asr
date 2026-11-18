@@ -138,7 +138,7 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         geometry.viewport(bounds, stage.resources.displayMetrics.density)
         if (!geometry.floating && !geometry.toggle()) {
             requestedFloat = false; configure(); changed.run()
-            android.widget.Toast.makeText(stage.context, "窗口太小，已恢复停靠输入法。", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(stage.context, "窗口不足以双向移动，已恢复停靠输入法。", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         applyPlacement()
@@ -161,7 +161,9 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         if (!current(token) || !requestedFloat || !geometry.floating) return false
         val index = event.actionIndex
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> return geometry.down(event.getPointerId(index), event.rawX, event.rawY)
+            // Keep both axes in screen coordinates: footer-local coordinates move
+            // with the translated panel and must never feed the drag delta.
+            MotionEvent.ACTION_DOWN -> return geometry.down(event.getPointerId(index), event.getRawX(index), event.getRawY(index))
             MotionEvent.ACTION_MOVE -> {
                 val activeIndex = event.findPointerIndex(geometry.activePointer)
                 if (activeIndex < 0) geometry.cancelDrag()

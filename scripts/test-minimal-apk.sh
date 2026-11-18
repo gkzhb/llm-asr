@@ -202,6 +202,10 @@ timeout 1200 python3 -B tests/backend_settings_activity_test.py --evidence-dir "
 timeout 1200 python3 -O tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-optimized"
 timeout 1200 python3 -B tests/native_backend_isolation_test.py --evidence-dir "$backend_evidence/terminal-ordinary"
 timeout 1200 python3 -O tests/native_backend_isolation_test.py --evidence-dir "$backend_evidence/terminal-optimized"
+# Requires separately adopted fresh source/ABI; never silently substitutes old14.
+resident_source=$(python3 scripts/prepare-native-sources.py --print-approved-root)
+timeout 1200 python3 -B tests/native_gpu_resident_test.py --bounded-source "$resident_source/mnn" --evidence-dir "$backend_evidence/resident-ordinary"
+timeout 1200 python3 -O tests/native_gpu_resident_test.py --bounded-source "$resident_source/mnn" --evidence-dir "$backend_evidence/resident-optimized"
 timeout 60 python3 -B tests/native_backend_closure_test.py --evidence-dir "$backend_evidence/closure-ordinary"
 timeout 60 python3 -O tests/native_backend_closure_test.py --evidence-dir "$backend_evidence/closure-optimized"
 run MinimalApkTest bench/audio/zh-original.wav

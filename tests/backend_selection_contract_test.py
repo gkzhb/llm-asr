@@ -71,12 +71,12 @@ object BackendContracts {
   try { residency.prepare("g","c","k",InferenceBackend.OPENCL){} }
   catch(unexpected:IOException) { throw AssertionError("backend identity must invalidate prepared execution") }
   need(prepares==2 && released==1,"backend identity must invalidate prepared execution")
-  need(residency.snapshot().state==ModelResidency.State.PREPARED,"one-shot recipe must not claim resident")
+  need(residency.snapshot().state==ModelResidency.State.LOADED,"OpenCL loaded graph ready")
   val token=residency.enter("g"); residency.finish(token,true)
-  need(residency.snapshot().state==ModelResidency.State.PREPARED,"one-shot success returns PREPARED")
-  val report=InferenceBackend.Report.parse("v1 opencl opencl cpu oneshot 1".toByteArray(),InferenceBackend.OPENCL)
-  need(report.disposed && report.actualPrimary==InferenceBackend.OPENCL,"finite actual report")
-  for(bad in listOf("v1 opencl cpu cpu oneshot 1","v1 opencl opencl cpu resident 0","private/path")) {
+  need(residency.snapshot().state==ModelResidency.State.LOADED,"OpenCL success retains loaded graph")
+  val report=InferenceBackend.Report.parse("v1 opencl opencl cpu resident 0".toByteArray(),InferenceBackend.OPENCL)
+  need(!report.disposed && report.actualPrimary==InferenceBackend.OPENCL,"finite actual resident report")
+  for(bad in listOf("v1 opencl cpu cpu resident 0","v1 opencl opencl cpu oneshot 1","private/path")) {
    var rejected=false
    try {InferenceBackend.Report.parse(bad.toByteArray(),InferenceBackend.OPENCL)}catch(expected:IOException){rejected=true}
    need(rejected,"malformed or CPU actual must reject GPU success")
@@ -162,7 +162,7 @@ object BackendContracts {
   val broken=InferenceBackend.Settings(BrokenStore());broken.load();need(broken.snapshot().backend==InferenceBackend.CPU&&broken.snapshot().warning,"read failure defaults CPU with warning")
   try {broken.change(InferenceBackend.OPENCL){}}catch(expected:IOException){}
   need(broken.snapshot().backend==InferenceBackend.CPU && broken.snapshot().persistenceUncertain,"throwing persistence blocks without claiming durable rollback")
-  println("PASS production backend settings/identity/PREPARED/report/poison")
+  println("PASS production backend settings/identity/LOADED/report/poison")
  }
 }
 '''

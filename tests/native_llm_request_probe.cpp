@@ -74,6 +74,10 @@ struct RequestCleanupProbe {
   l.mContext->os=&stream;require(!l.clearRequestState(),"UNLOADED_PUBLIC_API_ACCEPTED");require(l.mContext->os==nullptr,"REJECT_STREAM_RETAINED");
   l.mContext->status=LlmStatus::NORMAL_FINISHED;l.mContext->os=&stream;
   require(!l.clearRequestState(),"SYNTHETIC_STATUS_FAKED_LOADED_SUCCESS");require(l.mContext->os==nullptr,"REJECT_STREAM_RETAINED");
+  l.set_config(R"({"backend_type":"opencl","thread_num":16,"async":false,"mllm":{"backend_type":"cpu","thread_num":2}})");
+  require(l.supportsRequestCleanup(),"BOUNDED_OPENCL_PROFILE_REJECTED");
+  require(!l.completeAsrWork(),"UNLOADED_GPU_WORK_FALSE_SUCCESS");
+  require(l.completeAsrRequest()==Llm::AsrCompletion::UNCONFIRMED,"UNLOADED_GPU_REQUEST_FALSE_SUCCESS");
   l.set_config(R"({"async":true})");require(!l.clearRequestState(),"UNSUPPORTED_PROFILE_ACCEPTED");
  }
 };}}

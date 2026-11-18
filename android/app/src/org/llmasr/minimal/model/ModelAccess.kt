@@ -19,7 +19,7 @@ class ModelAccess @JvmOverloads constructor(private val repository: ModelReposit
         requestRelease(); release()
     }
     fun poison() { residency?.poison() }
-    fun loadsPerRequest(): Boolean = executionSelection().backend == InferenceBackend.OPENCL
+    fun loadsPerRequest(): Boolean = false // Both supported backends retain their loaded graph.
     private constructor(catalog: ModelCatalog, residency: ModelResidency) : this(null, null, residency) { this.catalog = catalog }
     companion object {
         @JvmStatic fun forCatalog(catalog: ModelCatalog, residency: ModelResidency): ModelAccess = ModelAccess(catalog, residency)
@@ -163,11 +163,12 @@ class ModelAccess @JvmOverloads constructor(private val repository: ModelReposit
     @Throws(Exception::class)
     fun loadForCapture(control: PreparationControl, config: String, cache: String, progress: (String) -> Unit) {
         if (control.cancelled()) throw CancellationException()
-        progress(if (loadsPerRequest()) "正在探测 OpenCL 并准备配方；CPU 音频、算子可能回退 CPU，每次请求重新加载，取消等待实际收尾……" else "正在加载 / 复用 CPU 模型到内存；录音可先停止，取消等待实际收尾……")
+        progress(if (executionBackend() == InferenceBackend.OPENCL) "正在加载 / 复用 OpenCL 驻留模型；CPU 音频、算子可能回退 CPU，取消等待实际收尾……" else "正在加载 / 复用 CPU 模型到内存；录音可先停止，取消等待实际收尾……")
         if (control.cancelled()) throw CancellationException()
         prepare(config, cache) // Native stays on the sole shared worker.
         if (control.cancelled()) {
-            if (loadsPerRequest()) { requestRelease(); release() }
+            // Cancellation still evicts GPU preparation, independently of warm-load policy.
+            if (executionBackend() == InferenceBackend.OPENCL) { requestRelease(); release() }
             throw CancellationException()
         }
         requireResidentReady()

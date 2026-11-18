@@ -312,7 +312,7 @@ public void removeAllViews(){children.clear();}public int getChildCount(){return
 public static class LayoutParams {public int width,height;public LayoutParams(int w,int h){width=w;height=h;}}
 }'''
     result['android/widget/LinearLayout.java'] = '''package android.widget;public class LinearLayout extends android.view.ViewGroup {
-public static final int VERTICAL=1;public int orientation;public LinearLayout(android.content.Context c){super(c);}public void setOrientation(int n){orientation=n;}public int getOrientation(){return orientation;}
+public static final int VERTICAL=1;public int orientation,gravity;public void setGravity(int n){gravity=n;}public int getGravity(){return gravity;}public LinearLayout(android.content.Context c){super(c);}public void setOrientation(int n){orientation=n;}public int getOrientation(){return orientation;}
 public static class LayoutParams extends android.view.ViewGroup.LayoutParams {public float weight;public LayoutParams(int w,int h){super(w,h);}public LayoutParams(int w,int h,float f){super(w,h);weight=f;}}}'''
     result['android/widget/ScrollView.java'] = '''package android.widget;public class ScrollView extends android.view.ViewGroup {
 public boolean fill;public ScrollView(android.content.Context c){super(c);}public void setFillViewport(boolean b){fill=b;}public boolean isFillViewport(){return fill;}public boolean fullScroll(int n){return true;}}'''
@@ -575,7 +575,7 @@ def ime_return_suite(directory):
         ('ImeController', 'ime-hide',
          'try { hide!!.run() } catch (ignored: RuntimeException) { /* Best-effort hide must not suppress the explicit action. */ }',
          'hide!!.run()', 'hide failure must not suppress external attempt'),
-        ('AsrImeService', 'ime-restart', 'cancel!!.setEnabled(alive && controller != null && state != ImeController.UiState.CANCELLING)', 'cancel!!.setEnabled(allowed)',
+        ('AsrImeService', 'ime-restart', 'val canRecover = !poisoned && settingsUncertain.isEmpty() && recoverable()', 'val canRecover = false',
          'visible failed switch must allow manual fresh restart'),
     ]
     primary = None
@@ -666,7 +666,7 @@ def ime_model_ready_suite(directory, service_source=None, expect_red=False, muta
                     'readiness not exact behavioral red ' + label + '\n' + result.stderr.decode())
 
     mutations = [
-        ('proof-only-render', ' && !busy && wired)', ' && !busy && wired && graph?.readiness()?.snapshot()?.ready() == true)',
+        ('proof-only-render', ' && !busy && wired\n', ' && !busy && wired && graph?.readiness()?.snapshot()?.ready() == true\n',
          'first-use record must be enabled without proof or resident'),
         ('stale-click-admission', 'service.isInputViewShown && service.permitted()', 'true',
          'permission change during prepare must prevent publication'),

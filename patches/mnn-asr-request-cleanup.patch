@@ -1,6 +1,9 @@
+diff --git a/transformers/llm/engine/include/llm/llm.hpp b/transformers/llm/engine/include/llm/llm.hpp
 --- a/transformers/llm/engine/include/llm/llm.hpp
 +++ b/transformers/llm/engine/include/llm/llm.hpp
-@@ -170,6 +170,8 @@
+@@ -168,10 +168,12 @@
+     virtual Express::VARP embedding(const std::vector<int>& input_ids);
+     virtual int sample(Express::VARP logits, int offset = 0, int size = 0);
      std::vector<Express::VARP> getOutputs() const;
      int getOutputIndex(const std::string& name) const;
      void reset();
@@ -9,9 +12,13 @@
      void tuning(TuneType type, std::vector<int> candidates);
      virtual std::vector<Express::VARP> forwardRaw(Express::VARP hiddenState, Express::VARP mask, Express::VARP inputPos, Express::VARPS extraArgs = {});
      Express::VARP forward(const std::vector<int>& input_ids, bool is_prefill = true);
-@@ -224,6 +226,9 @@
+     Express::VARP forward(MNN::Express::VARP input_embeds);
+     void switchMode(Stage stage);
+@@ -222,10 +224,13 @@
+     virtual void generateWavform() {}
+     virtual bool generateTTS(const std::string& text, const std::string& language = "english", int max_new_tokens = -1,
                               const std::string& ref_audio = "");
-
+ 
  protected:
 +    friend struct RequestCleanupProbe;
 +    bool clearRequestStateFields();
@@ -19,16 +26,24 @@
      void setChatTemplate();
      void initRuntime();
      void setRuntimeHint(std::shared_ptr<Express::Executor::RuntimeManager> &rtg, bool mllm = false);
+     std::shared_ptr<LlmContext> mContext;
+     std::shared_ptr<KVMeta> mMeta;
+diff --git a/transformers/llm/engine/src/llm.cpp b/transformers/llm/engine/src/llm.cpp
 --- a/transformers/llm/engine/src/llm.cpp
 +++ b/transformers/llm/engine/src/llm.cpp
-@@ -855,6 +855,98 @@
+@@ -853,10 +853,105 @@
+         MNN_ASSERT(logits->getInfo()->size >= offset + size);
+         logits = _Const(logits->readMap<float>() + offset, {size}, NHWC, halide_type_of<float>());
      }
      auto token_id = mSampler->sample(logits);
      return token_id;
 +}
 +
 +bool Llm::supportsRequestCleanup() const {
-+    return mConfig && mConfig->backend_type() == "cpu" && mConfig->thread_num() == 2 &&
++    const bool cpu = mConfig && mConfig->backend_type() == "cpu" && mConfig->thread_num() == 2;
++    const bool gpu = mConfig && mConfig->backend_type() == "opencl" && mConfig->thread_num() == 16 &&
++        mConfig->backend_type(true) == "cpu" && mConfig->thread_num(true) == 2;
++    return (cpu || gpu) &&
 +        !mAsync && !mConfig->config_.value("async", true) &&
 +        mConfig->sampler_type() == "greedy" && mConfig->max_new_tokens() == 128 &&
 +        !mConfig->reuse_kv() && !mConfig->prompt_cache() &&
@@ -118,11 +133,16 @@
 +    mContext->status = LlmStatus::RUNNING;
 +    return true;
  }
-
+ 
  void Llm::reset() {
+     {
+         std::lock_guard<std::mutex> _l(mContext->mutex);
+diff --git a/transformers/llm/engine/src/omni.hpp b/transformers/llm/engine/src/omni.hpp
 --- a/transformers/llm/engine/src/omni.hpp
 +++ b/transformers/llm/engine/src/omni.hpp
-@@ -188,6 +188,7 @@
+@@ -186,10 +186,11 @@
+     ~Omni() {
+         mVisionModule.reset();
          mAudioModule.reset();
      }
      virtual bool load() override;
@@ -130,18 +150,27 @@
      virtual std::vector<Express::VARP> forwardRaw(Express::VARP hiddenState, Express::VARP mask, Express::VARP inputPos,
                                                    Express::VARPS extraArgs = {}) override;
      virtual std::vector<int> tokenizer_encode(const std::string& query) override;
-@@ -212,6 +213,8 @@
+     virtual std::vector<int> tokenizer_encode(const MultimodalPrompt& multimodal_input) override;
+     virtual Express::VARP embedding(const std::vector<int>& input_ids) override;
+@@ -210,10 +211,12 @@
+     std::vector<int> hunyuanVisionProcess(VARP image);
+     std::vector<int> gemma4VisionProcess(VARP image);
      std::vector<int> qwenVideoProcess(const std::vector<VARP>& frames, const std::vector<float>& timestamps);
-
+ 
  private:
 +    friend struct RequestCleanupProbe;
 +    bool clearOmniRequestFields();
      bool initProcessorRuntime();
      int mVisionHeight = 448, mVisionWidth = 448, mVisionStart = 151857, mVisionEnd = 151858, mVisionPad = 151859,
          mAudioPad = 151646, mAudioStart = -1, mAudioEnd = -1, mVideoPad = -1;
+     int mVisionGlobal = 49152;
+     int mVisionSizeUnit = 1, mVisionMaxSize = 2048;
+diff --git a/transformers/llm/engine/src/omni.cpp b/transformers/llm/engine/src/omni.cpp
 --- a/transformers/llm/engine/src/omni.cpp
 +++ b/transformers/llm/engine/src/omni.cpp
-@@ -478,6 +478,33 @@
+@@ -476,10 +476,37 @@
+     if (config->is_audio()) {
+         mAudioPad = config->config_.value("audio_pad", mAudioPad);
          mAudioStart = config->config_.value("audio_start", mAudioStart);
          mAudioEnd = config->config_.value("audio_end", mAudioEnd);
      }
@@ -173,11 +202,16 @@
 +    const bool baseClean = Llm::clearRequestState();
 +    return omniClean && baseClean;
  }
-
+ 
  bool Omni::load() {
+     MNN::Express::ExecutorScope s(mExecutor);
+     bool res = true;
+diff --git a/transformers/llm/engine/src/tokenizer/tokenizer.hpp b/transformers/llm/engine/src/tokenizer/tokenizer.hpp
 --- a/transformers/llm/engine/src/tokenizer/tokenizer.hpp
 +++ b/transformers/llm/engine/src/tokenizer/tokenizer.hpp
-@@ -155,6 +155,7 @@
+@@ -153,10 +153,11 @@
+     bool is_stop(int token);
+     bool is_special(int token);
      std::vector<int> encode(const std::string& str, bool with_post_processor = true);
      PostProcessorInfo post_process(std::vector<int>& ids) const { return apply_post_processor(ids); }
      virtual std::string decode(int id) = 0;
@@ -185,15 +219,23 @@
      virtual std::string decode(const std::vector<int>& ids);
      // chat template
      std::string apply_chat_template(const ChatMessages& messages, bool add_generation_prompt = true) const;
-@@ -311,6 +312,7 @@
+     std::string apply_chat_template(const std::string& user_content, const std::string& system_prompt = "") const;
+     void set_chat_template(const std::string& tpl, const std::string& eos = "", const std::string& context = "");
+@@ -309,10 +310,11 @@
+ public:
+     virtual ~TokenizerModel() = default;
      virtual std::vector<int> tokenize(const std::string& text) const = 0;
      virtual std::string id_to_token(int id) const = 0;
      virtual size_t vocab_size() const = 0;
 +    virtual void clearRequestCache() {}
  };
-
+ 
  class TokenDecoder {
-@@ -326,10 +328,12 @@
+ public:
+     virtual ~TokenDecoder() = default;
+@@ -324,14 +326,16 @@
+     PipelineTokenizer();
+     virtual ~PipelineTokenizer();
      virtual std::string decode(int id) override;
      virtual std::string decode(const std::vector<int>& ids) override;
      bool load_vocab_binary(std::ifstream& file);
@@ -210,12 +252,17 @@
      std::unique_ptr<Normalizer> normalizer_;
      std::unique_ptr<PreTokenizer> pre_tokenizer_;
      std::unique_ptr<TokenizerModel> model_;
+     std::unique_ptr<TokenDecoder> decoder_;
+     struct AddedToken { int id; std::string content; bool special; bool lstrip; bool rstrip; };
+diff --git a/transformers/llm/engine/src/tokenizer/tokenizer.cpp b/transformers/llm/engine/src/tokenizer/tokenizer.cpp
 --- a/transformers/llm/engine/src/tokenizer/tokenizer.cpp
 +++ b/transformers/llm/engine/src/tokenizer/tokenizer.cpp
-@@ -1539,6 +1539,11 @@
+@@ -1537,10 +1537,15 @@
+     std::vector<StringRef> id_to_token_;
+     std::vector<VocabEntry> sorted_vocab_;
      std::vector<std::pair<uint64_t, int>> sorted_merges_;
      mutable std::unordered_map<std::string, std::vector<int>> cache_;
-
+ 
 +    void clearRequestCache() override {
 +        decltype(cache_) empty;
 +        cache_.swap(empty);
@@ -224,13 +271,19 @@
      int find_merge(uint64_t key) const {
          auto it = std::lower_bound(sorted_merges_.begin(), sorted_merges_.end(), key,
              [](const std::pair<uint64_t, int>& p, uint64_t k) { return p.first < k; });
-@@ -1965,6 +1970,9 @@
-
+         if (it != sorted_merges_.end() && it->first == key) return it->second;
+         return -1;
+@@ -1963,10 +1968,13 @@
+ // ==========================================
+ 
+ 
  PipelineTokenizer::PipelineTokenizer() = default;
  PipelineTokenizer::~PipelineTokenizer() = default;
 +void PipelineTokenizer::clearRequestCache() {
 +    if (model_) model_->clearRequestCache();
 +}
-
+ 
  void PipelineTokenizer::encode(const std::string& str, std::vector<int>& ids) {
      if (str.empty()) return;
+ 
+     // Split by added tokens first

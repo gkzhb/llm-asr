@@ -29,7 +29,7 @@ CPU_FACTORY = 'std::unique_ptr<Llm> fresh(LLM_ASR_ENGINE_FACTORY(c));'
 PREFIX = 'Java_org_llmasr_minimal_asr_JniNativeTranscription_'
 # Independently approved canonical current source identity, NOT computed from the
 # input at runtime. Historical fixture remains a separate provenance identity.
-CURRENT_JNI = '5a10f51f2656cdcaf65b440217a0f72ea673ad76c7f4e9c8377ba719b58efc01'
+CURRENT_JNI = '85cfa896bd6097bd81451395eba50b8ccc40c3de4e618c1372bbdbf2f3b004bc'
 HISTORICAL_JNI = '707460652058aad84ee47f8f545525664de7987972e4d708780976a4d93da3de'
 
 
@@ -104,9 +104,9 @@ def check(source):
 
 
 def factory_scopes(source):
-    gpu = body(source, 'explicit GpuCall(')
+    gpu = body(source, 'void createGpuResident(')
     prepare = body(source, 'double prepare(')
-    _, end = block_span(prepare, 'if (backend==1)')
+    _, end = block_span(prepare, 'if (backend==1) {')
     # Bind the CPU branch to the actual backend==1 else, not a different scope.
     tail = prepare[end:]
     require(executable(tail).lstrip().startswith('else {'), 'JNI CPU prepare else scope')
@@ -145,6 +145,14 @@ def check_jni_identity(source):
     require(digest(canonical_jni(source)) == CURRENT_JNI, 'current explained residency JNI source pin differs')
 
 
+def ordered(code, parts, diagnostic):
+    positions = []
+    for part in parts:
+        require(code.count(part) == 1, diagnostic)
+        positions.append(code.index(part))
+    require(positions == sorted(positions), diagnostic)
+
+
 def check_jni_semantics(source):
     code = executable(source)
     exports = re.findall(r'JNIEXPORT\s+\w+\s+JNICALL\s+' + PREFIX + r'(\w+)\s*\([^;{}]*\)\s*\{', code)
@@ -153,18 +161,58 @@ def check_jni_semantics(source):
     require(len(exports) == 7 and set(exports) == expected, 'JNI seven actual method definitions')
     transcribe = body(source, PREFIX + 'transcribeWithListener(JNIEnv* env')
     local = executable(transcribe)
-    gpu = executable(body(transcribe, 'if (gpu) {\n            const auto loadBegin'))
-    require(local.count('double load=0;') == 1, 'JNI resident load starts at zero')
-    require(gpu.count('load=std::chrono::duration<double>(Clock::now()-loadBegin).count();') == 1,
-            'JNI GPU measured request load')
-    require(len(re.findall(r'\bload\s*=(?!=)', local)) == 2, 'JNI only default and GPU load assignments')
+    require(local.count('const double load=0;') == 1, 'JNI resident load starts at zero')
+    require(not re.search(r'(?<![\w])load\s*=(?!=)', local.replace('const double load=0;', '')),
+            'JNI warm request must not assign measured load')
+    require(all(token not in local for token in ('createGpuResident(', 'LLM_ASR_ENGINE_FACTORY(', '->load(',
+            'PHASE_MODEL_LOAD_STARTED', 'PHASE_MODEL_LOAD_COMPLETED')), 'JNI warm request must not reload or publish load phases')
     require(local.count('result<<load<<') == 1, 'JNI serializes actual load')
-    prepare = executable(body(source, 'double prepare('))
-    require(prepare.count('EvictUnlessCommitted guard;') == 1 and local.count('EvictUnlessCommitted guard;') == 1,
-            'JNI prepare/request eviction safeguards')
     require(local.count('resident->clearRequestState()') == 1, 'JNI resident request cleanup safeguard')
+    completion = body(transcribe, 'if (completion==Llm::AsrCompletion::UNCONFIRMED)')
+    ordered(executable(completion), ['gpu_resident->quarantine();', 'throw std::runtime_error(POISON_FAILURE);'],
+            'JNI unknown completion must quarantine before failure')
+    ordered(local, ['ctx->status!=LlmStatus::NORMAL_FINISHED', 'LLM_ASR_COMPLETE_REQUEST(engine)',
+                   'if (completion==Llm::AsrCompletion::UNCONFIRMED)',
+                   'if (completion!=Llm::AsrCompletion::COMPLETE)', 'clearGpuEnvelope(*gpu_resident);',
+                   'auto out=bytes(env,result.str());', 'if (!out || env->ExceptionCheck()) return nullptr;',
+                   'last_report=gpu?GPU_REPORT:CPU_REPORT; guard.committed=true;'],
+            'JNI completion and result publication order')
+    prepare = body(source, 'double prepare(')
+    prep = executable(prepare)
+    gpu = executable(body(prepare, 'if (backend==1) {'))
+    ordered(gpu, ['createGpuResident(c,tmp);', 'engine->load()', 'freshState(engine); gpuPrimary(engine);',
+                  'LLM_ASR_COMPLETE_WORK(engine)', 'last_report=GPU_REPORT;'], 'JNI GPU prepare load and completion order')
+    require('std::chrono::duration<double>(Clock::now()-begin).count()' in prep,
+            'JNI preparation timing remains measured')
+    report = executable(body(source, PREFIX + 'executionReportNative('))
+    for name, scope in [('prepare', prep), ('request', local), ('report', report)]:
+        require(scope.count('EvictUnlessCommitted guard;') == 1, 'JNI ' + name + ' eviction safeguard')
+        ordered(scope, ['healthy(); requireGpuWorker();', 'EvictUnlessCommitted guard;'],
+                'JNI ' + name + ' worker guard before eviction scope')
+    ordered(report, ['EvictUnlessCommitted guard;', 'if (env->ExceptionCheck()) return nullptr;',
+                     'if (!last_report)', 'auto out=bytes(env,last_report);',
+                     'if (!out || env->ExceptionCheck()) return nullptr;', 'guard.committed=true;', 'return out;'],
+            'JNI report fail-closed publication order')
     release = executable(body(source, PREFIX + 'releaseNative('))
-    require('healthy(); evict();' in release, 'JNI release eviction safeguard')
+    require('healthy(); requireGpuWorker(); evict(); healthy();' in release, 'JNI release worker and eviction safeguard')
+    worker = body(source, 'void requireGpuWorker() {')
+    require('gpu_resident && gpu_resident->worker != std::this_thread::get_id()' in executable(worker)
+            and executable_literal(worker, 'throw std::runtime_error("OpenCL owner worker mismatch");'),
+            'JNI actual worker identity guard')
+    quarantine = executable(body(source, 'void RequestGraph::quarantine()'))
+    ordered(quarantine, ['engine_poisoned.store(true);', 'last_report=nullptr;', 'gpu_resident=nullptr;',
+                         'quarantined_graph=this;'], 'JNI sticky full graph quarantine publication')
+    require('if (engine_poisoned.load()) throw std::runtime_error(POISON_FAILURE);' in executable(body(source, 'void healthy()')),
+            'JNI poison must reject later admission')
+    require('return engine_poisoned.load()?JNI_TRUE:JNI_FALSE;' in executable(body(source, PREFIX + 'enginePoisonedNative(')),
+            'JNI poison query is truthful')
+    byte_code = executable(body(source, 'jbyteArray bytes('))
+    ordered(byte_code, ['env->NewByteArray(', 'if (!out || env->ExceptionCheck()) return nullptr;',
+                        'env->SetByteArrayRegion(', 'if (env->ExceptionCheck())', 'env->DeleteLocalRef(out);', 'return out;'],
+            'JNI byte allocation and pending exception safeguards')
+    for name, literal in [('CPU_REPORT', 'v1 cpu cpu cpu resident 0'), ('GPU_REPORT', 'v1 opencl opencl cpu resident 0')]:
+        require(executable_literal(source, 'constexpr const char* ' + name + '="' + literal + '";'),
+                'JNI strict resident report metadata: ' + name)
     for method, call in [('prepareNative', 'return prepare(env,config,cache,0,listener);'),
                          ('prepareBackendNative', 'return prepare(env,config,cache,backend,listener);')]:
         require(call in executable(body(source, PREFIX + method + '(')), 'JNI prepare delegation: ' + method)
@@ -244,23 +292,66 @@ def admission_negatives(cpp):
 
 
 def semantic_negatives(cpp):
-    cases = [('load-default', 'double load=0;', 'double load=1;', 'JNI resident load starts at zero'),
-             ('load-measured', 'load=std::chrono::duration<double>(Clock::now()-loadBegin).count();',
-              'load=0;', 'JNI GPU measured request load'),
-             ('load-result', 'result<<load<<', 'result<<0.0<<', 'JNI serializes actual load'),
-             ('cleanup', 'resident->clearRequestState()', 'resident->ignoredCleanup()', 'JNI resident request cleanup safeguard'),
-             ('eviction', 'EvictUnlessCommitted guard;', '/*EvictUnlessCommitted guard;*/', 'JNI prepare/request eviction safeguards'),
-             ('release', 'healthy(); evict();', 'healthy(); /*evict();*/', 'JNI release eviction safeguard'),
-             ('prepare', 'return prepare(env,config,cache,0,listener);', 'return 0;', 'JNI prepare delegation: prepareNative')]
+    # Target predicates run WITHOUT current whole-file identity pin. Mutations
+    # are lexical source tests, never represented as compiled runtime behavior.
+    cases = [
+        ('load-default', 'const double load=0;', 'const double load=1;', 'JNI resident load starts at zero'),
+        ('load-measured', 'const double load=0;', 'const double load=0; load=2;', 'JNI warm request must not assign measured load'),
+        ('warm-reload', 'const double load=0;', 'const double load=0; createGpuResident(c,tmp);', 'JNI warm request must not reload or publish load phases'),
+        ('warm-load-phase', 'const double load=0;', 'const double load=0; notifier.phase(PHASE_MODEL_LOAD_STARTED);', 'JNI warm request must not reload or publish load phases'),
+        ('load-result', 'result<<load<<', 'result<<0.0<<', 'JNI serializes actual load'),
+        ('cleanup', 'resident->clearRequestState()', 'resident->ignoredCleanup()', 'JNI resident request cleanup safeguard'),
+        ('complete-work', 'if (!LLM_ASR_COMPLETE_WORK(engine))', 'if (!wrongWork(engine))', 'JNI GPU prepare load and completion order'),
+        ('prepare-primary', 'freshState(engine); gpuPrimary(engine);', 'freshState(engine);', 'JNI GPU prepare load and completion order'),
+        ('completion', 'LLM_ASR_COMPLETE_REQUEST(engine)', 'wrongCompletion(engine)', 'JNI completion and result publication order'),
+        ('completion-after-clear', 'clearGpuEnvelope(*gpu_resident);', 'clearGpuEnvelope(*gpu_resident); LLM_ASR_COMPLETE_REQUEST(engine);', 'JNI completion and result publication order'),
+        ('unknown-quarantine', 'gpu_resident->quarantine(); throw std::runtime_error(POISON_FAILURE);', 'throw std::runtime_error(POISON_FAILURE);', 'JNI unknown completion must quarantine before failure'),
+        ('release', 'healthy(); requireGpuWorker(); evict(); healthy();', 'healthy(); requireGpuWorker(); /*evict();*/ healthy();', 'JNI release worker and eviction safeguard'),
+        ('worker-identity', 'gpu_resident->worker != std::this_thread::get_id()', 'gpu_resident->worker == std::this_thread::get_id()', 'JNI actual worker identity guard'),
+        ('prepare-timing', 'std::chrono::duration<double>(Clock::now()-begin).count()', '0.0', 'JNI preparation timing remains measured'),
+        ('later-poison', 'if (engine_poisoned.load()) throw std::runtime_error(POISON_FAILURE);', 'if (false) throw std::runtime_error(POISON_FAILURE);', 'JNI poison must reject later admission'),
+        ('poison-query', 'return engine_poisoned.load()?JNI_TRUE:JNI_FALSE;', 'return JNI_FALSE;', 'JNI poison query is truthful'),
+        ('quarantine-report', 'last_report=nullptr;\n    gpu_resident=nullptr;', 'gpu_resident=nullptr;', 'JNI sticky full graph quarantine publication'),
+        ('byte-pending', 'if (!out || env->ExceptionCheck()) return nullptr;', 'if (!out) return nullptr;', 'JNI completion and result publication order'),
+        ('CPU-report', 'v1 cpu cpu cpu resident 0', 'v1 cpu cpu cpu oneshot 1', 'JNI strict resident report metadata: CPU_REPORT'),
+        ('GPU-report', 'v1 opencl opencl cpu resident 0', 'v1 opencl opencl cpu oneshot 1', 'JNI strict resident report metadata: GPU_REPORT'),
+        ('prepare', 'return prepare(env,config,cache,0,listener);', 'return 0;', 'JNI prepare delegation: prepareNative')]
     for label, old, new, diagnostic in cases:
         require(old in cpp, 'JNI semantic mutation anchor: ' + label)
         rejected('semantics-' + label, check_jni_semantics, cpp.replace(old, new), diagnostic)
+    scopes = [('prepare', 'double prepare('), ('request', PREFIX + 'transcribeWithListener(JNIEnv* env'),
+              ('report', PREFIX + 'executionReportNative(')]
+    for name, marker in scopes:
+        scope = body(cpp, marker)
+        for label, old, new, diagnostic in [
+            ('eviction', 'EvictUnlessCommitted guard;', '/*EvictUnlessCommitted guard;*/', 'JNI ' + name + ' eviction safeguard'),
+            ('worker', 'requireGpuWorker();', '/*requireGpuWorker();*/', 'JNI ' + name + ' worker guard before eviction scope')]:
+            require(scope.count(old) == 1, 'JNI scoped semantic anchor: ' + name + label)
+            rejected('semantics-' + name + '-' + label, check_jni_semantics, cpp.replace(scope, scope.replace(old, new)), diagnostic)
+    scope = body(cpp, 'void requireGpuWorker() {')
+    throwing = 'throw std::runtime_error("OpenCL owner worker mismatch");'
+    require(scope.count(throwing) == 1 and cpp.count(scope) == 1, 'JNI scoped worker throw mutation anchor')
+    rejected('semantics-worker-throw-comment', check_jni_semantics,
+             cpp.replace(scope, scope.replace(throwing, '/*' + throwing + '*/;')),
+             'JNI actual worker identity guard')
+    scope = body(cpp, 'jbyteArray bytes(')
+    rejected('semantics-byte-pending-scope', check_jni_semantics,
+             cpp.replace(scope, scope.replace('if (!out || env->ExceptionCheck()) return nullptr;', 'if (!out) return nullptr;')),
+             'JNI byte allocation and pending exception safeguards')
+    for name, literal in [('CPU_REPORT', 'v1 cpu cpu cpu resident 0'), ('GPU_REPORT', 'v1 opencl opencl cpu resident 0')]:
+        declaration = 'constexpr const char* ' + name + '="' + literal + '";'
+        rejected('semantics-' + name + '-comment', check_jni_semantics,
+                 cpp.replace(declaration, '/*' + declaration + '*/'), 'JNI strict resident report metadata: ' + name)
+    scope = body(cpp, PREFIX + 'executionReportNative(')
+    for label, changed in [('early-commit', scope.replace('EvictUnlessCommitted guard;', 'EvictUnlessCommitted guard; guard.committed=true;')),
+                            ('allocation-check', scope.replace('if (!out || env->ExceptionCheck()) return nullptr;', 'if (!out) return nullptr;'))]:
+        rejected('semantics-report-' + label, check_jni_semantics, cpp.replace(scope, changed), 'JNI report fail-closed publication order')
     signature = PREFIX + 'enginePoisonedNative(JNIEnv*,jclass)'
     rejected('semantics-export-missing', check_jni_semantics, cpp.replace(signature, signature.replace('enginePoisonedNative', 'wrongNative')),
              'JNI seven actual method definitions')
     forward = 'extern "C" JNIEXPORT jbyteArray JNICALL\n' + PREFIX + 'transcribeWithListener(JNIEnv*,jclass,jstring,jstring,jstring,jstring,jobject);'
     require(forward in cpp, 'JNI forward declaration fixture')
-    check_jni_semantics(cpp + '\n' + forward)  # Another declaration is NOT an eighth definition.
+    check_jni_semantics(cpp + '\n' + forward)
     print('SOURCE_CASE ' + json.dumps({'case': 'semantics-forward-not-definition', 'result': 'ACCEPTED'}))
 
 

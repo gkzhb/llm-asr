@@ -13,7 +13,7 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
         }
     }
     fun interface Worker { fun isWorker(): Boolean }
-    enum class State { EMPTY, LOADING, LOADED, PREPARED, ACTIVE, EVICTING, POISONED }
+    enum class State { EMPTY, LOADING, LOADED, ACTIVE, EVICTING, POISONED }
     data class Snapshot @JvmOverloads constructor(val state: State, val pendingRelease: Boolean,
         val backend: InferenceBackend = InferenceBackend.CPU, val primaryVerified: Boolean = false)
     private val monitor = Any()
@@ -22,7 +22,7 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
     private var poisoned = false
     fun poison() { synchronized(monitor) { poisoned = true; pending = true; state = State.POISONED; generation = null } }
     private fun healthy() { if (poisoned) throw IOException("推理资源未确认释放，请完整重启应用进程后选择 CPU") }
-    private fun readyState(): Boolean = state == State.LOADED || state == State.PREPARED
+    private fun readyState(): Boolean = state == State.LOADED
     private var generation: String? = null
     private var pending = false
     private var releaseEpoch = 0L
@@ -76,7 +76,7 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
                 if (pending || releaseEpoch != admission.third || maintenance != 0) throw IOException("模型准备期间已请求释放")
                 healthy()
                 generation = nextGeneration; backend = nextBackend
-                state = if (backend == InferenceBackend.OPENCL) State.PREPARED else State.LOADED
+                state = State.LOADED
             }
             return seconds
         } catch (failure: Throwable) {
@@ -123,7 +123,7 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
             if (active !== token || state != State.ACTIVE) throw IOException("模型请求租约失效")
             active = null
             if (!success) { pending = true; generation = null; state = State.EVICTING }
-            else state = if (backend == InferenceBackend.OPENCL) State.PREPARED else State.LOADED
+            else state = State.LOADED
         }
         // Success + pending waits for outer RequestRunner/coordinator completion.
         // Failed parse/bridge must evict before this adapter can return.

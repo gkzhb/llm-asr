@@ -30,8 +30,8 @@ class ModelUiText private constructor() {
     companion object {
         @JvmStatic fun residency(s: ModelResidency.Snapshot?): String = when (s?.state) {
             ModelResidency.State.POISONED -> "资源未确认释放，请完整重启应用进程后选择 CPU"
-            ModelResidency.State.PREPARED -> "OpenCL 配方已准备；上次主运行时 OpenCL，探测实例已释放，每次请求重新加载"
-            ModelResidency.State.LOADED -> "CPU 模型已驻留"
+            ModelResidency.State.LOADED -> if (s.backend == org.llmasr.minimal.model.InferenceBackend.OPENCL)
+                "OpenCL 模型已驻留；CPU 音频编码，算子可能回退 CPU" else "CPU 模型已驻留"
             ModelResidency.State.ACTIVE -> "请求执行中；等待实际收尾"
             else -> "实际主运行时：尚未验证；" + (s?.state?.name ?: "未绑定")
         }

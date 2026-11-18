@@ -128,19 +128,19 @@ class InferenceAdapterTest {
                 val store = RuntimeLogStore()
                 val owned = Any(); var finished: Boolean? = null
                 val adapter = InferenceAdapter(store, {}, null, NativeTranscription { _, _, _, _, listener ->
-                    for (phase in 1..4) listener!!.onPhase(phase)
-                    "0.25 0.5 2\npublic".toByteArray(StandardCharsets.UTF_8)
+                    for (phase in 3..4) listener!!.onPhase(phase)
+                    "0 0.5 2\npublic".toByteArray(StandardCharsets.UTF_8)
                 }, object : InferenceAdapter.Session {
                     override fun enter(): Any = owned
-                    override fun loadsPerRequest(token: Any): Boolean { check(token === owned, "captured one-shot lease"); return true }
+                    override fun loadsPerRequest(token: Any): Boolean { check(token === owned, "captured resident lease"); return false }
                     override fun executionReport(token: Any): InferenceBackend.Report = InferenceBackend.Report.parse(
-                        (if (valid) "v1 opencl opencl cpu oneshot 1" else "v1 opencl cpu cpu oneshot 1").toByteArray(StandardCharsets.US_ASCII), InferenceBackend.OPENCL)
+                        (if (valid) "v1 opencl opencl cpu resident 0" else "v1 opencl cpu cpu resident 0").toByteArray(StandardCharsets.US_ASCII), InferenceBackend.OPENCL)
                     override fun finish(token: Any, success: Boolean) { finished = success }
                 })
                 if (valid) {
                     val result = adapter.transcribe(RuntimeLogSource.APP, UUID.randomUUID().toString(), "c", "w", "Chinese", "k")
-                    check(result.executionReport?.disposed == true && finished == true, "one-shot response actual report before success")
-                    sequence(store, MODEL_ACCESS_STARTED, MODEL_ACCESS_COMPLETED, MODEL_LOAD_STARTED, MODEL_LOAD_COMPLETED, INFERENCE_STARTED, INFERENCE_COMPLETED, REQUEST_SUCCESS)
+                    check(result.executionReport?.disposed == false && result.loadSeconds == 0.0 && finished == true, "resident response actual report before success")
+                    sequence(store, MODEL_ACCESS_STARTED, MODEL_ACCESS_COMPLETED, INFERENCE_STARTED, INFERENCE_COMPLETED, REQUEST_SUCCESS)
                 } else {
                     try { adapter.transcribe(RuntimeLogSource.IME, UUID.randomUUID().toString(), "c", "w", "Chinese", "k"); throw AssertionError("CPU actual GPU success") }
                     catch (expected: IOException) { check(finished == false, "bad runtime report must invalidate recipe before return") }
@@ -540,13 +540,16 @@ class InferenceAdapterTest {
             check(!cpp.contains("VALUES") && !cpp.contains("onTerminal") && !cpp.contains("notifier.terminal"), "no reflection/early terminal")
             check(notifier.contains("onPhase=nullptr;"), "throwing callback disables future success sequence")
             val request = cpp.substring(cpp.lastIndexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv* env"))
-            ordered(request, "notifier.phase(PHASE_MODEL_LOAD_STARTED)", "engine->load()", "notifier.phase(PHASE_MODEL_LOAD_COMPLETED)", "notifier.phase(PHASE_INFERENCE_STARTED)", "LLM_ASR_RESPONSE(engine,", "ctx->status!=LlmStatus::NORMAL_FINISHED", "resident->clearRequestState()", "notifier.phase(PHASE_INFERENCE_COMPLETED)", "bytes(env,result.str())")
+            check(!request.contains("engine->load()") && !request.contains("PHASE_MODEL_LOAD_STARTED"), "warm request must not reload or emit fake load")
+            ordered(request, "notifier.phase(PHASE_INFERENCE_STARTED)", "LLM_ASR_RESPONSE(engine,", "ctx->status!=LlmStatus::NORMAL_FINISHED", "LLM_ASR_COMPLETE_REQUEST(engine)", "clearGpuEnvelope(*gpu_resident)", "resident->clearRequestState()", "notifier.phase(PHASE_INFERENCE_COMPLETED)", "bytes(env,result.str())")
+            val prepare = cpp.substring(cpp.indexOf("double prepare(JNIEnv*"), cpp.indexOf("extern \"C\" JNIEXPORT jdouble"))
+            ordered(prepare, "notifier.phase(PHASE_MODEL_LOAD_STARTED)", "engine->load()", "LLM_ASR_COMPLETE_WORK(engine)", "notifier.phase(PHASE_MODEL_LOAD_COMPLETED)")
             check(cpp.contains("if (!out || env->ExceptionCheck()) return nullptr;") && cpp.contains("if (env->ExceptionCheck()) { env->DeleteLocalRef(out); return nullptr; }"), "allocation/copy pending exception retained")
             check(cpp.contains("std::lock_guard<std::mutex> lock(engine_mutex)") && cpp.contains("EvictUnlessCommitted guard") && cpp.contains("~EvictUnlessCommitted() { if (!committed) evict(); }"), "mutex and default eviction guard preserved")
             val settings = cpp.substring(cpp.indexOf("std::string settings("), cpp.indexOf("void freshState"))
             check(settings.contains("\\\"async\\\":false,\\\"sampler_type\\\":\\\"greedy\\\",\\\"max_new_tokens\\\":128,") && settings.contains("gpu?\"opencl\":\"cpu\"") && settings.contains("gpu?\"16\":\"2\"") && settings.contains("\\\"asr_language\\\":\\\""), "native fixed prepare settings/max tokens/CPU preserved")
             check(cpp.contains("(lang==\"auto\"?std::string(\"\"):lang)"), "auto explicitly empty per request")
-            check(request.contains("gpu?call->graph->prompt:\"<audio>\"+a+\"</audio>\"") && request.contains("double load=0") && request.contains("<<generated<<\"\\n\"<<text"), "warm zero-load input and result protocol unchanged")
+            check(request.contains("gpu?gpu_resident->prompt:\"<audio>\"+a+\"</audio>\"") && request.contains("double load=0") && request.contains("<<generated<<\"\\n\"<<text"), "warm zero-load input and result protocol unchanged")
             check(cpp.indexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv*,") < cpp.indexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribe(JNIEnv*"), "forward declaration before wrapper")
             for (phase in InferencePhase.values()) check(cpp.contains("PHASE_" + phase.name + "=" + phase.code), "explicit ABI matches " + phase)
         }
@@ -563,7 +566,7 @@ class InferenceAdapterTest {
         fun main(args: Array<out String?>?) {
             group("App/IME validated result, task IDs, phase timestamps and monotonic durations", ::successAndTime)
             group("one shared adapter, lazy JNI construction and per-request APP/IME listeners", ::sharedInstance)
-            group("one-shot real load phases and immutable actual report failure", ::oneShotSessionReport)
+            group("resident warm phases and immutable actual report failure", ::oneShotSessionReport)
             group("real ModelAccess explicit SHA/proof readiness and request rejection", ::realReadiness)
             group("readiness/library/native IOException RuntimeException LinkageError VM error identity", ::failureIdentity)
             group("null and malformed native protocol never request success", ::resultFailures)

@@ -325,7 +325,7 @@ public final class NextAppContractTest {
                 String d=String.valueOf(b.getContentDescription());
                 boolean match=d.equals(label) || label.equals("录音")&&(d.equals("开始录音")||d.equals("重新录音")||d.equals("重试录音")||d.equals("确认丢弃预览并录音"))
                     || label.equals("停止")&&d.equals("停止录音并转写") || label.equals("确认输入")&&d.equals("输入预览文本")
-                    || label.equals("丢弃 / 重新开始")&&Arrays.asList("取消准备并丢弃","取消录音并丢弃","丢弃本次结果，转写继续","正在取消，等待任务释放","清除失败并重新开始","丢弃预览","重新开始会话").contains(d)
+                    || label.equals("重新开始会话")&&d.equals("重新开始会话")
                     || label.equals("切换键盘")&&d.equals("选择输入法") || label.equals("App")&&d.equals("打开App");
                 if(match)return b;
             }
@@ -341,9 +341,9 @@ public final class NextAppContractTest {
             android.widget.Button action=f.button("录音");check(action!=null&&action.isVisibleForHost()&&action.isEnabled(),"Next selector requires visible enabled primary action");
         }
         try(ImeFixture f=new ImeFixture()) {
-            f.button("录音").performClick();android.widget.Button discard=f.button("丢弃 / 重新开始");
-            check(discard==field(f.service,"cancel"),"pending rerecord discard selector must target actual cancel");
-            int captures=f.captures,writes=f.writes;discard.performClick();
+            f.button("录音").performClick();
+            check(f.button("丢弃 / 重新开始")==null,"dedicated cross action removed");
+            int captures=f.captures,writes=f.writes;f.button("返回上一输入法").performClick();
             check(!f.original.valid()&&f.original.preview().isEmpty()&&f.captures==captures&&f.writes==writes,"pending rerecord discard invalidates without capture or commit");
         }
         try(ImeFixture f=new ImeFixture()) {
@@ -364,7 +364,7 @@ public final class NextAppContractTest {
             check(field(f.service,"session")==null&&field(f.service,"rerecordFor")==null&&f.captures==1&&f.writes==0,
                 "shown: restore never revives preview or automatically records or commits");
             check(!f.controller.commit(f.original,"fixture:1:field:1:0",1,0,text->{f.writes++;return true;}),"shown: stale confirmation cannot write");
-            f.button("丢弃 / 重新开始").performClick();ImeSession fresh=(ImeSession)field(f.service,"session");
+            f.service.onStartInputView(f.service.info,false);ImeSession fresh=(ImeSession)field(f.service,"session");
             check(fresh!=null&&fresh!=f.original&&fresh.valid()&&fresh.preview().isEmpty()&&f.captures==1&&f.writes==0,
                 "shown: explicit fresh session is empty with no automatic action");
             f.click("录音");
@@ -433,7 +433,7 @@ public final class NextAppContractTest {
             f.service.hideFailure=new SecurityException("hide sentinel");f.service.previousResult=false;
             f.click("返回上一输入法");
             check(f.service.previousCalls==1&&f.service.manager.calls==1&&f.service.hides==0,"null controller return still attempts fallback without hide");
-            check(!f.button("丢弃 / 重新开始").isEnabled(),"null controller cannot restart");
+            check(!((android.widget.Button)field(f.service,"record")).isEnabled(),"null controller cannot restart");
         }
         try(ImeFixture f=new ImeFixture()) {
             f.controller.invalidate();set(f.service,"controller",null);f.service.hideFailure=new SecurityException("hide sentinel");
@@ -466,8 +466,8 @@ public final class NextAppContractTest {
             if(mode==3)f.service.previousResult=true;
             f.click("返回上一输入法");f.stale();
             check(f.service.shown&&!f.button("确认输入").isEnabled(),"no callback leaves visible but invalid UI");
-            android.widget.Button restart=f.button("丢弃 / 重新开始");
-            check(restart.isEnabled(),"visible failed switch must allow manual fresh restart");
+            android.widget.Button restart=f.button("重新开始会话");
+            check(restart!=null&&restart.isEnabled(),"visible failed switch must allow manual fresh restart");
             restart.performClick();ImeSession fresh=(ImeSession)field(f.service,"session");
             check(fresh!=null&&fresh!=f.original&&fresh.valid()&&fresh.preview().isEmpty(),"visible failed switch must allow manual fresh restart");
             check(f.captures==1&&f.writes==0,"manual fresh never auto records/commits");
@@ -477,19 +477,21 @@ public final class NextAppContractTest {
         }
         try(ImeFixture f=new ImeFixture()) {
             f.click("切换键盘");f.stale();check(f.service.previousCalls==0&&f.service.manager.calls==1,"direct picker shares leave");
-            f.service.shown=false;f.click("丢弃 / 重新开始");check(field(f.service,"session")==null,"hidden restart denied");
-            f.service.shown=true;f.service.info=null;f.click("丢弃 / 重新开始");check(field(f.service,"session")==null,"missing field restart denied");
+            android.widget.Button oldRestart=(android.widget.Button)field(f.service,"record");
+            f.service.shown=false;oldRestart.performClick();check(field(f.service,"session")==null,"hidden restart denied");
+            f.service.shown=true;f.service.info=null;oldRestart.performClick();check(field(f.service,"session")==null,"missing field restart denied");
             f.service.info=new android.view.inputmethod.EditorInfo();f.service.info.inputType=0x81;
-            f.click("丢弃 / 重新开始");check(field(f.service,"session")==null&&!f.button("录音").isEnabled(),"sensitive restart denied");
-            f.service.info.inputType=1;f.service.permission=-1;f.click("丢弃 / 重新开始");
+            oldRestart.performClick();check(field(f.service,"session")==null,"sensitive restart denied");
+            f.service.info.inputType=1;f.service.permission=-1;renderIme(f.service);
+            f.button("重新开始会话").performClick();
             check(!f.button("录音").isEnabled()&&f.captures==1,"permission remains required after restart");
-            f.service.permission=0;f.click("丢弃 / 重新开始");
+            f.service.permission=0;renderIme(f.service);
             f.service.info.fieldId=9;f.click("录音");check(f.captures==1,"changed current field cannot record old ticket");
-            android.widget.Button oldRestart=f.button("丢弃 / 重新开始");int captures=f.captures,writes=f.writes;
+            int captures=f.captures,writes=f.writes;
             f.service.onDestroy();oldRestart.performClick();
             check(field(f.service,"session")==null&&f.captures==captures&&f.writes==writes,"destroyed old listener cannot revive session");
             android.view.ViewGroup destroyedRoot=(android.view.ViewGroup)f.service.onCreateInputView();
-            check(!findButton(destroyedRoot,"丢弃 / 重新开始").isEnabled(),"destroyed service cannot restart");
+            check(!((android.widget.Button)field(f.service,"record")).isEnabled(),"destroyed service cannot restart");
         }
         for(String label:new String[]{"App"})try(ImeFixture f=new ImeFixture()) {f.click(label);f.stale();check(f.service.hides==1,"old external actions retain hide");}
         try(ImeFixture f=new ImeFixture()) {
@@ -601,8 +603,9 @@ public final class NextAppContractTest {
             service.onStartInputView(service.info,false);view=(android.view.ViewGroup)service.onCreateInputView();
         }
         android.widget.Button button(String label){return findButton(view,label);}
-        void click()throws Exception{check(button("录音").performClick(),"record click enabled");
-            if(String.valueOf(button("录音").getContentDescription()).equals("确认丢弃预览并录音"))button("录音").performClick();}
+        void click()throws Exception{android.widget.Button primary=button("录音");check(primary!=null&&primary.performClick(),"record click enabled");
+            // Same key can already be WAIT/STOP after the first click; retain its identity.
+            if(String.valueOf(primary.getContentDescription()).equals("确认丢弃预览并录音"))primary.performClick();}
         void run()throws Exception{check(jobs.size()==1,"exactly one owned transaction");threaded();pumpJoin();check(!owner.isBusy(),"owner released after real work");}
         void pumpJoin()throws Exception {
             long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
@@ -626,7 +629,9 @@ public final class NextAppContractTest {
         try(FirstUse f=new FirstUse()) {
             check(f.button("录音").isEnabled(),"first-use record must be enabled without proof or resident");
             check(f.reads[0]==0&&f.loads[0]==0&&f.hashUpdates[0]==0,"render performs no proof/hash/native IO");
-            f.click();check(f.controller.phase()==ImeController.Phase.PREPARING&&!f.button("停止").isEnabled(),"preparing is not capturing");
+            android.widget.Button primary=f.button("录音");f.click();
+            check(primary==field(f.service,"record")&&f.controller.phase()==ImeController.Phase.PREPARING&&
+                f.controller.presentation().getPrimary()==ImeController.PrimaryAction.WAIT&&!primary.isEnabled(),"preparing is not capturing");
             check(f.owner.isBusy()&&!f.controller.start((ImeSession)field(f.service,"session"),"Chinese"),"double click shares single owner");
             check(!f.owner.submit(()->{throw new AssertionError("foreign app overlap");}),"App and IME mutually exclusive during prepare");
             f.run();check(f.ready.isReady()&&f.hashUpdates[0]>0&&f.writes[0]>=3&&f.loads[0]==1&&f.captures[0]==1,"automatic SHA durable proof then capture with native prepare");

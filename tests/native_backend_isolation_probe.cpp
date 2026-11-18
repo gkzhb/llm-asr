@@ -26,9 +26,15 @@ namespace cl { struct CommandQueue {
 }; }
 namespace MNN { class OpenCLRuntime { public:
     bool asrTerminalDrain() noexcept;
-    bool mAsrDrainFailed=false,mAsrDrainDone=false,mGemmTuneStop=false,mPrebuildStop=false;
+    bool asrRequestComplete() noexcept;
+    bool asrFinishQueues() noexcept;
+    std::atomic<bool> mAsrDrainFailed{false};
+    bool mAsrDrainDone=false,mGemmTuneStop=false,mPrebuildStop=false;
+    bool mGemmTuneInFlight=false,mGemmAdmissionClosed=false,mPrebuildAdmissionClosed=false,mPrebuildInFlight=false;
+    int mPrebuildResizeDepth=0,mPrebuildTuneDepth=0;
+    std::vector<int> mGemmTuneJobs,mPrebuildQueue;
     std::mutex mGemmParamsMutex,mPrebuildMutex;
-    std::condition_variable mGemmTuneCV,mPrebuildCV;
+    std::condition_variable mGemmTuneCV,mPrebuildCV,mGemmIdleCV;
     std::thread mGemmTuneThread,mPrebuildThread;
     std::shared_ptr<cl::CommandQueue> mCommandQueuePtr,mCommandQueueTuning,mRecordableQueuePtr,mGemmCommandQueue;
 }; }

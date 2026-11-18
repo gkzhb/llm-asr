@@ -14,6 +14,8 @@
 using MNN::Transformer::Llm;using MNN::Transformer::LlmStatus;
 static int creates,loads,releases,responses,cleanups;
 static bool loadBad,responseBad,cleanupBad,cleanupThrow,allocateBad,copyBad,utfBad,pending,callbackBad;
+static bool gpuMode,completionBad,terminalBad;
+static int nonterminalCalls,terminalCalls;
 static std::vector<int> phases;
 static std::string reentry;
 static int reentryPhase;
@@ -37,10 +39,19 @@ static Llm* controlCreate(const std::string&){++creates;return new ControlledEng
 static void controlResponse(Llm* l,const std::string&,std::ostream* out){++responses;auto*c=const_cast<MNN::Transformer::LlmContext*>(l->getContext());c->os=out;c->status=responseBad?LlmStatus::INTERNAL_ERROR:LlmStatus::NORMAL_FINISHED;c->gen_seq_len=2;*out<<"public";}
 #define LLM_ASR_ENGINE_FACTORY controlCreate
 #define LLM_ASR_RESPONSE controlResponse
-// CPU controlled port has no loaded runtime manager; never call this GPU evidence.
-#define LLM_ASR_PRIMARY(engine) MNN_FORWARD_CPU
+// Real Llm ABI, controlled loader/queues: this does NOT certify a GPU driver.
+static bool controlWork(Llm*){++nonterminalCalls;return !completionBad;}
+static Llm::AsrCompletion controlComplete(Llm* l){++nonterminalCalls;if(completionBad)return Llm::AsrCompletion::UNCONFIRMED;return l->clearRequestState()?Llm::AsrCompletion::COMPLETE:Llm::AsrCompletion::CLEANUP_FAILED;}
+static bool controlTerminal(Llm* l){++terminalCalls;if(terminalBad)return false;delete l;return true;}
+#define LLM_ASR_PRIMARY(engine) (gpuMode?MNN_FORWARD_OPENCL:MNN_FORWARD_CPU)
 #define LLM_ASR_PROCESSOR(engine) MNN_FORWARD_CPU
-#include "../native/apk/asr_jni.cpp"
+#define LLM_ASR_COMPLETE_WORK(engine) controlWork(engine)
+#define LLM_ASR_COMPLETE_REQUEST(engine) controlComplete(engine)
+#define LLM_ASR_DESTROY_TERMINAL(engine) controlTerminal(engine)
+#ifndef LLM_ASR_BRIDGE_SOURCE
+#define LLM_ASR_BRIDGE_SOURCE "../native/apk/asr_jni.cpp"
+#endif
+#include LLM_ASR_BRIDGE_SOURCE
 static jboolean JNICALL exceptionCheck(JNIEnv*){return pending?JNI_TRUE:JNI_FALSE;}
 static void JNICALL exceptionClear(JNIEnv*){pending=false;}
 static const char* JNICALL chars(JNIEnv*,jstring s,jboolean*){if(utfBad){pending=true;return nullptr;}return strings.at(s).c_str();}
@@ -81,9 +92,67 @@ int main(int argc,char**argv){try{
  argConfig=c;argWav=w;argLanguage=lang;argCache=cache;
  if(scenario.find("reentry-")==0){reentryPhase=scenario[8]-'0';reentry=scenario.substr(10);}
  if(scenario=="thread-serial"){reentry="thread";reentryPhase=3;}
- auto prepare=[&](){return Java_org_llmasr_minimal_asr_JniNativeTranscription_prepareNative(&env,nullptr,c,cache,listener);};
+ gpuMode=scenario.find("gpu-")==0;
+ auto prepare=[&](){return gpuMode?Java_org_llmasr_minimal_asr_JniNativeTranscription_prepareBackendNative(&env,nullptr,c,cache,1,listener):Java_org_llmasr_minimal_asr_JniNativeTranscription_prepareNative(&env,nullptr,c,cache,listener);};
  auto request=[&](){return Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(&env,nullptr,c,w,lang,cache,listener);};
- if(scenario=="unprepared"){require(request()==nullptr&&creates==0&&pending,"UNPREPARED_FALLBACK_LOAD");}
+ if(gpuMode){
+  require(prepare()>=0&&!pending&&gpu_resident&&creates==1&&loads==1,"GPU_PREPARE_NOT_RESIDENT");
+  auto* same=gpu_resident->engine;require(prepare()==0&&creates==1&&gpu_resident->engine==same,"GPU_WARM_PREPARE_RELOAD");
+  phases.clear();
+  if(scenario=="gpu-normal"){
+   for(int i=0;i<3;++i){require(request()&&!pending&&gpu_resident&&gpu_resident->engine==same,"GPU_WARM_GRAPH_CHANGED");require(gpu_resident->raw.str().empty()&&gpu_resident->prompt.empty()&&gpu_resident->wav.empty(),"GPU_SENSITIVE_ENVELOPE_RETAINED");}
+   require(creates==1&&loads==1&&responses==3&&cleanups==3&&terminalCalls==0,"GPU_REQUEST_RELOADED_OR_STOPPED");
+   require(phases==std::vector<int>({3,4,3,4,3,4}),"GPU_WARM_FAKE_LOAD_PHASES");
+   auto report=Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(&env,nullptr);require(report&&!pending&&std::string(arrays[report].begin(),arrays[report].end())=="v1 opencl opencl cpu resident 0","GPU_RESIDENT_REPORT");
+   Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(&env,nullptr);require(!gpu_resident&&releases==1&&terminalCalls==1,"GPU_FINAL_RELEASE");
+  }else if(scenario=="gpu-foreign-worker"){
+   auto* graph=gpu_resident;auto* scope=graph->scope.get();auto executor=graph->executor;const auto worker=graph->worker;
+   for(const std::string operation:{"prepare","request","report","release"}){
+    const int workBefore=nonterminalCalls,responseBefore=responses,terminalBefore=terminalCalls;
+    bool rejected=false;std::exception_ptr failure;
+    std::thread foreign([&]{try{
+     JNIEnv foreignEnv{&table}; // controlled table only, never a real cross-thread JNIEnv
+     if(operation=="prepare")rejected=Java_org_llmasr_minimal_asr_JniNativeTranscription_prepareBackendNative(&foreignEnv,nullptr,c,cache,1,nullptr)<0;
+     else if(operation=="request")rejected=Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(&foreignEnv,nullptr,c,w,lang,cache,nullptr)==nullptr;
+     else if(operation=="report")rejected=Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(&foreignEnv,nullptr)==nullptr;
+     else{Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(&foreignEnv,nullptr);rejected=pending;}
+    }catch(...){failure=std::current_exception();}});foreign.join();if(failure)std::rethrow_exception(failure);
+    require(rejected&&pending,"GPU_FOREIGN_WORKER_MUST_REJECT");
+    require(gpu_resident==graph&&graph->engine==same&&graph->scope.get()==scope&&graph->executor==executor&&graph->worker==worker&&!engine_poisoned&&!quarantined_graph&&releases==0&&creates==1&&loads==1&&nonterminalCalls==workBefore&&responses==responseBefore&&terminalCalls==terminalBefore&&!resident,"GPU_FOREIGN_WORKER_MUTATED_OWNER");
+    pending=false;require(prepare()==0&&request()&&!pending&&gpu_resident==graph,"GPU_OWNER_AFTER_FOREIGN_REJECTION");
+    auto report=Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(&env,nullptr);
+    require(report&&!pending&&std::string(arrays[report].begin(),arrays[report].end())=="v1 opencl opencl cpu resident 0","GPU_OWNER_REPORT_AFTER_FOREIGN");
+   }
+   Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(&env,nullptr);
+   require(!gpu_resident&&releases==1&&terminalCalls==1&&!engine_poisoned,"GPU_OWNER_RELEASE_AFTER_FOREIGN");
+  }else if(scenario.find("gpu-report-")==0){
+   require(request()&&!pending&&responses==1&&cleanups==1,"GPU_REPORT_FAULT_REQUEST_PRECONDITION");
+   auto healthyReport=Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(&env,nullptr);
+   require(healthyReport&&!pending&&std::string(arrays[healthyReport].begin(),arrays[healthyReport].end())=="v1 opencl opencl cpu resident 0","GPU_REPORT_FAULT_VALID_REPORT_PRECONDITION");
+   const bool allocation=scenario.find("allocation")!=std::string::npos;
+   terminalBad=scenario.find("terminal")!=std::string::npos;allocateBad=allocation;copyBad=!allocation;
+   auto failedReport=Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(&env,nullptr);
+   require(!failedReport&&pending,"GPU_REPORT_FAULT_MUST_NOT_RETURN_SUCCESS");
+   allocateBad=copyBad=false; // Only the independent report call had a JNI fault.
+   if(terminalBad){
+    require(engine_poisoned&&quarantined_graph&&quarantined_graph->engine==same&&quarantined_graph->scope&&quarantined_graph->executor&&!gpu_resident&&releases==0&&terminalCalls==1&&!last_report,"GPU_REPORT_FAILURE_FULL_GRAPH_QUARANTINE_REQUIRED");
+    const int before=responses;pending=false;require(prepare()<0&&pending,"GPU_REPORT_POISON_PREPARE_ADMITTED");pending=false;require(!request()&&pending&&responses==before,"GPU_REPORT_POISON_REQUEST_ADMITTED");
+    pending=false;require(!Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(&env,nullptr)&&pending,"GPU_REPORT_POISON_REPORT_AVAILABLE");
+    pending=false;Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(&env,nullptr);require(pending&&releases==0&&terminalCalls==1,"GPU_REPORT_POISON_RELEASE_FREED_GRAPH");
+   }else{
+    require(!gpu_resident&&releases==1&&terminalCalls==1&&!engine_poisoned&&!last_report,"GPU_REPORT_FAILURE_CHECKED_EVICTION_REQUIRED");
+    pending=false;require(!Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(&env,nullptr)&&pending,"GPU_REPORT_FAILURE_LATER_REPORT_AVAILABLE");
+   }
+  }else{
+   completionBad=scenario=="gpu-unconfirmed";terminalBad=scenario=="gpu-terminal-failure";
+   allocateBad=scenario=="gpu-allocation";copyBad=scenario=="gpu-copy";responseBad=terminalBad;
+   require(!request()&&pending,"GPU_FAILED_REQUEST_SUCCESS");
+   if(completionBad||terminalBad){require(engine_poisoned&&quarantined_graph&&quarantined_graph->engine==same&&quarantined_graph->scope&&quarantined_graph->executor&&releases==0&&!quarantined_graph->prompt.empty(),"GPU_FULL_GRAPH_NOT_RETAINED");}
+   else require(!gpu_resident&&releases==1&&terminalCalls==1,"GPU_JNI_FAILURE_NOT_EVICTED");
+  }
+  std::cout<<"PASS actual JNI bridge controlled "<<scenario<<std::endl;return 0;
+ }
+ if(scenario=="unprepared"){ require(request()==nullptr&&creates==0&&pending,"UNPREPARED_FALLBACK_LOAD");}
  else if(scenario=="loadfail"){loadBad=true;require(prepare()<0&&pending&&releases==1&&!resident,"LOAD_FAILURE_RETAINED");}
  else{
   require(prepare()>=0&&!pending&&creates==1&&loads==1&&cleanups==0,"FRESH_PREPARE_CALLED_NORMAL_CLEANUP");
@@ -111,4 +180,4 @@ int main(int argc,char**argv){try{
  }
  Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(&env,nullptr);
  require(!resident,"RELEASE_RETAINED");std::cout<<"PASS actual JNI bridge controlled "<<scenario<<std::endl;return 0;
-}catch(const std::exception&e){std::cerr<<"ASSERTION: "<<e.what()<<std::endl;return 2;}}
+}catch(const std::exception&e){std::cerr<<"ASSERTION: "<<e.what()<<std::endl;return 1;}}

@@ -326,7 +326,7 @@ public final class NextAppContractTest {
                 boolean match=d.equals(label) || label.equals("录音")&&(d.equals("开始录音")||d.equals("重新录音")||d.equals("重试录音")||d.equals("确认丢弃预览并录音"))
                     || label.equals("停止")&&d.equals("停止录音并转写") || label.equals("确认输入")&&d.equals("输入预览文本")
                     || label.equals("重新开始会话")&&d.equals("重新开始会话")
-                    || label.equals("切换键盘")&&d.equals("选择输入法") || label.equals("App")&&d.equals("打开App");
+                    || label.equals("切换键盘")&&d.equals("选择输入法");
                 if(match)return b;
             }
             if(child instanceof android.view.ViewGroup) {
@@ -337,7 +337,7 @@ public final class NextAppContractTest {
     }
     static void imeVisibility() throws Exception {
         try(ImeFixture f=new ImeFixture()) {
-            android.widget.Button tool=f.button("App");check(tool!=null&&tool.isVisibleForHost()&&tool.isEnabled(),"Next selector requires visible enabled external tool");
+            android.widget.Button tool=f.button("输入法设置");check(tool!=null&&tool.isVisibleForHost()&&tool.isEnabled(),"Next selector requires visible enabled external tool");
             android.widget.Button action=f.button("录音");check(action!=null&&action.isVisibleForHost()&&action.isEnabled(),"Next selector requires visible enabled primary action");
         }
         try(ImeFixture f=new ImeFixture()) {
@@ -420,7 +420,7 @@ public final class NextAppContractTest {
         }
     }
     static void imeHideFailure() throws Exception {
-        for(String label:new String[]{"切换键盘","App"}) for(boolean failHide:new boolean[]{false,true}) try(ImeFixture f=new ImeFixture()) {
+        for(String label:new String[]{"切换键盘","输入法设置"}) for(boolean failHide:new boolean[]{false,true}) try(ImeFixture f=new ImeFixture()) {
             f.service.hideChangesShown=true;
             if(failHide)f.service.hideFailure=new IllegalStateException("hide sentinel");
             try{f.click(label);}catch(RuntimeException ignored){/* Assert observable attempt outside listener. */}
@@ -493,7 +493,7 @@ public final class NextAppContractTest {
             android.view.ViewGroup destroyedRoot=(android.view.ViewGroup)f.service.onCreateInputView();
             check(!((android.widget.Button)field(f.service,"record")).isEnabled(),"destroyed service cannot restart");
         }
-        for(String label:new String[]{"App"})try(ImeFixture f=new ImeFixture()) {f.click(label);f.stale();check(f.service.hides==1,"old external actions retain hide");}
+        for(String label:new String[]{"输入法设置"})try(ImeFixture f=new ImeFixture()) {f.click(label);f.stale();check(f.service.hides==1,"old external actions retain hide");}
         try(ImeFixture f=new ImeFixture()) {
             f.service.hideChangesShown=true;f.click("返回上一输入法");f.service.shown=true;
             f.service.onStartInputView(f.service.info,false);

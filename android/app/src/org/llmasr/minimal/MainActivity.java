@@ -22,6 +22,7 @@ import org.llmasr.minimal.transcription.TextExportPage;
 
 /** Three bounded logical pages; asynchronous owners remain in the shared graph. */
 public final class MainActivity extends Activity {
+    static final String ACTION_IME_SETTINGS="org.llmasr.minimal.action.IME_SETTINGS";
     private static final int MIC_PERMISSION=12, WAVE_FIRST=20, WAVE_LAST=99;
     private static int waveHighWater=WAVE_FIRST-1;
     private enum Page { HOME, TRANSCRIBE, IME_SETTINGS, INFERENCE_SETTINGS }
@@ -31,7 +32,7 @@ public final class MainActivity extends Activity {
     private Button cpuBackend, openclBackend;
     private TextExportPage<Uri> exportPage;
     private volatile boolean foreground;
-    private boolean pendingHome;
+    private Page pendingEntry;
     private long captureDialogGeneration;
     private AlertDialog captureDialog;
     private int wavePending;
@@ -52,6 +53,7 @@ public final class MainActivity extends Activity {
             setContentView(failure); ActivityWindow.configure(this, failure); return;
         }
         restoreUi(state);
+        if(state==null && isImeSettingsEntry(getIntent())) page=Page.IME_SETTINGS;
         exportPage=new TextExportPage<>(graph.textExport());
         LinearLayout root=column(); int pad=dp(16); root.setPadding(pad,pad,pad,pad);
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.addView(root); setContentView(scroll);
@@ -325,15 +327,21 @@ public final class MainActivity extends Activity {
         if(uri!=null && "content".equals(uri.getScheme()))waveDeferred=uri;
         consumeWave();
     }
-    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); revokeCaptureDialog(); pendingHome=true; }
-    private void consumeHomeEntry() {
-        if(!pendingHome)return;
-        pendingHome=false;
+    private static boolean isImeSettingsEntry(Intent intent) {
+        return intent!=null && ACTION_IME_SETTINGS.equals(intent.getAction());
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent); revokeCaptureDialog();
+        pendingEntry=isImeSettingsEntry(intent)?Page.IME_SETTINGS:Page.HOME;
+    }
+    private void consumeEntry() {
+        Page target=pendingEntry; pendingEntry=null;
+        if(target==null)return;
         RecordingControl r=graph.asrOperation().recording();
         if(r!=null && r.cancelled())graph.appState().setLastStatus("录音已取消，等待收尾。");
         else if(r!=null && r.committed())graph.appState().setLastStatus("已开始转写，将继续。");
         else if(graph.coordinator().isBusy())graph.appState().setLastStatus("任务继续，等待实际收尾。");
-        changePage(Page.HOME);
+        changePage(target);
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putString("page",page.name()); if(language!=null)out.putString("language",selectedLanguage());
@@ -356,7 +364,7 @@ public final class MainActivity extends Activity {
         graph.appState().addListener(appStateListener); graph.coordinator().addListener(appStateListener);
         graph.readiness().addListener(appStateListener); graph.textExport().addListener(appStateListener);
         graph.modelManagement().state().addListener(appStateListener);
-        consumeHomeEntry(); // Before picker/queued admission: a new App entry cannot revive the old page.
+        consumeEntry(); // Before picker/queued admission: a new entry cannot revive the old page.
         exportPage.foreground(page==Page.TRANSCRIBE); consumeWave(); refresh();
     }
     @Override protected void onPause() {

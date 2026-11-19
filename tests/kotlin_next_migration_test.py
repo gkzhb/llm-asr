@@ -74,13 +74,15 @@ calls++;seen=u;order+="open;";if(fail)throw SENTINEL;return stream!=null?stream:
     'android/content/SharedPreferences.java': '''package android.content;
 // Host-only named in-memory store, not Android durability or filesystem evidence.
 public final class SharedPreferences {
-private final java.util.Map<String,String> values=new java.util.HashMap<>();
-public synchronized String getString(String key,String fallback){return values.containsKey(key)?values.get(key):fallback;}
+public final java.util.Map<String,String> values=new java.util.HashMap<>();
+public int writes;public boolean failWrite,failRead;
+public synchronized String getString(String key,String fallback){if(failRead)throw new IllegalStateException("synthetic read");return values.containsKey(key)?values.get(key):fallback;}
 public Editor edit(){return new Editor();}
 public final class Editor {
 private final java.util.Map<String,String> staged=new java.util.HashMap<>();
 public Editor putString(String key,String value){staged.put(key,value);return this;}
-public boolean commit(){synchronized(SharedPreferences.this){values.putAll(staged);staged.clear();return true;}}
+public void apply(){if(failWrite)throw new IllegalStateException("synthetic write");commit();}
+public boolean commit(){synchronized(SharedPreferences.this){writes++;values.putAll(staged);staged.clear();return true;}}
 }}
 ''',
     'android/content/Context.java': '''package android.content; public class Context {
@@ -134,7 +136,7 @@ public android.view.inputmethod.EditorInfo getCurrentInputEditorInfo(){return in
 public android.view.inputmethod.InputConnection getCurrentInputConnection(){return connection;} public boolean isInputViewShown(){return shown;}}
 ''',
     'android/widget/ArrayAdapter.java': 'package android.widget; public class ArrayAdapter<T> {public ArrayAdapter(android.content.Context c,int id,T[] values){}}',
-    'android/widget/Spinner.java': 'package android.widget; public class Spinner extends android.view.View {public Spinner(android.content.Context c){} public void setAdapter(ArrayAdapter<?> a){} public Object getSelectedItem(){return "Chinese";}public void setEnabled(boolean b){}}',
+    'android/widget/Spinner.java': 'package android.widget; public class Spinner extends android.view.View {public Spinner(android.content.Context c){} public void setAdapter(ArrayAdapter<?> a){} public Object getSelectedItem(){return "Chinese";}public int getSelectedItemPosition(){return 0;}public void setEnabled(boolean b){}}',
     'org/json/JSONException.java': 'package org.json; public class JSONException extends Exception {public JSONException(String s){super(s);}}',
     'org/json/JSONObject.java': '''package org.json; public class JSONObject {
 private int index;public JSONObject(String s)throws JSONException{}public JSONObject(int i){index=i;}public JSONArray getJSONArray(String n)throws JSONException{return new JSONArray();}
@@ -149,7 +151,7 @@ public String getString(String n)throws JSONException{String[][] rows={
 public long getLong(String n)throws JSONException{return new long[]{2989192,373185600,1628400,1192493056,3194212,1104,617}[index];}}
 ''',
     'org/json/JSONArray.java': 'package org.json; public class JSONArray {public int length(){return 7;}public JSONObject getJSONObject(int n)throws JSONException{return new JSONObject(n);}}',
-    'org/llmasr/minimal/MainActivity.java': 'package org.llmasr.minimal; public class MainActivity {}',
+    'org/llmasr/minimal/MainActivity.java': 'package org.llmasr.minimal; public class MainActivity {static final String ACTION_IME_SETTINGS="org.llmasr.minimal.action.IME_SETTINGS";}',
     'org/llmasr/minimal/ModelManagementActivity.java': 'package org.llmasr.minimal; public class ModelManagementActivity {}',
     'org/llmasr/minimal/audio/ForegroundRecorder.java': '''package org.llmasr.minimal.audio; public class ForegroundRecorder {
 public static Runnable beforeStart=()->{},afterStart=()->{};public static int starts;public static int calls;public interface Progress{void update(double s);} public static byte[] capture(RecordingControl c,Progress p)throws java.io.IOException {
@@ -219,13 +221,14 @@ public void unregisterOnBackInvokedCallback(@org.jetbrains.annotations.NotNull O
 '''
     result['android/content/Intent.java'] = '''package android.content; public class Intent {
 public static final String ACTION_CREATE_DOCUMENT="create",CATEGORY_OPENABLE="open",EXTRA_TITLE="title";public static final int FLAG_ACTIVITY_NEW_TASK=1,FLAG_ACTIVITY_CLEAR_TOP=2;
-public Intent(String a){}public Intent(Context c,Class<?> t){}public Intent addFlags(int f){return this;}
+private String action;public Intent(String a){action=a;}public Intent(Context c,Class<?> t){}public Intent addFlags(int f){return this;}
+public Intent setAction(String a){action=a;return this;}public String getAction(){return action;}
 public Intent setType(String t){return this;}public Intent addCategory(String c){return this;}public Intent putExtra(String k,String v){return this;}
 public android.net.Uri getData(){return null;}}
 '''
     result['android/graphics/Color.java'] = 'package android.graphics; public class Color {public static final int TRANSPARENT=0,WHITE=-1;public static int rgb(int a,int b,int c){return 0;}}'
     result['android/view/View.java'] = result['android/view/View.java'].replace('public class View {', '''public class View {
-public static final int FOCUS_DOWN=130,VISIBLE=0,GONE=8;private int visibility;
+public static final int FOCUS_DOWN=130,VISIBLE=0,INVISIBLE=4,GONE=8;private int visibility;
 public android.view.View parent;
 public int getVisibility(){return visibility;}public void setVisibility(int n){visibility=n;}
 public boolean isVisibleForHost(){return visibility==VISIBLE&&(parent==null||parent.isVisibleForHost());}
@@ -297,7 +300,7 @@ public void setClickable(boolean b){clickable=b;}public boolean isClickable(){re
 public int getWidth(){return width;}public int getHeight(){return height;}public boolean isAttachedToWindow(){return attached;}
 public void getLocationInWindow(int[] a){if(parent!=null){parent.getLocationInWindow(a);a[0]+=left+Math.round(translationX);a[1]+=top+Math.round(translationY);}else{a[0]=windowX;a[1]=windowY;}}
 public android.content.res.Resources getResources(){return new android.content.res.Resources();}
-public android.graphics.drawable.Drawable getBackground(){return background;}
+public android.graphics.drawable.Drawable getBackground(){return background;}public void setBackground(android.graphics.drawable.Drawable d){background=d;}
 public WindowInsets rootInsets=new WindowInsets();public WindowInsets getRootWindowInsets(){return rootInsets;}
 public void setLayoutParams(android.view.ViewGroup.LayoutParams p){layoutParams=p;}public android.view.ViewGroup.LayoutParams getLayoutParams(){return layoutParams;}
 public void setTranslationX(float f){translationX=f;}public float getTranslationX(){return translationX;}public void setTranslationY(float f){translationY=f;}public float getTranslationY(){return translationY;}
@@ -305,8 +308,9 @@ public int layoutRequests;public void requestLayout(){layoutRequests++;}
 public static class MeasureSpec{public static final int UNSPECIFIED=0,EXACTLY=1073741824,AT_MOST=-2147483648;public static int makeMeasureSpec(int s,int m){return s|m;}public static int getSize(int s){return s&1073741823;}public static int getMode(int s){return s&-1073741824;}}
 // Opt-in measurement/layout ordering only, NOT an Android traversal implementation.
 // Other fixture users retain the original measure-mutates-layout behavior.
-public boolean measurementModel;public int measuredWidth,measuredHeight,lastWidthSpec,lastHeightSpec;
+public boolean measurementModel;private int measuredWidth,measuredHeight;public int lastWidthSpec,lastHeightSpec;
 public int getMeasuredWidth(){return measurementModel?measuredWidth:width;}public int getMeasuredHeight(){return measurementModel?measuredHeight:height;}
+protected void onLayout(boolean changed,int l,int t,int r,int b){}
 protected void onMeasure(int w,int h){lastWidthSpec=w;lastHeightSpec=h;if(measurementModel){measuredWidth=MeasureSpec.getSize(w);measuredHeight=MeasureSpec.getSize(h);}else{width=MeasureSpec.getSize(w);height=MeasureSpec.getSize(h);}}public final void measure(int w,int h){onMeasure(w,h);}
 ''')
     result['android/view/ViewGroup.java'] = '''package android.view;public class ViewGroup extends View {
@@ -322,19 +326,21 @@ public static class LayoutParams extends android.view.ViewGroup.LayoutParams {pu
 public boolean fill;public ScrollView(android.content.Context c){super(c);}public void setFillViewport(boolean b){fill=b;}public boolean isFillViewport(){return fill;}public boolean fullScroll(int n){return true;}}'''
     result['android/widget/FrameLayout.java'] = '''package android.widget;public class FrameLayout extends android.view.ViewGroup {
 public FrameLayout(android.content.Context c){super(c);}
-public void dispatchLayout(){if(width<=0||height<=0){super.dispatchLayout();return;}for(android.view.View child:children){LayoutParams p=(LayoutParams)child.layoutParams;
+public boolean suppressLayoutChange;private int oldWidth,oldHeight;
+public void dispatchLayout(){boolean changed=oldWidth!=width||oldHeight!=height;oldWidth=width;oldHeight=height;onLayout(changed,0,0,width,height);if(!suppressLayoutChange)super.dispatchLayout();for(android.view.View child:children)child.dispatchLayout();}
+protected void onLayout(boolean changed,int l,int t,int r,int b){if(width<=0||height<=0)return;for(android.view.View child:children){LayoutParams p=(LayoutParams)child.layoutParams;
 child.width=p.width>=0?p.width:width;child.height=p.height>=0?p.height:Math.min(child.height,height);
 int g=p.gravity==-1?(android.view.Gravity.TOP|android.view.Gravity.START):p.gravity;
 boolean relative=(g&0x00800000)!=0;int horizontal=g&7;boolean right=relative?(layoutDirection==LAYOUT_DIRECTION_RTL?horizontal==3:horizontal==5):horizontal==5;
 child.left=right?width-child.width:0;child.top=(g&112)==80?height-child.height:0;}
-super.dispatchLayout();for(android.view.View child:children)child.dispatchLayout();}
+}
 public static class LayoutParams extends android.view.ViewGroup.LayoutParams {public int gravity=-1;public LayoutParams(int w,int h){super(w,h);}public LayoutParams(int w,int h,int g){super(w,h);gravity=g;}}}'''
     result['android/widget/TextView.java'] = result['android/widget/TextView.java'].replace('public void setTextIsSelectable', 'public int gravity;public void setGravity(int n){gravity=n;}public int getGravity(){return gravity;}public void setTextIsSelectable')
     result['android/graphics/Rect.java'] = '''package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(){}public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public int width(){return right-left;}public int height(){return bottom-top;}public boolean intersect(int l,int t,int r,int b){left=Math.max(left,l);top=Math.max(top,t);right=Math.min(right,r);bottom=Math.min(bottom,b);return right>left&&bottom>top;}}'''
     result['android/graphics/Region.java'] = '''package android.graphics;public class Region {public Rect rect;public void setEmpty(){rect=null;}public boolean set(Rect r){rect=new Rect(r.left,r.top,r.right,r.bottom);return true;}public boolean contains(int x,int y){return rect!=null&&x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom;}}'''
     result['android/graphics/drawable/ColorDrawable.java'] = '''package android.graphics.drawable;public class ColorDrawable extends Drawable {public ColorDrawable(int c){}public void draw(android.graphics.Canvas c){}public void setAlpha(int a){}public void setColorFilter(android.graphics.ColorFilter f){}public int getOpacity(){return -3;}}'''
     result['android/view/Gravity.java'] = 'package android.view;public class Gravity {public static final int CENTER=17,TOP=48,LEFT=3,RIGHT=5,START=0x00800003;}'
-    result['android/view/accessibility/AccessibilityNodeInfo.java'] = '''package android.view.accessibility;public class AccessibilityNodeInfo {public void addAction(AccessibilityAction a){}public static class AccessibilityAction {public AccessibilityAction(int id,CharSequence label){}}}'''
+    result['android/view/accessibility/AccessibilityNodeInfo.java'] = '''package android.view.accessibility;public class AccessibilityNodeInfo {public final java.util.List<AccessibilityAction> actions=new java.util.ArrayList<>();public void addAction(AccessibilityAction a){actions.add(a);}public static class AccessibilityAction {public final int id;public final CharSequence label;public AccessibilityAction(int id,CharSequence label){this.id=id;this.label=label;}}}'''
     result['android/view/MotionEvent.java'] = '''package android.view;public class MotionEvent {
 public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;
 public int action,index;public int[] ids;public float[] xs,ys;public MotionEvent(int a,int i,int[] p,float[] x,float[] y){action=a;index=i;ids=p;xs=x;ys=y;}

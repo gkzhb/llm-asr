@@ -22,6 +22,7 @@ import android.widget.*
 import java.lang.ref.WeakReference
 import org.llmasr.minimal.ime.ImeController
 import org.llmasr.minimal.ime.ImeFieldPolicy
+import org.llmasr.minimal.ime.ImePanelGeometry
 import org.llmasr.minimal.ime.ImeSession
 import org.llmasr.minimal.model.ModelReadiness
 import java.util.concurrent.CountDownLatch
@@ -33,9 +34,28 @@ import org.llmasr.minimal.task.TaskCoordinator
 
 /** Explicit-action voice keyboard; worker listeners retain only a weak target. */
 class AsrImeService : InputMethodService() {
-    private val panelGeometry = org.llmasr.minimal.ime.ImePanelGeometry()
+    private val panelGeometry = ImePanelGeometry()
     private var panelWindow: org.llmasr.minimal.platform.ImePanelWindow? = null
+    private var panelPreferencesLoaded = false
+    private var savedPanel: String? = null
+    private fun loadPanelPreferences() {
+        if (panelPreferencesLoaded) return
+        panelPreferencesLoaded = true
+        try {
+            savedPanel = getSharedPreferences("ime_panel_ui", Context.MODE_PRIVATE).getString("layout", null)
+            panelGeometry.restore(savedPanel)
+        } catch (ignored: RuntimeException) { panelGeometry.restore(null) }
+    }
+    private fun savePanelPreferences() {
+        val value = panelGeometry.snapshot()
+        if (value == savedPanel) return
+        try {
+            getSharedPreferences("ime_panel_ui", Context.MODE_PRIVATE).edit().putString("layout", value).apply()
+            savedPanel = value
+        } catch (ignored: RuntimeException) { /* UI remains usable; storage failure never touches the voice owner. */ }
+    }
     private var floatButton: Button? = null
+    private var floatingFooter: View? = null
     private var graph: AppGraph? = null
     private var controller: ImeController? = null
     private var session: ImeSession? = null
@@ -62,7 +82,7 @@ class AsrImeService : InputMethodService() {
     private val refresh = UiRefresh(this)
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onCreate() {
-        super.onCreate(); alive = true
+        super.onCreate(); alive = true; loadPanelPreferences()
         try {
             AppGraph.install(applicationContext); graph = AppGraph.get()
             controller = ImeController(graph!!.coordinator(), graph!!.imeBackend(), refresh::onChange, graph!!.imeHistory())
@@ -75,49 +95,51 @@ class AsrImeService : InputMethodService() {
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onCreateInputView(): View {
         val ui: Context = ContextThemeWrapper(this, android.R.style.Theme_Material_Light_NoActionBar)
+        loadPanelPreferences()
         inputViewGeneration++; inputView = null
         panelWindow?.detach()
         val root = LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL)
-        val header = LinearLayout(ui); root.addView(header, LinearLayout.LayoutParams(-1, dp(org.llmasr.minimal.ime.ImePanelGeometry.HEADER_DP)))
-        floatButton = button(header, "悬浮", "悬浮输入法", Icon.FLOAT) { panelWindow?.toggle() }
+        val tools = LinearLayout(ui); tools.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        root.addView(tools, LinearLayout.LayoutParams(-1, dp(ImePanelGeometry.HEADER_DP)))
+        buildToolbar(tools)
         val body = LinearLayout(ui); body.orientation = LinearLayout.VERTICAL
         val bodyScroll = ScrollView(ui); bodyScroll.isFillViewport = true; bodyScroll.addView(body)
         root.addView(bodyScroll, LinearLayout.LayoutParams(-1, -2, 1f))
         root.setBackgroundColor(Color.rgb(245, 247, 250))
-        val pad = (8 * resources.displayMetrics.density).toInt(); root.setPadding(pad, pad, pad, pad)
-        status = TextView(ui); status!!.setTextColor(Color.rgb(55, 65, 81)); body.addView(status)
+        val pad = dp(8); body.setPadding(pad, pad, pad, pad)
+        status = TextView(ui).apply {
+            setTextSize(14f); setTextColor(Color.rgb(55, 65, 81)); setPadding(pad, pad, pad, pad)
+        }
+        body.addView(status)
         preview = TextView(ui); preview!!.setTextSize(18f); preview!!.setTextColor(Color.rgb(17, 24, 39))
         preview!!.setPadding(pad, pad, pad, pad)
         val scroll = ScrollView(ui); scroll.setBackgroundColor(Color.WHITE); scroll.addView(preview)
         body.addView(scroll, LinearLayout.LayoutParams(-1, (72 * resources.displayMetrics.density).toInt()))
         language = Spinner(ui)
-        language!!.setAdapter(ArrayAdapter<String>(ui, android.R.layout.simple_spinner_dropdown_item, arrayOf("Chinese", "English", "auto")))
+        language!!.setAdapter(ArrayAdapter<String>(ui, android.R.layout.simple_spinner_dropdown_item, arrayOf("中文", "英语", "自动")))
         body.addView(language)
-        val row = LinearLayout(ui); root.addView(row, LinearLayout.LayoutParams(-1, dp(org.llmasr.minimal.ime.ImePanelGeometry.PRIMARY_DP)))
+        val row = LinearLayout(ui); root.addView(row, LinearLayout.LayoutParams(-1, dp(ImePanelGeometry.PRIMARY_DP)))
         language!!.setMinimumHeight(dp(48)); language!!.contentDescription = "转写语言"; language!!.tooltipText = "转写语言"
-        record = button(row, "", "开始录音", Icon.MIC) {}
-        commit = button(row, "", "输入预览文本", Icon.CHECK, this::commitPreview)
+        record = button(row, "录音", "开始录音", Icon.MIC) {}
+        commit = button(row, "输入", "输入预览文本", Icon.CHECK, this::commitPreview)
         enter = button(row, "回车", "插入换行", Icon.ENTER) {}
-        val tools = LinearLayout(ui); tools.setPadding(0, dp(8), 0, 0); body.addView(tools)
-        button(tools, "App", "打开App", Icon.APP) { leaveForExternalUi { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) } }
-        button(tools, "上一键盘", "返回上一输入法", Icon.PREVIOUS, this::returnToPreviousInputMethod)
-        button(tools, "键盘", "选择输入法", Icon.KEYBOARD) { leaveForExternalUi(this::showKeyboardPicker) }
-        historyButton = button(tools, "历史", "查看最近50条文字", Icon.HISTORY) { toggleHistory() }
         historyPanel = LinearLayout(ui); historyPanel!!.setOrientation(LinearLayout.VERTICAL)
         historyScroll = ScrollView(ui); historyScroll!!.addView(historyPanel)
         body.addView(historyScroll, LinearLayout.LayoutParams(-1, dp(160)))
         closeHistory()
-        val footer = LinearLayout(ui); footer.gravity = android.view.Gravity.CENTER
-        root.addView(footer, LinearLayout.LayoutParams(-1, dp(org.llmasr.minimal.ime.ImePanelGeometry.FOOTER_DP)))
-        val dragHandle = TextView(ui).apply {
-            text = "拖动语音面板"; contentDescription = "拖动悬浮输入法，可使用无障碍移动操作"
-            minimumHeight = dp(48); minimumWidth = dp(48)
-            gravity = android.view.Gravity.CENTER; isFocusable = true
-        }
-        footer.addView(dragHandle, LinearLayout.LayoutParams(dp(160), dp(48)))
+        val footer = LinearLayout(ui); footer.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        footer.visibility = View.GONE
+        floatingFooter = footer
+        root.addView(footer, LinearLayout.LayoutParams(-1, dp(ImePanelGeometry.FOOTER_DP)))
+        val dragHandle = grip(ui, "拖动悬浮输入法，可使用无障碍移动操作", Icon.GRIP)
+        val leftGrip = grip(ui, "从左下角调整悬浮输入法大小", Icon.RESIZE_LEFT)
+        val rightGrip = grip(ui, "从右下角调整悬浮输入法大小", Icon.RESIZE_RIGHT)
+        footer.addView(leftGrip, LinearLayout.LayoutParams(dp(48), -1))
+        footer.addView(dragHandle, LinearLayout.LayoutParams(0, -1, 1f))
+        footer.addView(rightGrip, LinearLayout.LayoutParams(dp(48), -1))
         val platformWindow = window.window
-        if (platformWindow != null && panelWindow == null) panelWindow = org.llmasr.minimal.platform.ImePanelWindow(platformWindow, panelGeometry, Runnable { render() })
-        val stage = panelWindow?.attach(root, dragHandle) ?: root
+        if (platformWindow != null && panelWindow == null) panelWindow = org.llmasr.minimal.platform.ImePanelWindow(platformWindow, panelGeometry, Runnable { render() }, Runnable { savePanelPreferences() })
+        val stage = panelWindow?.attach(root, dragHandle, leftGrip, rightGrip) ?: root
         inputView = stage
         enter!!.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
@@ -135,6 +157,27 @@ class AsrImeService : InputMethodService() {
             }
         })
         render(); return stage
+    }
+    private fun buildToolbar(tools: LinearLayout) {
+        floatButton = button(tools, "", "悬浮输入法", Icon.FLOAT) {}.apply {
+            setOnClickListener { view ->
+                if (alive && view === floatButton && inputView?.isAttachedToWindow == true && isInputViewShown) panelWindow?.toggle()
+            }
+        }
+        button(tools, "", "返回上一输入法", Icon.PREVIOUS, this::returnToPreviousInputMethod)
+        button(tools, "", "选择输入法", Icon.KEYBOARD) { leaveForExternalUi(this::showKeyboardPicker) }
+        historyButton = button(tools, "", "查看最近50条文字", Icon.HISTORY) { toggleHistory() }
+        button(tools, "", "输入法设置", Icon.SETTINGS) {
+            leaveForExternalUi {
+                startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_IME_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            }
+        }
+    }
+    private fun grip(context: Context, description: String, icon: Icon): View = View(context).apply {
+        contentDescription = description; tooltipText = description; isFocusable = true
+        setMinimumWidth(dp(48)); setMinimumHeight(dp(48))
+        background = ActionIcon(icon)
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onConfigureWindow(window: android.view.Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
@@ -210,9 +253,9 @@ class AsrImeService : InputMethodService() {
             }
         }
     }
-    private fun primaryIcon(icon: Icon) {
+    private fun setIcon(button: Button, icon: Icon) {
         val drawable = ActionIcon(icon); drawable.setBounds(0, 0, dp(24), dp(24))
-        record?.setCompoundDrawables(null, drawable, null, null)
+        button.setCompoundDrawables(null, drawable, null, null)
     }
     private fun dp(n: Int): Int = (n * resources.displayMetrics.density + 0.5f).toInt()
     private fun semantics(button: Button, description: String) { button.contentDescription = description; button.tooltipText = description }
@@ -220,18 +263,23 @@ class AsrImeService : InputMethodService() {
         val b = Button(row.context); b.setText(label); b.setAllCaps(false); b.setTextSize(12f)
         b.setMinWidth(dp(48)); b.setMinimumWidth(dp(48)); b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48))
         semantics(b, description)
-        val drawable = ActionIcon(icon); drawable.setBounds(0, 0, dp(24), dp(24))
-        b.setCompoundDrawables(null, drawable, null, null); b.setOnClickListener { action.run() }
-        row.addView(b, LinearLayout.LayoutParams(0, -2, 1f)); return b
+        setIcon(b, icon); b.setOnClickListener { action.run() }
+        if (label.isEmpty()) b.setPadding(0, 0, 0, 0)
+        row.addView(b, LinearLayout.LayoutParams(0, if (label.isEmpty()) -1 else -2, 1f)); return b
     }
-    private enum class Icon { MIC, STOP, CROSS, CHECK, APP, PREVIOUS, KEYBOARD, HISTORY, FLOAT, ENTER }
+    private enum class Icon { MIC, STOP, CROSS, CHECK, SETTINGS, PREVIOUS, KEYBOARD, HISTORY, FLOAT, DOCK, ENTER, GRIP, RESIZE_LEFT, RESIZE_RIGHT }
     /** Font-independent 24dp symbols; normal Button background retains pressed/disabled feedback. */
     private class ActionIcon(private val icon: Icon) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(31, 41, 55); strokeWidth = 2f; style = Paint.Style.STROKE }
         override fun draw(canvas: Canvas) {
             val checkpoint = canvas.save()
             try {
-                canvas.translate(bounds.left.toFloat(), bounds.top.toFloat()); canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
+                canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+                if (icon == Icon.GRIP || icon == Icon.RESIZE_LEFT || icon == Icon.RESIZE_RIGHT) {
+                    drawGrip(canvas)
+                    return
+                }
+                canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
                 when (icon) {
                     Icon.MIC -> { canvas.drawRoundRect(9f, 2f, 15f, 15f, 3f, 3f, paint); canvas.drawArc(6f, 7f, 18f, 19f, 0f, 180f, false, paint); canvas.drawLine(12f, 19f, 12f, 22f, paint); canvas.drawLine(8f, 22f, 16f, 22f, paint) }
                     Icon.HISTORY -> { canvas.drawArc(3f, 3f, 21f, 21f, 0f, 360f, false, paint); path(canvas, floatArrayOf(12f, 5f, 12f, 12f, 17f, 15f)) }
@@ -240,7 +288,14 @@ class AsrImeService : InputMethodService() {
                     Icon.STOP -> canvas.drawRect(5f, 5f, 19f, 19f, paint)
                     Icon.CROSS -> { canvas.drawLine(5f, 5f, 19f, 19f, paint); canvas.drawLine(19f, 5f, 5f, 19f, paint) }
                     Icon.CHECK -> path(canvas, floatArrayOf(3f, 12f, 9f, 18f, 21f, 5f))
-                    Icon.APP -> { path(canvas, floatArrayOf(2f, 11f, 12f, 2f, 22f, 11f)); path(canvas, floatArrayOf(5f, 9f, 5f, 21f, 19f, 21f, 19f, 9f)); canvas.drawRect(10f, 14f, 14f, 21f, paint) }
+                    Icon.DOCK -> { canvas.drawRect(2f, 8f, 22f, 21f, paint); canvas.drawLine(3f, 16f, 21f, 16f, paint) }
+                    Icon.SETTINGS -> {
+                        canvas.drawArc(5f, 5f, 19f, 19f, 0f, 360f, false, paint)
+                        canvas.drawArc(9f, 9f, 15f, 15f, 0f, 360f, false, paint)
+                        canvas.drawLine(12f, 2f, 12f, 5f, paint); canvas.drawLine(12f, 19f, 12f, 22f, paint)
+                        canvas.drawLine(2f, 12f, 5f, 12f, paint); canvas.drawLine(19f, 12f, 22f, 12f, paint)
+                    }
+                    Icon.GRIP, Icon.RESIZE_LEFT, Icon.RESIZE_RIGHT -> Unit
                     Icon.KEYBOARD, Icon.PREVIOUS -> {
                         canvas.drawRect(2f, 5f, 22f, 19f, paint)
                         if (icon == Icon.PREVIOUS) { path(canvas, floatArrayOf(11f, 8f, 7f, 12f, 11f, 16f)); canvas.drawLine(7f, 12f, 18f, 12f, paint) }
@@ -248,6 +303,19 @@ class AsrImeService : InputMethodService() {
                     }
                 }
             } finally { canvas.restoreToCount(checkpoint) }
+        }
+        private fun drawGrip(canvas: Canvas) {
+            val cx = bounds.width() / 2f
+            val cy = bounds.height() / 2f
+            val unit = bounds.height() / 48f
+            canvas.translate(cx, cy); canvas.scale(unit, unit)
+            if (icon == Icon.GRIP) {
+                canvas.drawRoundRect(-19f, -1f, 19f, 1f, 1f, 1f, paint)
+            } else {
+                val side = if (icon == Icon.RESIZE_LEFT) -1 else 1
+                canvas.drawLine(-6f * side, 6f, 6f * side, -6f, paint)
+                canvas.drawLine(0f, 6f, 6f * side, 0f, paint)
+            }
         }
         private fun path(canvas: Canvas, points: FloatArray) {
             val path = Path(); path.moveTo(points[0], points[1]); for (i in 2 until points.size step 2) path.lineTo(points[i], points[i + 1]); canvas.drawPath(path, paint)
@@ -271,9 +339,9 @@ class AsrImeService : InputMethodService() {
     open override fun onStartInput(info: EditorInfo?, restarting: Boolean) { super.onStartInput(info, restarting); renewSession(); render() }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
-        super.onStartInputView(info, restarting); visible = true; renewSession(); render()
+        super.onStartInputView(info, restarting); visible = true; renewSession(); panelWindow?.retryFloating(); render()
     }
-    @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open override fun onWindowShown() { super.onWindowShown(); render() }
+    @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open override fun onWindowShown() { super.onWindowShown(); panelWindow?.retryFloating(); render() }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onFinishInputView(finishingInput: Boolean) { visible = false; invalidate(); render(); super.onFinishInputView(finishingInput) }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open override fun onFinishInput() { visible = false; invalidate(); render(); super.onFinishInput() }
@@ -302,7 +370,10 @@ class AsrImeService : InputMethodService() {
             rerecordFor = expected; render(); return // Inline confirmation: Service has no Activity dialog token.
         }
         rerecordFor = null
-        if (session === expected && eligible() && isInputViewShown && permitted()) controller!!.start(expected, language!!.selectedItem.toString(), CaptureGate(this, expected))
+        if (session === expected && eligible() && isInputViewShown && permitted()) {
+            val selected = when (language!!.selectedItemPosition) { 1 -> "English"; 2 -> "auto"; else -> "Chinese" }
+            controller!!.start(expected, selected, CaptureGate(this, expected))
+        }
         render()
     }
     private fun commitPreview() {
@@ -339,11 +410,7 @@ class AsrImeService : InputMethodService() {
     }
     private fun render() {
         if (status == null) return
-        floatButton?.let { b ->
-            val floating = panelWindow?.floating() == true
-            b.text = if (floating) "停靠" else "悬浮"
-            semantics(b, if (floating) "停靠输入法" else "悬浮输入法")
-        }
+        renderPanelMode()
         if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()
         bindEnter()
         val allowed = eligible()
@@ -382,7 +449,7 @@ class AsrImeService : InputMethodService() {
         val canStart = !poisoned && settingsUncertain.isEmpty() && allowed && isInputViewShown && permitted() && !busy && wired
         record!!.setEnabled(canRecover || (allowed && isInputViewShown && primary == ImeController.PrimaryAction.STOP) ||
             (primary == ImeController.PrimaryAction.START && canStart))
-        primaryIcon(if (primary == ImeController.PrimaryAction.STOP) Icon.STOP else Icon.MIC)
+        renderRecordIcon(primary == ImeController.PrimaryAction.STOP, canRecover, primary == ImeController.PrimaryAction.WAIT, confirmRerecord)
         bindPrimary(primary, canRecover)
         commit!!.setEnabled(!poisoned && allowed && !busy && presentation?.hasPreview == true)
         semantics(record!!, when {
@@ -395,6 +462,29 @@ class AsrImeService : InputMethodService() {
             else -> "开始录音"
         })
         language!!.setEnabled(!busy)
+    }
+    private fun renderRecordIcon(stopping: Boolean, canRecover: Boolean, waiting: Boolean, confirmRerecord: Boolean) {
+        val b = record ?: return
+        val label = when {
+            canRecover -> "恢复会话"
+            stopping -> "停止"
+            waiting -> "处理中"
+            confirmRerecord -> "确认重录"
+            else -> "录音"
+        }
+        if (b.text != label) { b.text = label; setIcon(b, if (stopping) Icon.STOP else Icon.MIC) }
+    }
+    private fun renderPanelMode() {
+        val floating = panelWindow?.floating() == true
+        val visibility = if (floating) View.VISIBLE else View.GONE
+        floatingFooter?.let { if (it.visibility != visibility) it.visibility = visibility }
+        floatButton?.let { b ->
+            val description = if (floating) "停靠输入法" else "悬浮输入法"
+            if (b.contentDescription != description) {
+                semantics(b, description)
+                setIcon(b, if (floating) Icon.DOCK else Icon.FLOAT)
+            }
+        }
     }
     private fun closeHistory() {
         historyOpen = false; historyEpoch++

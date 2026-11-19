@@ -11,82 +11,121 @@ import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import org.llmasr.minimal.ime.ImePanelGeometry
+import org.llmasr.minimal.ime.ImePanelGeometry.Gesture
 
 /** Main-thread IME-only presentation adapter. Never owns an editor or a voice action. */
 class ImePanelWindow(private val window: Window, private val geometry: ImePanelGeometry,
-                     private val changed: Runnable) {
+                     private val changed: Runnable, private val save: Runnable) {
     private val panelGravity = android.view.Gravity.TOP or android.view.Gravity.LEFT
     private var generation = 0L
     private var host: FrameLayout? = null
     private var panel: View? = null
-    private var handle: View? = null
+    private var grips: List<View> = emptyList()
+    private var awaitingFloatLayout = false
+    private var floatMeasureReady = false
     private val originalBackground = window.decorView.background
-    private var requestedFloat = geometry.floating
+    private var requestedFloat = geometry.preferredFloating
     private var active = false
     private var lastViewport: ImePanelGeometry.Box? = null
     private val decorListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> sync() }
+    private val stageListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> sync() }
     private var pending: Runnable? = null
     private val attachment = object : View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(view: View) { schedule(generation) }
+        override fun onViewAttachedToWindow(view: View) {
+            requestedFloat = geometry.preferredFloating
+            awaitingFloatLayout = requestedFloat; floatMeasureReady = false
+            configure(); schedule(generation); changed.run()
+        }
         override fun onViewDetachedFromWindow(view: View) {
             cancelGesture()
             pending?.let { window.decorView.removeCallbacks(it) }; pending = null
         }
     }
 
-    fun attach(content: View, dragHandle: View): View {
+    fun attach(content: View, dragHandle: View, leftGrip: View, rightGrip: View): View {
         detach()
         active = true
+        requestedFloat = geometry.preferredFloating
+        awaitingFloatLayout = requestedFloat
         val token = generation
         val stage = object : FrameLayout(content.context) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                // getHeight() describes the previous layout, not this traversal's space.
-                // Use only bounded current parent constraints; never guess physical screen size.
-                val available = View.MeasureSpec.getSize(heightSpec)
-                val mode = View.MeasureSpec.getMode(heightSpec)
-                val height = if (requestedFloat && isAttachedToWindow && available > 0 &&
-                    (mode == View.MeasureSpec.EXACTLY || mode == View.MeasureSpec.AT_MOST))
-                    View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.EXACTLY) else heightSpec
-                super.onMeasure(widthSpec, height)
+                // Use both current parent constraints, never the last dock layout or physical display size.
+                floatMeasureReady = requestedFloat && isAttachedToWindow && bounded(widthSpec) && bounded(heightSpec)
+                if (requestedFloat && (!floatMeasureReady || width != View.MeasureSpec.getSize(widthSpec) ||
+                    height != View.MeasureSpec.getSize(heightSpec))) {
+                    cancelGesture(); awaitingFloatLayout = true; panel?.visibility = View.INVISIBLE
+                }
+                super.onMeasure(if (floatMeasureReady) exact(widthSpec) else widthSpec,
+                    if (floatMeasureReady) exact(heightSpec) else heightSpec)
+            }
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                super.onLayout(changed, left, top, right, bottom)
+                // onLayout runs even when bounds did not change; OnLayoutChange alone misses reattachment.
+                if (floatMeasureReady && width == measuredWidth && height == measuredHeight) awaitingFloatLayout = false
+                sync()
             }
         }
         stage.isClickable = false; stage.isFocusable = false
         stage.addView(content, panelParams(-1, -2))
-        host = stage; panel = content; handle = dragHandle
+        host = stage; panel = content
+        grips = listOf(dragHandle, leftGrip, rightGrip)
         stage.setOnApplyWindowInsetsListener { _, insets -> sync(); insets }
         content.addOnLayoutChangeListener(decorListener)
-        stage.addOnLayoutChangeListener(decorListener)
+        stage.addOnLayoutChangeListener(stageListener)
         stage.addOnAttachStateChangeListener(attachment)
         window.decorView.addOnLayoutChangeListener(decorListener)
-        dragHandle.setOnTouchListener { _, event -> touch(token, event) }
-        dragHandle.accessibilityDelegate = object : View.AccessibilityDelegate() {
-            override fun onInitializeAccessibilityNodeInfo(view: View, info: AccessibilityNodeInfo) {
-                super.onInitializeAccessibilityNodeInfo(view, info)
-                for ((id, label) in accessibilityActions) info.addAction(AccessibilityNodeInfo.AccessibilityAction(id, label))
-            }
-            override fun performAccessibilityAction(view: View, action: Int, args: Bundle?): Boolean {
-                if (!current(token)) return false
-                val step = dp(32)
-                when (action) {
-                    LEFT -> geometry.nudge(-step, 0)
-                    RIGHT -> geometry.nudge(step, 0)
-                    UP -> geometry.nudge(0, -step)
-                    DOWN -> geometry.nudge(0, step)
-                    RESET -> geometry.reset()
-                    else -> return super.performAccessibilityAction(view, action, args)
-                }
-                applyPlacement(); return true
-            }
-        }
+        bindGrip(dragHandle, token, Gesture.MOVE, moveActions)
+        bindGrip(leftGrip, token, Gesture.RESIZE_LEFT, resizeActions)
+        bindGrip(rightGrip, token, Gesture.RESIZE_RIGHT, resizeActions)
         configure(); schedule(token)
         return stage
+    }
+    private fun bounded(spec: Int) = View.MeasureSpec.getSize(spec) > 0 && View.MeasureSpec.getMode(spec) != View.MeasureSpec.UNSPECIFIED
+    private fun exact(spec: Int) = View.MeasureSpec.makeMeasureSpec(View.MeasureSpec.getSize(spec), View.MeasureSpec.EXACTLY)
+
+    private fun bindGrip(grip: View, token: Long, gesture: Gesture, actions: List<Pair<Int, String>>) {
+        grip.setOnTouchListener { _, event -> touch(token, gesture, event) }
+        grip.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(view: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(view, info)
+                for ((id, label) in actions) info.addAction(AccessibilityNodeInfo.AccessibilityAction(id, label))
+            }
+            override fun performAccessibilityAction(view: View, action: Int, args: Bundle?): Boolean {
+                if (!canManipulate(token)) return false
+                if (actions.none { it.first == action }) return super.performAccessibilityAction(view, action, args)
+                applyAction(gesture, action)
+                return true
+            }
+        }
+    }
+    private fun applyAction(gesture: Gesture, action: Int) {
+        val step = dp(32)
+        when (action) {
+            LEFT -> geometry.nudge(-step, 0)
+            RIGHT -> geometry.nudge(step, 0)
+            UP -> geometry.nudge(0, -step)
+            DOWN -> geometry.nudge(0, step)
+            RESET -> geometry.reset()
+            GROW -> geometry.resizeStep(gesture, step)
+            SHRINK -> geometry.resizeStep(gesture, -step)
+        }
+        applyPlacement(); save.run()
     }
     fun floating(): Boolean = requestedFloat
     fun toggle() {
         if (!active) return
         cancelGesture()
         requestedFloat = !requestedFloat
-        if (!requestedFloat && geometry.floating) geometry.toggle()
+        geometry.preferFloating(requestedFloat)
+        awaitingFloatLayout = requestedFloat
+        floatMeasureReady = false
+        configure(); schedule(generation); changed.run(); save.run()
+    }
+    /** Retry only on a new show/configuration/attachment, not on every dock layout. */
+    fun retryFloating() {
+        if (!active || requestedFloat || !geometry.preferredFloating) return
+        requestedFloat = true; awaitingFloatLayout = true; floatMeasureReady = false
         configure(); schedule(generation); changed.run()
     }
     fun configure() {
@@ -96,6 +135,10 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         if (!requestedFloat) {
             panel?.layoutParams = panelParams(-1, -2)
             panel?.translationX = 0f; panel?.translationY = 0f
+            panel?.visibility = View.VISIBLE
+        } else if (awaitingFloatLayout) {
+            // Never show a translated MATCH_PARENT dock child while the full stage is being measured.
+            panel?.visibility = View.INVISIBLE
         }
         host?.requestLayout(); host?.requestApplyInsets()
     }
@@ -108,6 +151,14 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         pending = update; window.decorView.post(update)
     }
     private fun current(token: Long): Boolean = active && token == generation && host?.isAttachedToWindow == true
+    private fun canManipulate(token: Long): Boolean {
+        val content = panel ?: return false
+        return current(token) && requestedFloat && geometry.floating && !awaitingFloatLayout &&
+            content.isShown && settled(content, geometry.placement) && laidOutInsideViewport(content)
+    }
+    private fun settled(content: View, box: ImePanelGeometry.Box) =
+        content.width == box.width && content.height == box.height && content.left == 0 && content.top == 0 &&
+            content.translationX == box.left.toFloat() && content.translationY == box.top.toFloat()
     private fun dp(n: Int): Int = (n * window.decorView.resources.displayMetrics.density + 0.5f).toInt()
     @Suppress("DEPRECATION")
     private fun viewport(): ImePanelGeometry.Box {
@@ -132,17 +183,19 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
     }
     private fun sync() {
         if (!current(generation) || !requestedFloat) return
+        if (awaitingFloatLayout) { cancelGesture(); return }
         val stage = host ?: return
         if (stage.width <= 0 || stage.height <= 0) {
             cancelGesture(); lastViewport = null
+            panel?.visibility = View.INVISIBLE
             return
         }
         val bounds = viewport()
         if (bounds != lastViewport) { cancelGesture(); lastViewport = bounds }
         geometry.viewport(bounds, stage.resources.displayMetrics.density)
-        if (!geometry.floating && !geometry.toggle()) {
+        if (!geometry.floating) {
+            // Temporary dock is not a user choice and must not erase persistent floating intent.
             requestedFloat = false; configure(); changed.run()
-            android.widget.Toast.makeText(stage.context, "窗口不足以双向移动，已恢复停靠输入法。", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         applyPlacement()
@@ -152,29 +205,44 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         if (!requestedFloat || !geometry.floating) return
         val box = geometry.placement
         val params = content.layoutParams as FrameLayout.LayoutParams
-        val gravity = panelGravity
-        val moved = content.translationX != box.left.toFloat() || content.translationY != box.top.toFloat()
-        val resized = params.width != box.width || params.height != box.height || params.gravity != gravity
+        val resized = params.width != box.width || params.height != box.height
         if (resized) {
-            params.width = box.width; params.height = box.height; params.gravity = gravity; content.layoutParams = params
+            params.width = box.width; params.height = box.height; content.layoutParams = params
         }
-        content.translationX = box.left.toFloat(); content.translationY = box.top.toFloat()
-        if (moved || resized) host?.requestApplyInsets()
+        // Until the child is re-laid out, retain only a safe old rectangle. In particular,
+        // do not translate the old wider child to the new right-shifted origin during a shrink.
+        val settled = content.width == box.width && content.height == box.height && content.left == 0 && content.top == 0
+        var moved = false
+        if (settled) {
+            moved = content.translationX != box.left.toFloat() || content.translationY != box.top.toFloat()
+            content.translationX = box.left.toFloat(); content.translationY = box.top.toFloat()
+        }
+        val show = settled || (content.visibility == View.VISIBLE && laidOutInsideViewport(content))
+        val visibility = if (show) View.VISIBLE else View.INVISIBLE
+        val changedVisibility = content.visibility != visibility
+        if (changedVisibility) content.visibility = visibility
+        if (moved || resized || changedVisibility) host?.requestApplyInsets()
     }
-    private fun touch(token: Long, event: MotionEvent): Boolean {
+    private fun laidOutInsideViewport(content: View): Boolean {
+        val bounds = lastViewport ?: return false
+        val left = content.left + content.translationX
+        val top = content.top + content.translationY
+        return left >= bounds.left && top >= bounds.top && left + content.width <= bounds.right && top + content.height <= bounds.bottom
+    }
+    private fun touch(token: Long, gesture: Gesture, event: MotionEvent): Boolean {
         if (!current(token) || !requestedFloat || !geometry.floating) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !canManipulate(token)) return false
         val index = event.actionIndex
         when (event.actionMasked) {
-            // Keep both axes in screen coordinates: footer-local coordinates move
-            // with the translated panel and must never feed the drag delta.
-            MotionEvent.ACTION_DOWN -> return geometry.down(event.getPointerId(index), event.getRawX(index), event.getRawY(index))
+            // Screen coordinates stay stable while the panel translates or resizes under the pointer.
+            MotionEvent.ACTION_DOWN -> return geometry.down(event.getPointerId(index), event.getRawX(index), event.getRawY(index), gesture)
             MotionEvent.ACTION_MOVE -> {
                 val activeIndex = event.findPointerIndex(geometry.activePointer)
                 if (activeIndex < 0) geometry.cancelDrag()
                 else if (geometry.move(geometry.activePointer, event.getRawX(activeIndex), event.getRawY(activeIndex))) applyPlacement()
             }
-            MotionEvent.ACTION_POINTER_UP -> geometry.up(event.getPointerId(index))
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> geometry.cancelDrag()
+            MotionEvent.ACTION_POINTER_UP -> { if (event.getPointerId(index) == geometry.activePointer) finishGesture() }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finishGesture()
         }
         return true
     }
@@ -185,7 +253,7 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         out.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
         out.touchableRegion.setEmpty()
         val stage = host; val content = panel
-        if (shown && geometry.floating && current(generation) && stage != null && content != null &&
+        if (shown && !awaitingFloatLayout && geometry.floating && current(generation) && stage != null && content != null &&
             stage.width > 0 && stage.height > 0 && content.width > 0 && content.height > 0 && content.isShown) {
             val at = IntArray(2); stage.getLocationInWindow(at)
             val contentAt = IntArray(2); content.getLocationInWindow(contentAt)
@@ -196,16 +264,21 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         }
         return true
     }
+    private fun finishGesture() {
+        if (geometry.activePointer < 0) return
+        geometry.cancelDrag(); save.run()
+    }
     fun cancelGesture() { geometry.cancelDrag() }
     fun detach() {
         active = false; generation++; cancelGesture(); lastViewport = null
+        floatMeasureReady = false; awaitingFloatLayout = false
         pending?.let { window.decorView.removeCallbacks(it) }; pending = null
         window.decorView.removeOnLayoutChangeListener(decorListener)
-        host?.removeOnLayoutChangeListener(decorListener); host?.removeOnAttachStateChangeListener(attachment)
+        host?.removeOnLayoutChangeListener(stageListener); host?.removeOnAttachStateChangeListener(attachment)
         host?.setOnApplyWindowInsetsListener(null)
         panel?.removeOnLayoutChangeListener(decorListener)
-        handle?.setOnTouchListener(null); handle?.accessibilityDelegate = null
-        host = null; panel = null; handle = null
+        for (grip in grips) { grip.setOnTouchListener(null); grip.accessibilityDelegate = null }
+        host = null; panel = null; grips = emptyList()
     }
     @android.annotation.TargetApi(30)
     private object Api30 {
@@ -218,7 +291,10 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         private const val UP = 0x01020003
         private const val DOWN = 0x01020004
         private const val RESET = 0x01020005
-        private val accessibilityActions = listOf(LEFT to "向左移动悬浮输入法", RIGHT to "向右移动悬浮输入法",
-            UP to "向上移动悬浮输入法", DOWN to "向下移动悬浮输入法", RESET to "重置悬浮位置")
+        private const val GROW = 0x01020006
+        private const val SHRINK = 0x01020007
+        private val moveActions = listOf(LEFT to "向左移动悬浮输入法", RIGHT to "向右移动悬浮输入法",
+            UP to "向上移动悬浮输入法", DOWN to "向下移动悬浮输入法", RESET to "重置悬浮位置和大小")
+        private val resizeActions = listOf(GROW to "放大悬浮输入法", SHRINK to "缩小悬浮输入法")
     }
 }

@@ -266,6 +266,12 @@ R1 后 adapter 的所有编译/Java/工具身份子进程使用 Linux/Nix 本地
 
 ignored freeze-a.py仅读真实collector库存span和native input_hashes span，经已人工审完整源码行片段SHA匹配后才compile/exec；任何片段变化须先审批准新身份，不能自动rehash凑通过。此处不是通用AST安全解释器或future unknown code sandbox。新freeze独立build/review/external及generator/tests身份，旧179/13/A-v2历史保留。临时tree新增script/native/source、缺source-lock及unknown源码片段有真实拒绝测试，未知片段不执行；不在main生产源码取红。
 
+## x4a 悬浮窗口/UI记忆定向验证（候选17，非APK交付）
+
+`tests/ime_floating_contract_test.py` 默认完整正例、可编译目标负例及字节恢复覆盖双轴实际父约束、进入时隐藏旧 dock、同尺寸 onLayout/RTL物理原点、content实际尺寸与触摸交集、左右锚定resize、取消/陈旧pointer、临时停靠和UI元数据恢复。`--green-only` 只用于开发checkpoint，不能替代默认完整矩阵；既有4200秒总预算/270秒compile/45秒JVM与heap不放宽。普通/-O均必须使用全新 `--evidence-dir`。UI21旧负例和导航旧负例保留；导航新增冷启动/已有任务齿轮入口到真实IME_SETTINGS，普通HOME/保存恢复不变。
+
+新 Service+独立fake store恢复及非法/非有限/越界UI记录、写入异常仅证明host工程控制流，不证明Android SharedPreferences落盘耐久或真实进程/系统生命周期。SDK35使用现有 `compile-android-java.sh` 全源码编译，不启动Gradle preBuild/native；cccc/knots需同工具同范围base/candidate。fresh review之后才另授严格离线full/native/三包/签名/input绑定和安全本地提交；本节不据旧16 APK或targeted声明新APK可验证。设备、麦克风、模型、私人输入、真实触摸透传/TalkBack均NOT RUN。
+
 ## 两条mixed compiler caller的生命周期边界（ap5 batch R1/R2）
 
 `PartRecoveryTest`和`model_review_mutation_test.py`的新混编调用使用窄`tests/mixed_compiler_lifecycle.py` adapter，只读复用既有picker owned-session/pidfd/subreaper机制，不改共享compiler或enum/picker runner。受控Linux/Nix普通工具后代即使由GNU timeout建立其他PGID，仍在owned session内跟踪、TERM→KILL有界wait/reap确认；不是恶意setsid逃逸沙箱。

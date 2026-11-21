@@ -32,14 +32,14 @@ APP_BASE = ROOT / 'android/app/src/org/llmasr/minimal'
 STUBS = {
     'android/system/ErrnoException.java': 'package android.system; public class ErrnoException extends Exception {public final int errno;public ErrnoException(String name,int code){super(name);errno=code;}}',
     'android/system/StructTimespec.java': 'package android.system; public class StructTimespec {public long tv_sec,tv_nsec;public StructTimespec(long s,long n){tv_sec=s;tv_nsec=n;}}',
-    'android/system/StructStat.java': 'package android.system; public class StructStat {public long st_dev,st_ino,st_size;public int st_mode;public StructTimespec st_mtim,st_ctim;}',
+    'android/system/StructStat.java': 'package android.system; public class StructStat {public long st_dev,st_ino,st_size,st_nlink;public int st_mode;public StructTimespec st_mtim,st_ctim;}',
     'android/system/OsConstants.java': 'package android.system; public class OsConstants {public static final int ENOENT=2,O_RDONLY=0,O_WRONLY=1,O_CREAT=64,O_EXCL=128,O_NOFOLLOW=131072,O_DIRECTORY=65536;public static boolean S_ISDIR(int m){return (m&0170000)==0040000;}public static boolean S_ISREG(int m){return (m&0170000)==0100000;}}',
     'android/system/Os.java': '''package android.system; public class Os {
 private static final java.util.Map<java.io.FileDescriptor,java.io.Closeable> handles=new java.util.IdentityHashMap<>();
 private static final java.util.Map<java.io.FileDescriptor,String> paths=new java.util.IdentityHashMap<>();
 public static StructStat fstat(java.io.FileDescriptor fd)throws ErrnoException{return lstat(paths.get(fd));}
 public static StructStat lstat(String path)throws ErrnoException {
- try {java.util.Map<String,Object>a=java.nio.file.Files.readAttributes(java.nio.file.Paths.get(path),"unix:dev,ino,mode,size,lastModifiedTime,ctime",java.nio.file.LinkOption.NOFOLLOW_LINKS);StructStat s=new StructStat();s.st_dev=((Number)a.get("dev")).longValue();s.st_ino=((Number)a.get("ino")).longValue();s.st_mode=((Number)a.get("mode")).intValue();s.st_size=((Number)a.get("size")).longValue();s.st_mtim=time((java.nio.file.attribute.FileTime)a.get("lastModifiedTime"));s.st_ctim=time((java.nio.file.attribute.FileTime)a.get("ctime"));return s;}
+ try {java.util.Map<String,Object>a=java.nio.file.Files.readAttributes(java.nio.file.Paths.get(path),"unix:dev,ino,mode,nlink,size,lastModifiedTime,ctime",java.nio.file.LinkOption.NOFOLLOW_LINKS);StructStat s=new StructStat();s.st_dev=((Number)a.get("dev")).longValue();s.st_ino=((Number)a.get("ino")).longValue();s.st_mode=((Number)a.get("mode")).intValue();s.st_size=((Number)a.get("size")).longValue();s.st_nlink=((Number)a.get("nlink")).longValue();s.st_mtim=time((java.nio.file.attribute.FileTime)a.get("lastModifiedTime"));s.st_ctim=time((java.nio.file.attribute.FileTime)a.get("ctime"));return s;}
  catch(java.nio.file.NoSuchFileException e){throw new ErrnoException("lstat",2);}catch(java.io.IOException e){throw new ErrnoException("lstat",5);}}
 private static StructTimespec time(java.nio.file.attribute.FileTime f){java.time.Instant i=f.toInstant();return new StructTimespec(i.getEpochSecond(),i.getNano());}
 public static java.io.FileDescriptor open(String path,int flags,int mode)throws ErrnoException {

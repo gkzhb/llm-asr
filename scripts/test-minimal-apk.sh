@@ -177,6 +177,10 @@ if [ -n "${LLM_ASR_VERIFY_RUN_ID:-}" ]; then
   python3 -B "$root/tests/ime_history_contract_test.py" --evidence-dir "$ime_history_evidence/optimized" "${ime_history_args[@]}" --emit-marker
 fi
 # END IME_HISTORY_PROVENANCE
+# History viewport/cold process: independent <=4 mixed compile(270s)/<=8 JVM(45s), no old budget changes.
+ime_history_panel_evidence=$(mktemp -d "$root/.work/build/ime-history-panel-XXXXXX")
+timeout 1800 python3 -B "$root/tests/ime_history_panel_test.py" --evidence-dir "$ime_history_panel_evidence/ordinary"
+timeout 1800 python3 -O "$root/tests/ime_history_panel_test.py" --evidence-dir "$ime_history_panel_evidence/optimized"
 # Independent verification: each mode <=9 mixed compile(180s), <=20 JVM(30s), unchanged legacy gates.
 verification_evidence=$(mktemp -d .work/model-verification-contracts-XXXXXX)
 timeout 2400 python3 -B tests/model_verification_contract_test.py --contracts "$classes" --evidence-dir "$verification_evidence/ordinary"

@@ -70,6 +70,9 @@ class AsrImeService : InputMethodService() {
     private var inputView: View? = null
     private var inputViewGeneration = 0L
     private var language: Spinner? = null
+    private var historyRoot: View? = null
+    private var voiceBody: View? = null
+    private var voiceActions: View? = null
     private var historyPanel: LinearLayout? = null
     private var historyScroll: ScrollView? = null
     private var historyButton: Button? = null
@@ -99,11 +102,13 @@ class AsrImeService : InputMethodService() {
         inputViewGeneration++; inputView = null
         panelWindow?.detach()
         val root = LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL)
+        historyRoot = root
         val tools = LinearLayout(ui); tools.layoutDirection = View.LAYOUT_DIRECTION_LTR
         root.addView(tools, LinearLayout.LayoutParams(-1, dp(ImePanelGeometry.HEADER_DP)))
         buildToolbar(tools)
         val body = LinearLayout(ui); body.orientation = LinearLayout.VERTICAL
         val bodyScroll = ScrollView(ui); bodyScroll.isFillViewport = true; bodyScroll.addView(body)
+        voiceBody = bodyScroll
         root.addView(bodyScroll, LinearLayout.LayoutParams(-1, -2, 1f))
         root.setBackgroundColor(Color.rgb(245, 247, 250))
         val pad = dp(8); body.setPadding(pad, pad, pad, pad)
@@ -119,13 +124,15 @@ class AsrImeService : InputMethodService() {
         language!!.setAdapter(ArrayAdapter<String>(ui, android.R.layout.simple_spinner_dropdown_item, arrayOf("中文", "英语", "自动")))
         body.addView(language)
         val row = LinearLayout(ui); root.addView(row, LinearLayout.LayoutParams(-1, dp(ImePanelGeometry.PRIMARY_DP)))
+        voiceActions = row
         language!!.setMinimumHeight(dp(48)); language!!.contentDescription = "转写语言"; language!!.tooltipText = "转写语言"
         record = button(row, "录音", "开始录音", Icon.MIC) {}
         commit = button(row, "输入", "输入预览文本", Icon.CHECK, this::commitPreview)
         enter = button(row, "回车", "插入换行", Icon.ENTER) {}
         historyPanel = LinearLayout(ui); historyPanel!!.setOrientation(LinearLayout.VERTICAL)
-        historyScroll = ScrollView(ui); historyScroll!!.addView(historyPanel)
-        body.addView(historyScroll, LinearLayout.LayoutParams(-1, dp(160)))
+        historyScroll = ScrollView(ui); historyScroll!!.isFillViewport = true; historyScroll!!.addView(historyPanel)
+        historyPanel!!.setPadding(pad, pad, pad, pad)
+        root.addView(historyScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         closeHistory()
         val footer = LinearLayout(ui); footer.layoutDirection = View.LAYOUT_DIRECTION_LTR
         footer.visibility = View.GONE
@@ -241,7 +248,7 @@ class AsrImeService : InputMethodService() {
         val revision = expected?.revision()
         val ticket = recovery
         view.setOnClickListener {
-            if (!alive || inputViewGeneration != generation || session !== expected ||
+            if (historyOpen || !alive || inputViewGeneration != generation || session !== expected ||
                 inputView?.isAttachedToWindow != true || !view.isAttachedToWindow || !isInputViewShown) return@setOnClickListener
             val current = controller?.presentation()
             if (expected?.revision() != revision || session !== expected) return@setOnClickListener
@@ -378,6 +385,7 @@ class AsrImeService : InputMethodService() {
     }
     private fun commitPreview() {
         rerecordFor = null
+        if (historyOpen) return
         if (!eligible() || !isInputViewShown) { invalidate(); render(); return }
         val info = currentInputEditorInfo
         val connection = currentInputConnection
@@ -387,7 +395,7 @@ class AsrImeService : InputMethodService() {
     }
     /** Manual key admission is separate from voice permission/model/owner readiness. */
     private fun enterAllowed(view: View, generation: Long, expected: ImeSession?): Boolean {
-        if (Looper.myLooper() != Looper.getMainLooper() || !alive || !visible || !isInputViewShown ||
+        if (historyOpen || Looper.myLooper() != Looper.getMainLooper() || !alive || !visible || !isInputViewShown ||
             inputViewGeneration != generation || inputView?.isAttachedToWindow != true ||
             !view.isAttachedToWindow || expected == null || session !== expected || !expected.valid()) return false
         val info = currentInputEditorInfo ?: return false
@@ -476,7 +484,9 @@ class AsrImeService : InputMethodService() {
     }
     private fun renderPanelMode() {
         val floating = panelWindow?.floating() == true
-        val visibility = if (floating) View.VISIBLE else View.GONE
+        // Docked Window wraps content; floating Window supplies an exact, possibly compact height.
+        historyRoot?.setMinimumHeight(if (historyOpen && !floating) dp(288) else 0)
+        val visibility = if (floating && !historyOpen) View.VISIBLE else View.GONE
         floatingFooter?.let { if (it.visibility != visibility) it.visibility = visibility }
         floatButton?.let { b ->
             val description = if (floating) "停靠输入法" else "悬浮输入法"
@@ -486,24 +496,39 @@ class AsrImeService : InputMethodService() {
             }
         }
     }
+    private fun renderHistoryLayout() {
+        val normal = if (historyOpen) View.GONE else View.VISIBLE
+        voiceBody?.visibility = normal; voiceActions?.visibility = normal
+        historyPanel?.visibility = if (historyOpen) View.VISIBLE else View.GONE
+        historyScroll?.visibility = if (historyOpen) View.VISIBLE else View.GONE
+        historyButton?.let {
+            semantics(it, if (historyOpen) "返回语音面板，关闭文字历史" else "查看最近50条文字")
+            setIcon(it, if (historyOpen) Icon.CROSS else Icon.HISTORY)
+        }
+        renderPanelMode()
+    }
     private fun closeHistory() {
         historyOpen = false; historyEpoch++
-        historyPanel?.removeAllViews(); historyPanel?.visibility = View.GONE
-        historyScroll?.visibility = View.GONE
+        historyPanel?.removeAllViews()
+        renderHistoryLayout()
     }
     private fun toggleHistory() {
-        if (historyOpen) { closeHistory(); return }
+        if (historyOpen) { closeHistory(); render(); return }
         if (!eligible() || !isInputViewShown || controller?.busy() != false) return
-        historyOpen = true; historyPanel?.visibility = View.VISIBLE; historyScroll?.visibility = View.VISIBLE
+        panelWindow?.cancelGesture()
+        historyOpen = true; renderHistoryLayout()
+        bindEnter()
         requestHistory(null)
     }
     private fun requestHistory(deleteId: String?) {
-        val store = graph?.imeHistory() ?: return
         val expected = session ?: return
         val revision = expected.revision()
         if (!historyOpen || !eligible() || !isInputViewShown || controller?.busy() != false) { closeHistory(); return }
         val epoch = ++historyEpoch
         historyPanel?.removeAllViews()
+        historyPanel?.addView(TextView(historyPanel!!.context).apply { text = "正在加载文字历史；等待此前保存完成…" })
+        val store = graph?.imeHistory()
+        if (store == null) { historyMessage("历史暂不可用；请返回后重试。"); return }
         val weak = WeakReference(this)
         val main = historyMain
         val callback = org.llmasr.minimal.ime.ImeHistoryStore.Callback { snapshot ->
@@ -518,7 +543,11 @@ class AsrImeService : InputMethodService() {
             "" -> store.clear(callback)
             else -> store.delete(deleteId, callback)
         }
-        if (!accepted) historyPanel?.addView(TextView(this).apply { text = "历史繁忙，请稍后重新打开。" })
+        if (!accepted) historyMessage("历史繁忙，请稍后重新打开。")
+    }
+    private fun historyMessage(message: String) {
+        val panel = historyPanel ?: return
+        panel.removeAllViews(); panel.addView(TextView(panel.context).apply { text = message })
     }
     private fun historyValid(expected: ImeSession, revision: Long, epoch: Long): Boolean =
         alive && historyOpen && historyEpoch == epoch && session === expected && expected.revision() == revision &&
@@ -526,18 +555,23 @@ class AsrImeService : InputMethodService() {
     private fun showHistory(snapshot: org.llmasr.minimal.ime.ImeHistoryStore.Snapshot, expected: ImeSession, revision: Long, epoch: Long) {
         val panel = historyPanel ?: return
         panel.removeAllViews()
-        if (!snapshot.available) { panel.addView(TextView(panel.context).apply { text = "历史暂不可用；已保留原文件。" }); return }
+        if (!snapshot.available) {
+            historyMessage(if (snapshot.failure == org.llmasr.minimal.ime.ImeHistoryStore.Failure.WRITE)
+                "文字历史保存失败；未确认保存的记录可能丢失，原文件未被主动清空。"
+                else "文字历史读取失败；已保留原文件，不会覆盖为零条。")
+            return
+        }
         val tools = LinearLayout(panel.context); panel.addView(tools)
         button(tools, "清空", "清空文字历史", Icon.CROSS) { if (historyValid(expected, revision, epoch)) requestHistory("") }
-        button(tools, "关闭", "关闭文字历史", Icon.CROSS) { closeHistory() }
+        button(tools, "关闭", "关闭文字历史", Icon.CROSS) { if (historyValid(expected, revision, epoch)) { closeHistory(); render() } }
         if (snapshot.records.isEmpty()) panel.addView(TextView(panel.context).apply { text = "暂无文字历史" })
         for (entry in snapshot.records) {
-            val row = LinearLayout(panel.context); panel.addView(row)
-            val label = if (entry.originalText.length > 120) entry.originalText.take(120) + "…" else entry.originalText
-            button(row, label, "恢复此条到预览", Icon.CHECK) {
+            val row = LinearLayout(panel.context); row.orientation = LinearLayout.VERTICAL; panel.addView(row)
+            button(row, entry.originalText, "恢复此条到预览", Icon.CHECK) {
                 if (historyValid(expected, revision, epoch) && controller!!.restoreHistory(expected, revision, entry)) { closeHistory(); render() }
-            }
+            }.layoutParams = LinearLayout.LayoutParams(-1, -2)
             button(row, "删除", "删除此条文字历史", Icon.CROSS) { if (historyValid(expected, revision, epoch)) requestHistory(entry.id) }
+                .layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
     }
     /** Main-thread snapshot of the actual editor/visibility/permission after slow preparation.

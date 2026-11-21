@@ -129,24 +129,24 @@ class ImeSessionTest {
             check(g.toggle() && g.placement == box(260, 302, 580, 622), "float measured nonzero viewport and margins")
             check(g.down(7, 100f, 100f) && !g.down(8, 100f, 100f), "one active drag pointer")
             check(!g.move(7, 104f, 100f) && !g.move(8, 900f, 900f), "slop and extra pointer ignored")
-            check(g.move(7, -10000f, -10000f) && g.placement == box(28, 38, 348, 358), "drag clamps top left")
+            check(g.move(7, -10000f, -10000f) && g.placement == box(20, 38, 340, 358), "drag clamps top left")
             check(g.move(7, 110f, 110f) && g.placement == box(270, 302, 590, 622), "drag uses original anchor not accumulated deltas")
             g.move(7, 10000f, 10000f)
-            check(g.placement == box(492, 302, 812, 622), "drag clamps bottom right")
+            check(g.placement == box(500, 302, 820, 622), "drag clamps bottom right")
             g.viewport(box(-50, 10, 550, 810), 1f)
-            check(g.activePointer == -1 && g.placement == box(222, 482, 542, 802), "resize cancels pointer and reprojects normalized position")
+            check(g.activePointer == -1 && g.placement == box(230, 482, 550, 802), "resize cancels pointer and reprojects normalized position")
             check(!g.move(7, 10f, 10f), "cancelled pointer cannot resume")
             g.nudge(Int.MIN_VALUE, Int.MIN_VALUE)
-            check(g.placement == box(-42, 18, 278, 338), "accessible nudge clamps safely")
+            check(g.placement == box(-50, 18, 270, 338), "accessible nudge clamps safely")
             g.reset(); check(g.placement == box(90, 482, 410, 802), "reset is bounded bottom center")
             check(!g.toggle() && g.toggle(), "dock float retains layout memory")
             check(g.viewport(box(0, 0, 280, 240), 1f) && !g.floating, "zero-travel viewport explicitly docks")
             check(!g.down(2, 0f, 0f), "docked pointer rejected")
             g.viewport(box(0, 0, 312, 288), 1f)
-            check(g.floating && g.placement == box(24, 40, 288, 280), "minimum two-axis travel retains reachable panel")
+            check(g.floating && g.placement == box(16, 40, 296, 280), "minimum two-axis travel retains reachable panel")
             check(g.down(2, 0f, 0f), "minimum pointer admitted"); g.up(2)
             check(g.activePointer == -1, "pointer up cancels")
-            check(g.viewport(box(0, 0, 311, 288), 1f) && !g.floating, "small viewport safely docks")
+            check(g.viewport(box(0, 0, 295, 288), 1f) && !g.floating, "small viewport safely docks")
             g.viewport(box(0, 0, 800, 600), 2f)
             check(g.floating && g.placement == box(80, 80, 720, 584), "density scales minimum and target")
             g.viewport(box(0, 0, 0, 0), Float.NaN)
@@ -168,7 +168,7 @@ class ImeSessionTest {
                 check(g.down(21, 0f, 0f, edge), "resize pointer admitted")
                 g.move(21, if (edge == org.llmasr.minimal.ime.ImePanelGeometry.Gesture.RESIZE_LEFT) -10000f else 10000f, 10000f)
                 check(g.placement.top == start.top && (if (edge == org.llmasr.minimal.ime.ImePanelGeometry.Gesture.RESIZE_LEFT) g.placement.right == start.right else g.placement.left == start.left), "resize maximum anchored")
-                check(g.placement.width <= 600 && g.placement.height <= 560 && g.placement.left >= 8 && g.placement.right <= 792 && g.placement.bottom <= 592, "resize maximum remains safe")
+                check(g.placement.width <= 600 && g.placement.height <= 560 && g.placement.left >= 0 && g.placement.right <= 800 && g.placement.bottom <= 592, "resize maximum remains safe")
                 g.move(21, if (edge == org.llmasr.minimal.ime.ImePanelGeometry.Gesture.RESIZE_LEFT) 10000f else -10000f, -10000f)
                 check(g.placement.width == 264 && g.placement.height == 240, "resize minimum keeps all fixed targets")
                 g.cancelDrag(); val cancelled = g.placement
@@ -182,7 +182,7 @@ class ImeSessionTest {
             restored.viewport(box(200, 150), 1f)
             check(!restored.floating && restored.preferredFloating && restored.snapshot() == encoded, "temporary dock preserves metadata")
             restored.viewport(box(600, 800), 1f)
-            check(restored.floating && restored.placement.right <= 592 && restored.placement.bottom <= 792, "rotation projects remembered finite size position")
+            check(restored.floating && restored.placement.right <= 600 && restored.placement.bottom <= 792, "rotation projects remembered finite size position")
             restored.preferFloating(false)
             val off = org.llmasr.minimal.ime.ImePanelGeometry(); off.restore(restored.snapshot()); off.viewport(box(800, 600), 1f)
             check(!off.floating && !off.preferredFloating, "explicit dock persists off")
@@ -195,8 +195,27 @@ class ImeSessionTest {
                 check(copy.floating && copy.placement == fractional.placement, "fractional density bounded metadata roundtrip")
             }
         }
+        private fun horizontalSafeEdges() {
+            for (density in listOf(1f, 2f)) {
+                val g = org.llmasr.minimal.ime.ImePanelGeometry()
+                fun px(n: Int) = (n * density).toInt()
+                val bounds = org.llmasr.minimal.ime.ImePanelGeometry.Box(px(31), px(47), px(831), px(747))
+                g.viewport(bounds, density); check(g.toggle(), "safe edge viewport floats")
+                g.nudge(Int.MIN_VALUE, 0); check(g.placement.left == bounds.left, "geometry reaches true safe left")
+                g.nudge(Int.MAX_VALUE, 0); check(g.placement.right == bounds.right, "geometry reaches true safe right")
+                val encoded = g.snapshot(); val copy = org.llmasr.minimal.ime.ImePanelGeometry()
+                copy.restore(encoded); copy.viewport(bounds, density)
+                check(copy.placement == g.placement, "edge memory roundtrip")
+                g.viewport(org.llmasr.minimal.ime.ImePanelGeometry.Box(0, 0, px(296), px(288)), density)
+                check(g.floating && g.placement.width == px(264), "no horizontal margin still reserves32 travel and usable controls")
+                g.nudge(Int.MIN_VALUE, 0); val left = g.placement.left
+                g.nudge(px(12), 0); check(g.placement.left == left + px(12), "minimum safe parent retains real horizontal movement")
+            }
+        }
         private fun twoAxisGeometry() {
-            for (density in listOf(1f, 2f)) for ((width, height) in listOf(340 to 700, 800 to 340)) {
+            // 324dp horizontal space equals the old340dp minus its removed side margins;
+            // keep the zero-travel mutant adversarial instead of silently weakening it.
+            for (density in listOf(1f, 2f)) for ((width, height) in listOf(324 to 700, 800 to 340)) {
                 val g = org.llmasr.minimal.ime.ImePanelGeometry()
                 fun px(n: Int) = (n * density).toInt()
                 g.viewport(org.llmasr.minimal.ime.ImePanelGeometry.Box(px(13), px(17), px(13 + width), px(17 + height)), density)
@@ -220,6 +239,7 @@ class ImeSessionTest {
         fun main(args: Array<out String?>?) {
             if (args?.firstOrNull() == "two-axis") { twoAxisGeometry(); return }
             persistentGeometry()
+            horizontalSafeEdges()
             for (t in intArrayOf(0, 0x1000, 0x81, 0x91, 0xe1, 0x12, 0x10081)) check(ImeFieldPolicy.isSensitive(t, 0), "sensitive " + t)
             for (t in intArrayOf(1, 2, 3, 4, 0x21, 0x20001)) check(!ImeFieldPolicy.isSensitive(t, 0), "ordinary " + t)
             check(ImeFieldPolicy.isSensitive(1, 0x01000000), "private flag")

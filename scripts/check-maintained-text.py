@@ -37,6 +37,7 @@ INVENTORY = (
     'android/app/src/org/llmasr/minimal/ime/ImePanelGeometry.kt',
     'android/app/src/org/llmasr/minimal/platform/ImePanelWindow.kt',
     'tests/ime_history_contract_test.py',
+    'tests/ime_history_panel_test.py',
     'tests/fixtures/kotlin-next/ImeHistoryContractTest.java',
     'android/app/src/org/llmasr/minimal/ime/ImeCapture.kt',
     'android/app/src/org/llmasr/minimal/ime/ImeHistory.java',

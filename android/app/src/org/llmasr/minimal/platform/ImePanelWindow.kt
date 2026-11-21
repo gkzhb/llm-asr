@@ -85,20 +85,26 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
     private fun exact(spec: Int) = View.MeasureSpec.makeMeasureSpec(View.MeasureSpec.getSize(spec), View.MeasureSpec.EXACTLY)
 
     private fun bindGrip(grip: View, token: Long, gesture: Gesture, actions: List<Pair<Int, String>>) {
-        grip.setOnTouchListener { _, event -> touch(token, gesture, event) }
+        grip.setOnTouchListener { view, event ->
+            if (view !== grip || (event.actionMasked == MotionEvent.ACTION_DOWN && !gripAdmitted(grip, token))) false
+            else touch(token, gesture, event)
+        }
         grip.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(view: View, info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(view, info)
                 for ((id, label) in actions) info.addAction(AccessibilityNodeInfo.AccessibilityAction(id, label))
             }
             override fun performAccessibilityAction(view: View, action: Int, args: Bundle?): Boolean {
-                if (!canManipulate(token)) return false
+                if (view !== grip || !gripAdmitted(grip, token)) return false
                 if (actions.none { it.first == action }) return super.performAccessibilityAction(view, action, args)
                 applyAction(gesture, action)
                 return true
             }
         }
     }
+    // Only new admissions inspect the grip: active resize MOVE/UP/CANCEL must still settle normally.
+    private fun gripAdmitted(grip: View, token: Long): Boolean =
+        grips.any { it === grip } && grip.isAttachedToWindow && grip.isShown && canManipulate(token)
     private fun applyAction(gesture: Gesture, action: Int) {
         val step = dp(32)
         when (action) {
@@ -166,18 +172,23 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         val decor = window.decorView
         val at = IntArray(2); stage.getLocationInWindow(at)
         val insets = decor.rootWindowInsets
+        // Side system-gesture bands describe Back arbitration, not pixels hidden by system UI.
+        // Do not exclude them from horizontal placement or request gesture exclusion. Keep the
+        // existing vertical gesture policy; real side bars/cutouts still constrain both APIs.
+        val gestures = insets?.systemGestureInsets
         if (android.os.Build.VERSION.SDK_INT >= 30 && insets != null) {
             val safe = Api30.safe(insets)
-            return ImePanelGeometry.Box(maxOf(0, safe.left - at[0]), maxOf(0, safe.top - at[1]),
-                minOf(stage.width, decor.width - safe.right - at[0]), minOf(stage.height, decor.height - safe.bottom - at[1]))
+            return ImePanelGeometry.Box(maxOf(0, safe.left - at[0]), maxOf(0, maxOf(safe.top, gestures?.top ?: 0) - at[1]),
+                minOf(stage.width, decor.width - safe.right - at[0]),
+                minOf(stage.height, decor.height - maxOf(safe.bottom, gestures?.bottom ?: 0) - at[1]))
         }
         val cutout = insets?.displayCutout
-        val gestures = insets?.systemGestureInsets
-        val left = maxOf(insets?.systemWindowInsetLeft ?: 0, cutout?.safeInsetLeft ?: 0, gestures?.left ?: 0)
+        val left = maxOf(insets?.systemWindowInsetLeft ?: 0, cutout?.safeInsetLeft ?: 0)
         val top = maxOf(insets?.systemWindowInsetTop ?: 0, cutout?.safeInsetTop ?: 0, gestures?.top ?: 0)
-        val right = maxOf(insets?.systemWindowInsetRight ?: 0, cutout?.safeInsetRight ?: 0, gestures?.right ?: 0)
+        val right = maxOf(insets?.systemWindowInsetRight ?: 0, cutout?.safeInsetRight ?: 0)
         val bottom = maxOf(insets?.systemWindowInsetBottom ?: 0, cutout?.safeInsetBottom ?: 0, gestures?.bottom ?: 0)
-        // Insets describe system bars/cutout/gestures of this IME window, never Type.ime().
+        // Intersect window-coordinate occlusion with the current stage, never Type.ime()
+        // or physical display bounds. An already inset parent is not inset a second time.
         return ImePanelGeometry.Box(maxOf(0, left - at[0]), maxOf(0, top - at[1]),
             minOf(stage.width, decor.width - right - at[0]), minOf(stage.height, decor.height - bottom - at[1]))
     }
@@ -283,7 +294,7 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
     @android.annotation.TargetApi(30)
     private object Api30 {
         fun safe(insets: WindowInsets): android.graphics.Insets = insets.getInsets(
-            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.systemGestures())
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
     }
     companion object {
         private const val LEFT = 0x01020001

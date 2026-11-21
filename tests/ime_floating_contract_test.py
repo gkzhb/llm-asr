@@ -86,7 +86,7 @@ configure(f,api);check(w.height==-1&&w.background!=background,"floating stage re
 InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);
 check(in.contentTopInsets==700&&in.visibleTopInsets==700,"float must report zero bottom occlusion");
 check(in.touchableInsets==3&&in.touchableRegion.contains((int)panel.translationX+12,(int)panel.translationY+18)&&!in.touchableRegion.contains(1,1),"outside panel must not be touchable: visible="+panel.isShown()+" size="+panel.width+"x"+panel.height+" at="+panel.translationX+","+panel.translationY+" floating="+geometry(f.service).getFloating());
-check(api<30?w.decor.rootInsets.requested==0:w.decor.rootInsets.requested==(1|2|8),"must use system bars cutout gestures not own IME inset");
+check(api<30?w.decor.rootInsets.requested==0:w.decor.rootInsets.requested==(1|2),"must use system bars cutout not own IME or horizontal gesture inset");
 check(handle.minimumHeight>=48&&find(stage,"停靠输入法")!=null,"handle and dock remain reachable");
 ViewGroup actualPanel=(ViewGroup)panel;check(actualPanel.getChildAt(0).layoutParams.height==48&&actualPanel.getChildAt(2).layoutParams.height==64,"header and primary row retain fixed reachable targets");
 ViewGroup footer=(ViewGroup)actualPanel.getChildAt(actualPanel.getChildCount()-1);
@@ -99,7 +99,7 @@ handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020001,null);
 handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020005,null);
 check(handle.touch.onTouch(handle,event(0,7,100,100)),"dedicated handle starts drag");
 handle.touch.onTouch(handle,event(2,7,-10000,-10000));
-check(panel.translationX==38&&panel.translationY==13,"drag must clamp to actual inset viewport");
+check(panel.translationX==30&&panel.translationY==13,"drag must clamp to actual inset viewport");
 actualLayout(f.root);f.service.onComputeInsets(in);int x=(int)panel.translationX+11,y=(int)panel.translationY+17;
 check(in.touchableRegion.contains(x,y)&&!in.touchableRegion.contains(850,650),"region follows actual dragged panel");
 int measured=panel.width;panel.width=100;f.service.onComputeInsets(in);check(!in.touchableRegion.contains(x+101,y),"region never exceeds actual measured panel");panel.width=measured;
@@ -117,7 +117,26 @@ for(View.OnAttachStateChangeListener l:stage.attachListeners.toArray(new View.On
 final int[] currentWrites={0};f.service.connection=(text,n)->{currentWrites[0]++;return true;};((Button)find(stage,"输入预览文本")).performClick();((Button)find(stage,"输入预览文本")).performClick();check(currentWrites[0]==1&&f.service.connectionReads==reads+1,"explicit confirm current connection once");
 }
 }
-static void stale()throws Exception{try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
+static void reusedGripGeneration()throws Exception{try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
+configure(f,35);actualLayout(f.root);
+ViewGroup previous=f.root;View panel=previous.getChildAt(0);
+View handle=find(panel,"拖动悬浮输入法，可使用无障碍移动操作"),left=find(panel,"从左下角调整悬浮输入法大小"),right=find(panel,"从右下角调整悬浮输入法大小");
+View.OnTouchListener old=handle.touch;View.AccessibilityDelegate oldAction=handle.accessibilityDelegate;
+ImePanelWindow adapter=(ImePanelWindow)field(f.service,"panelWindow");
+// Reuse the exact real bound content/grips through public detach/attach, after removing
+// the old parent as Android requires. No token/member/visibility internals are forged.
+// The host traversal model is not an Android lifecycle or an OEM callback-order oracle.
+adapter.detach();previous.removeAllViews();
+FrameLayout next=(FrameLayout)adapter.attach(panel,handle,left,right);next.windowX=11;next.windowY=17;
+pump();next.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY));actualLayout(next);
+check(panel.isShown()&&handle.isShown()&&handle.isAttachedToWindow()&&handle.touch!=old&&handle.accessibilityDelegate!=oldAction,"same bound grip must be live in new generation before stale callback");
+float before=panel.translationX;boolean admitted=old.onTouch(handle,event(0,3,100,100));old.onTouch(handle,event(2,3,-10000,100));
+check(!admitted&&panel.translationX==before,"stale view generation cannot move replacement");
+check(!oldAction.performAccessibilityAction(handle,0x01020001,null)&&panel.translationX==before,"stale same-grip accessibility token cannot move replacement");
+check(handle.touch.onTouch(handle,event(0,3,100,100)),"current same-grip generation must admit new drag");handle.touch.onTouch(handle,event(2,3,-10000,100));handle.touch.onTouch(handle,event(1,3,-10000,100));actualLayout(next);
+check(panel.translationX<before,"same-grip positive control must move through current bound listener");
+}}
+static void stale()throws Exception{reusedGripGeneration();try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
 configure(f,35);View handle=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");View.OnTouchListener old=handle.touch;
 ViewGroup next=(ViewGroup)f.service.onCreateInputView();pump();
 next.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY));actualLayout(next);
@@ -269,7 +288,7 @@ check(panel.translationX==beforeX&&panel.translationY==beforeY&&stage.layoutRequ
 // Origin and system-safe edge arithmetic must stay in actual window coordinates.
 measuredLayout(f,800,1200,measureMode,1200,11,17);measuredBottom(f,1168,true);
 dragExtreme(h,-10000,-10000);actualLayout(f.root);int[] at=new int[2];panel.getLocationInWindow(at);
-check(at[0]==49&&at[1]==30,"measured origin/insets/cutout/gesture upper edges preserved");
+check(at[0]==41&&at[1]==30,"measured origin/real side cutout and vertical edges preserved");
 float left=panel.translationX,top=panel.translationY;
 check(h.touch.onTouch(h,event(0,5,100,100)),"measured diagonal pointer admitted");h.touch.onTouch(h,event(2,5,112,112));
 check(panel.translationX==left+12&&panel.translationY==top+12,"measured raw continuous diagonal movement");
@@ -300,12 +319,68 @@ check(stage.getMeasuredHeight()==500&&View.MeasureSpec.getMode(stage.lastHeightS
 InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);check(in.touchableRegion.rect==null,"measured detached zero region");
 }
 }
+// Independent channels, local to this caller: no shared fixture/default behavior changes.
+static class EdgeInsets extends WindowInsets {
+final android.graphics.Insets bars,cut,gestures;
+EdgeInsets(int l,int t,int r,int b,int gl,int gr){bars=new android.graphics.Insets(l,t,r,b);cut=new android.graphics.Insets(0,0,0,0);gestures=new android.graphics.Insets(gl,0,gr,0);}
+EdgeInsets(int l,int t,int r,int b,int cl,int cr,int gl,int gr){bars=new android.graphics.Insets(l,t,r,b);cut=new android.graphics.Insets(cl,0,cr,0);gestures=new android.graphics.Insets(gl,0,gr,0);}
+public android.graphics.Insets getInsets(int types){check(android.os.Build.VERSION.SDK_INT>=30,"edge API30 guard");requested=types;return new android.graphics.Insets(Math.max((types&1)!=0?bars.left:0,Math.max((types&2)!=0?cut.left:0,(types&8)!=0?gestures.left:0)),bars.top,Math.max((types&1)!=0?bars.right:0,Math.max((types&2)!=0?cut.right:0,(types&8)!=0?gestures.right:0)),bars.bottom);}
+public android.graphics.Insets getSystemGestureInsets(){return gestures;}
+public int getSystemWindowInsetLeft(){return bars.left;}public int getSystemWindowInsetTop(){return bars.top;}public int getSystemWindowInsetRight(){return bars.right;}public int getSystemWindowInsetBottom(){return bars.bottom;}
+public DisplayCutout getDisplayCutout(){return new DisplayCutout(){public int getSafeInsetLeft(){return cut.left;}public int getSafeInsetTop(){return cut.top;}public int getSafeInsetRight(){return cut.right;}public int getSafeInsetBottom(){return cut.bottom;}};}
+}
+static void edgeAt(NextAppContractTest.ImeFixture f,int left,int right,String diagnostic)throws Exception{
+View panel=f.root.getChildAt(0),h=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");
+android.content.SharedPreferences store=f.service.getSharedPreferences("ime_panel_ui",0);int saved=store.writes;
+check(h.touch.onTouch(h,event(0,7,100,100)),"edge handle starts");h.touch.onTouch(h,event(2,7,-10000,100));
+check(store.writes==saved,"edge MOVE never persists");actualLayout(f.root);int[] at=new int[2];panel.getLocationInWindow(at);
+check(at[0]==left,diagnostic+"_LEFT");h.touch.onTouch(h,event(1,7,-10000,100));h.touch.onTouch(h,event(3,7,-10000,100));check(store.writes==saved+1,"edge end persists exactly once");
+regionMatchesVisible(f,"edge left visible touch region");
+dragExtreme(h,10000,100);actualLayout(f.root);panel.getLocationInWindow(at);check(at[0]+panel.width==right,diagnostic+"_RIGHT");regionMatchesVisible(f,"edge right visible touch region");
+for(int action:new int[]{0x01020001,0x01020002}){for(int n=0;n<60;n++)check(h.accessibilityDelegate.performAccessibilityAction(h,action,null),"edge accessibility admitted");actualLayout(f.root);panel.getLocationInWindow(at);check(action==0x01020001?at[0]==left:at[0]+panel.width==right,"edge accessibility shares physical bounds");}
+}
+static void horizontalEdges(String mode)throws Exception{
+for(int api:new int[]{29,30,35})for(int direction:new int[]{View.LAYOUT_DIRECTION_LTR,View.LAYOUT_DIRECTION_RTL})try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
+android.os.Build.VERSION.SDK_INT=api;View stage=f.root,decor=f.service.getWindow().getWindow().decor;stage.setLayoutDirection(direction);
+decor.rootInsets=new EdgeInsets(0,22,0,24,mode.equals("edge-gestures")?41:0,mode.equals("edge-gestures")?43:0);
+int reads=f.service.connectionReads,captures=f.captures,writes=f.writes;
+((Button)find(stage,"悬浮输入法")).performClick();measuredLayout(f,800,1200,View.MeasureSpec.EXACTLY,1200,0,0);
+View panel=f.root.getChildAt(0);check(panel.width==320&&panel.height==320&&(mode.equals("edge-gestures")||panel.translationX==240)&&panel.translationY==848,"edge initial compact centered vertical policy");
+edgeAt(f,0,800,mode.equals("edge-gestures")?"GESTURE_BAND_NOT_HORIZONTAL_OCCLUSION":"NO_ARTIFICIAL_HORIZONTAL_MARGIN");
+// Independently vary actual bars and cutout (gesture bands are deliberately wider).
+decor.rootInsets=new EdgeInsets(53,22,59,24,99,101);decor.dispatchLayout();actualLayout(f.root);edgeAt(f,53,741,"REAL_SIDE_BAR_EDGE");
+decor.rootInsets=new EdgeInsets(0,22,0,24,61,67,99,101);decor.dispatchLayout();actualLayout(f.root);edgeAt(f,61,733,"REAL_SIDE_CUTOUT_EDGE");
+// Vertical gesture policy stays unchanged, even when horizontal bands are usable.
+EdgeInsets vertical=new EdgeInsets(0,22,0,24,41,43);vertical.gestures.top=70;vertical.gestures.bottom=80;decor.rootInsets=vertical;decor.dispatchLayout();actualLayout(f.root);
+View h=find(stage,"拖动悬浮输入法，可使用无障碍移动操作");dragExtreme(h,-10000,-10000);actualLayout(f.root);check(panel.translationY==78,"vertical top gesture policy retained");dragExtreme(h,10000,10000);actualLayout(f.root);check(panel.translationY+panel.height==1112,"vertical bottom gesture policy retained");
+// Actual nonzero decor/stage origin plus separate left/right bar and cutout channels.
+decor.rootInsets=new EdgeInsets(21,22,23,24,61,67,99,101);measuredLayout(f,800,1200,View.MeasureSpec.AT_MOST,1200,11,17);
+edgeAt(f,61,744,"REAL_BAR_CUTOUT_SAFE_EDGE");
+// Parent already excludes the unsafe side area: do not subtract the insets twice.
+decor.rootInsets=new EdgeInsets(21,22,23,24,61,67,99,101);measuredLayout(f,500,700,View.MeasureSpec.EXACTLY,1200,100,80);decor.width=900;actualLayout(f.root);
+edgeAt(f,100,600,"CURRENT_RESTRICTED_PARENT_EDGE");
+// Resize at an edge keeps opposite anchor, then re-open projects stored edge position.
+View left=find(stage,"从左下角调整悬浮输入法大小");left.accessibilityDelegate.performAccessibilityAction(left,0x01020006,null);actualLayout(f.root);edgeAt(f,100,600,"RESIZED_PARENT_EDGE");
+String encoded=geometry(f.service).snapshot();ImePanelGeometry restored=new ImePanelGeometry();restored.restore(encoded);restored.viewport(new ImePanelGeometry.Box(0,0,500,700),1f);check(restored.getPlacement().getRight()==500,"remembered right edge projects into current parent");
+((Button)find(stage,"停靠输入法")).performClick();((Button)find(stage,"悬浮输入法")).performClick();measuredLayout(f,500,700,View.MeasureSpec.EXACTLY,1200,100,80);decor.width=900;actualLayout(f.root);edgeAt(f,100,600,"REOPENED_PARENT_EDGE");
+check(f.service.connectionReads==reads&&f.captures==captures&&f.writes==writes,"edge layout never touches voice or editor");
+}}
 public static void main(String[] args)throws Exception{
-if(args[0].equals("invalid-traversal")){invalidTraversal();}else if(args[0].equals("pending-down")){pendingResize(false);}else if(args[0].equals("pending-a11y")){pendingResize(true);}else if(args[0].equals("persistence")){resizeAndPersistence();}else if(args[0].equals("same-bounds")){sameBoundsLayout();}else if(args[0].equals("measurement")){measurement();}else if(args[0].equals("geometry")){ImeSessionTest.main(new String[]{"two-axis"});}else if(args[0].equals("rtl")){rtlOrigin();}else if(args[0].equals("zero-width")){collapsedStage(true);}else if(args[0].equals("zero-height")){collapsedStage(false);}else if(args[0].equals("stale")){stale();}else{contract();stale();resizeAndPersistence();sameBoundsLayout();smallWindow();hiddenAndSensitive();busyLayout();rtlOrigin();collapsedStage(true);collapsedStage(false);twoAxis();measurement();ImeSessionTest.main(new String[0]);invalidTraversal();pendingResize(false);pendingResize(true);}
+if(args[0].startsWith("edge-")){horizontalEdges(args[0]);}else if(args[0].equals("invalid-traversal")){invalidTraversal();}else if(args[0].equals("pending-down")){pendingResize(false);}else if(args[0].equals("pending-a11y")){pendingResize(true);}else if(args[0].equals("persistence")){resizeAndPersistence();}else if(args[0].equals("same-bounds")){sameBoundsLayout();}else if(args[0].equals("measurement")){measurement();}else if(args[0].equals("geometry")){ImeSessionTest.main(new String[]{"two-axis"});}else if(args[0].equals("rtl")){rtlOrigin();}else if(args[0].equals("zero-width")){collapsedStage(true);}else if(args[0].equals("zero-height")){collapsedStage(false);}else if(args[0].equals("stale")){stale();}else{contract();stale();resizeAndPersistence();sameBoundsLayout();smallWindow();hiddenAndSensitive();busyLayout();rtlOrigin();collapsedStage(true);collapsedStage(false);twoAxis();measurement();ImeSessionTest.main(new String[0]);invalidTraversal();pendingResize(false);pendingResize(true);horizontalEdges("edge-margin");horizontalEdges("edge-gestures");}
 android.os.Handler.drain();check(android.os.Handler.pending.isEmpty(),"all owned UI callbacks removed");System.out.println("PASS floating production contracts");
 }}
 '''
 MUTANTS = (
+    ('horizontal-margin', 'ImePanelGeometry', 'Box(viewport.left, viewport.top + dp(MARGIN_DP),\n        viewport.right, viewport.bottom - dp(MARGIN_DP))',
+     'Box(viewport.left + dp(MARGIN_DP), viewport.top + dp(MARGIN_DP),\n        viewport.right - dp(MARGIN_DP), viewport.bottom - dp(MARGIN_DP))', 'edge-margin', 'NO_ARTIFICIAL_HORIZONTAL_MARGIN_LEFT'),
+    ('horizontal-gestures-api30', 'ImePanelWindow', 'WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())',
+     'WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.systemGestures())', 'edge-gestures', 'GESTURE_BAND_NOT_HORIZONTAL_OCCLUSION_LEFT'),
+    ('horizontal-gestures-api29', 'ImePanelWindow', 'maxOf(insets?.systemWindowInsetLeft ?: 0, cutout?.safeInsetLeft ?: 0)',
+     'maxOf(insets?.systemWindowInsetLeft ?: 0, cutout?.safeInsetLeft ?: 0, gestures?.left ?: 0)', 'edge-gestures', 'GESTURE_BAND_NOT_HORIZONTAL_OCCLUSION_LEFT'),
+    ('side-cutout', 'ImePanelWindow', 'WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())',
+     'WindowInsets.Type.systemBars())', 'edge-margin', 'REAL_SIDE_CUTOUT_EDGE_LEFT'),
+    ('duplicate-side-inset', 'ImePanelWindow', 'maxOf(0, safe.left - at[0])',
+     'maxOf(0, safe.left)', 'edge-margin', 'REAL_BAR_CUTOUT_SAFE_EDGE_LEFT'),
     ('same-bounds-layout', 'ImePanelWindow', 'if (floatMeasureReady && width == measuredWidth && height == measuredHeight) awaitingFloatLayout = false', 'if (false) awaitingFloatLayout = false', 'same-bounds', 'SAME_BOUNDS_LAYOUT_MUST_SETTLE_VISIBLE'),
     ('restore-ui', 'AsrImeService', 'panelGeometry.restore(savedPanel)', 'panelGeometry.restore(null)', 'persistence', 'NEW_SERVICE_RESTORES_FLOAT_SIZE_POSITION'),
     ('temporary-dock', 'ImePanelWindow', 'requestedFloat = false; configure(); changed.run()', 'geometry.preferFloating(false); save.run(); requestedFloat = false; configure(); changed.run()', 'persistence', 'TEMP_DOCK_MUST_RETAIN_USER_INTENT'),

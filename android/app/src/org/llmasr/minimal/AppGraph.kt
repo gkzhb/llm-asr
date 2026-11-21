@@ -58,8 +58,31 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     private val imeBackend: ImeBackend
     // Lazy supplier: constructing the graph performs no history filesystem access.
     private var imeHistoryDirectory: (() -> java.io.File)? = null
-    private var imeHistory = org.llmasr.minimal.ime.ImeHistoryStore {
-        (imeHistoryDirectory ?: throw IOException("历史存储尚未初始化")).invoke()
+    private var imeHistory = org.llmasr.minimal.ime.ImeHistoryStore(
+        java.util.function.Supplier { (imeHistoryDirectory ?: throw IOException("历史存储尚未初始化")).invoke() },
+        HistoryFiles())
+    /** Public Android OS contract, not optional java.nio unix views/fileKey. Same v1 bytes and directory. */
+    private class HistoryFiles : org.llmasr.minimal.ime.ImeHistoryStore.FileAccess {
+        override fun exists(path: java.nio.file.Path): Boolean {
+            try { android.system.Os.lstat(path.toString()); return true }
+            catch (failure: android.system.ErrnoException) {
+                if (failure.errno == android.system.OsConstants.ENOENT) return false
+                throw IOException("无法检查文字历史路径", failure)
+            }
+        }
+        override fun identity(path: java.nio.file.Path): String {
+            try {
+                val s = android.system.Os.lstat(path.toString())
+                if (!android.system.OsConstants.S_ISREG(s.st_mode) || s.st_nlink != 1L || s.st_size > 2 * 1024 * 1024)
+                    throw IOException("文字历史文件身份无效")
+                return "${s.st_dev}:${s.st_ino}:${s.st_mode}:${s.st_nlink}:${s.st_size}:${s.st_mtim.tv_sec}:${s.st_mtim.tv_nsec}:${s.st_ctim.tv_sec}:${s.st_ctim.tv_nsec}"
+            } catch (failure: android.system.ErrnoException) { throw IOException("无法检查文字历史文件", failure) }
+        }
+        override fun replace(temporary: java.nio.file.Path, target: java.nio.file.Path) {
+            if (temporary.parent != target.parent) throw IOException("文字历史路径无效")
+            try { android.system.Os.rename(temporary.toString(), target.toString()) }
+            catch (failure: android.system.ErrnoException) { throw IOException("无法保存文字历史", failure) }
+        }
     }
     private val logExports: LogExportController<android.net.Uri>
     init {

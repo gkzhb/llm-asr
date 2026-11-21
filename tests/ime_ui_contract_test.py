@@ -148,7 +148,7 @@ MUTATIONS = [
     ('UI-4', 'AsrImeService', 'Intent(this, MainActivity::class.java)', 'Intent(this, ModelManagementActivity::class.java)', 'base', 'IME app action must target Main only'),
     ('UI-5', 'AsrImeService', '"转写中，完成后预览；返回上一键盘 / 收起键盘可丢弃"', '"停止推理"', 'native', 'discard does not cancel native or release owner'),
     ('UI-R2-tools', 'AsrImeService', 'val tools = LinearLayout(ui);', 'val tools = LinearLayout(ui); tools.visibility = View.GONE;', 'base', 'three external tools must be visible and enabled'),
-    ('UI-R2-action', 'AsrImeService', 'record = button(row,', 'row.visibility = View.GONE; record = button(row,', 'preparing', 'required IME action remains visible'),
+    ('UI-R2-action', 'AsrImeService', 'voiceBody?.visibility = normal; voiceActions?.visibility = normal', 'voiceBody?.visibility = normal; voiceActions?.visibility = if (historyOpen) normal else View.GONE', 'preparing', 'required IME action remains visible'),
     ('Primary-started', 'ImeController', 'recording!!.started() && !recording!!.stopped()', '!recording!!.stopped()', 'hardware-start', 'unstarted hardware must not offer STOP'),
     ('Primary-revision', 'AsrImeService', 'expected?.revision() != revision ||', 'false ||', 'stale-stop', 'old STOP callback must not stop newer request'),
     ('Primary-notify', 'ImeController', 'if (control.started()) notifyChanged()', 'if (false) notifyChanged()', 'observer-start', 'actual start observer must publish same primary STOP'),

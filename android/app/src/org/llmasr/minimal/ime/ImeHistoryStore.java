@@ -16,23 +16,54 @@ public final class ImeHistoryStore {
     private static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
     private static final int MAGIC = 0x494d4548;
     public interface Callback { void complete(Snapshot snapshot); }
+    public enum Failure { NONE, READ, WRITE }
+    /** Platform identity must reject non-regular files and multiple hard links without following links.
+     * Atomic replacement is same-directory only, with no delete/copy fallback. All calls run on IO owner. */
+    public interface FileAccess {
+        /** Only a definite absent leaf is empty; access/metadata failures must propagate. */
+        default boolean exists(Path path) throws IOException {
+            try { Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS); return true; }
+            catch (NoSuchFileException missing) { return false; }
+        }
+        String identity(Path path) throws IOException;
+        void replace(Path temporary, Path target) throws IOException;
+    }
+    private static final FileAccess HOST_FILES = new FileAccess() {
+        public String identity(Path path) throws IOException {
+            BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            Object links = Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
+            if (!attrs.isRegularFile() || attrs.fileKey() == null || !(links instanceof Number) ||
+                ((Number) links).longValue() != 1 || attrs.size() > MAX_FILE_BYTES) throw new IOException();
+            return attrs.fileKey() + ":" + attrs.size() + ":" + attrs.lastModifiedTime() + ":" + attrs.creationTime();
+        }
+        public void replace(Path temporary, Path target) throws IOException {
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        }
+    };
     public static final class Snapshot {
         public final List<ImeHistory> records;
         public final boolean available;
-        Snapshot(List<ImeHistory> records, boolean available) {
+        public final Failure failure;
+        Snapshot(List<ImeHistory> records, boolean available, Failure failure) {
             this.records = Collections.unmodifiableList(new ArrayList<>(records));
             this.available = available;
+            this.failure = failure;
         }
     }
     private final Supplier<File> directory;
+    private final FileAccess files;
+    private Failure failure = Failure.NONE;
+    private String fileIdentity;
     private final ThreadPoolExecutor io;
     private final List<ImeHistory> records = new ArrayList<>();
     private boolean loaded;
     private boolean available = true;
     private Path file;
 
-    public ImeHistoryStore(Supplier<File> directory) {
+    public ImeHistoryStore(Supplier<File> directory) { this(directory, HOST_FILES); }
+    public ImeHistoryStore(Supplier<File> directory, FileAccess files) {
         this.directory = Objects.requireNonNull(directory);
+        this.files = Objects.requireNonNull(files);
         io = new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(64), r -> {
             Thread t = new Thread(r, "ime-history-io"); t.setDaemon(true); return t;
         }, new ThreadPoolExecutor.AbortPolicy());
@@ -65,12 +96,16 @@ public final class ImeHistoryStore {
         });
     }
     private void complete(Callback callback) {
-        try { callback.complete(new Snapshot(records, available)); }
+        try { callback.complete(new Snapshot(records, available, failure)); }
         catch (RuntimeException ignored) { /* Presentation cannot terminate or poison the IO worker. */ }
     }
     private boolean submit(Runnable action) {
         try { io.execute(action); return true; }
         catch (RejectedExecutionException rejected) { return false; }
+    }
+    private boolean exists(Path path) throws IOException {
+        try { return files.exists(path); }
+        catch (NoSuchFileException missing) { return false; }
     }
     private void load() {
         if (loaded) return;
@@ -80,8 +115,8 @@ public final class ImeHistoryStore {
             if (root == null) throw new IOException();
             file = root.toPath().resolve("ime-history-v1.bin");
             recoverTemporaryFiles(root.toPath());
-            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return;
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > MAX_FILE_BYTES) throw new IOException();
+            if (!exists(file)) return;
+            fileIdentity = files.identity(file);
             List<ImeHistory> decoded = new ArrayList<>();
             try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
                 if (in.readInt() != MAGIC || in.readInt() != ImeHistory.SCHEMA_VERSION) throw new IOException();
@@ -98,15 +133,16 @@ public final class ImeHistoryStore {
                 }
                 if (in.read() != -1) throw new IOException();
             }
+            if (!Objects.equals(fileIdentity, files.identity(file))) throw new IOException();
             records.addAll(decoded);
-        } catch (IOException | RuntimeException failure) { records.clear(); available = false; }
+        } catch (IOException | RuntimeException failure) { records.clear(); available = false; this.failure = Failure.READ; }
     }
     /** Sole IO owner; inspect a bounded flat private directory before deleting any known orphan.
      * Never follow links, recurse, promote temp content, or remove the authoritative binary. */
     private void recoverTemporaryFiles(Path root) throws IOException {
-        if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return;
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) throw new IOException();
-        Map<Path, BasicFileAttributes> orphans = new LinkedHashMap<>();
+        if (!exists(root)) return;
+        if (!Files.readAttributes(root, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) throw new IOException();
+        Map<Path, String> orphans = new LinkedHashMap<>();
         int entries = 0;
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
             for (Path entry : stream) {
@@ -114,19 +150,12 @@ public final class ImeHistoryStore {
                 String name = entry.getFileName().toString();
                 if (name.equals("ime-history-v1.bin")) continue;
                 if (!name.matches("ime-history-[0-9]{1,20}\\.tmp")) throw new IOException();
-                BasicFileAttributes attrs = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                Object links = Files.getAttribute(entry, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
-                if (!attrs.isRegularFile() || attrs.fileKey() == null || !(links instanceof Number) ||
-                    ((Number) links).longValue() != 1 || attrs.size() > MAX_FILE_BYTES || orphans.size() == 64) throw new IOException();
-                orphans.put(entry, attrs);
+                if (orphans.size() == 64) throw new IOException();
+                orphans.put(entry, files.identity(entry));
             }
         }
-        for (Map.Entry<Path, BasicFileAttributes> orphan : orphans.entrySet()) {
-            BasicFileAttributes now = Files.readAttributes(orphan.getKey(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            BasicFileAttributes before = orphan.getValue();
-            if (!now.isRegularFile() || !Objects.equals(before.fileKey(), now.fileKey()) ||
-                !Long.valueOf(1).equals(((Number) Files.getAttribute(orphan.getKey(), "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue()) ||
-                before.size() != now.size() || !before.lastModifiedTime().equals(now.lastModifiedTime())) throw new IOException();
+        for (Map.Entry<Path, String> orphan : orphans.entrySet()) {
+            if (!Objects.equals(orphan.getValue(), files.identity(orphan.getKey()))) throw new IOException();
             Files.delete(orphan.getKey());
         }
     }
@@ -144,6 +173,7 @@ public final class ImeHistoryStore {
         Path temporary = null;
         try {
             Files.createDirectories(file.getParent());
+            if (!Files.readAttributes(file.getParent(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) throw new IOException();
             temporary = Files.createTempFile(file.getParent(), "ime-history-", ".tmp");
             try (FileOutputStream stream = new FileOutputStream(temporary.toFile());
                  DataOutputStream out = new DataOutputStream(new BufferedOutputStream(stream))) {
@@ -153,10 +183,15 @@ public final class ImeHistoryStore {
                 }
                 out.flush(); stream.getFD().sync();
             }
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            // Recheck the authoritative file before replacing: unknown/link/swapped bytes are not ours to erase.
+            String current = exists(file) ? files.identity(file) : null;
+            if (!Objects.equals(fileIdentity, current)) throw new IOException();
+            files.identity(temporary);
+            files.replace(temporary, file);
+            fileIdentity = files.identity(file);
         } catch (IOException | RuntimeException failure) {
             // Unknown prior bytes remain untouched. Stop future mutation rather than blindly overwrite.
-            available = false; records.clear();
+            available = false; records.clear(); this.failure = Failure.WRITE;
         } finally {
             if (temporary != null) try { Files.deleteIfExists(temporary); } catch (IOException ignored) { /* Private orphan contains text only. */ }
         }

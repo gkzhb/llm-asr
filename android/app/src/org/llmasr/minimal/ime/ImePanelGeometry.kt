@@ -115,10 +115,11 @@ class ImePanelGeometry {
     fun up(id: Int) { if (id == pointer) cancelDrag() }
     fun cancelDrag() { pointer = -1; dragging = false }
     private fun dp(value: Int): Int = (value * density).roundToInt()
-    private fun canFloat(): Boolean = viewport.width >= dp(MIN_WIDTH_DP) + dp(TRAVEL_DP) + 2 * dp(MARGIN_DP) &&
+    private fun canFloat(): Boolean = viewport.width >= dp(MIN_WIDTH_DP) + dp(TRAVEL_DP) &&
         viewport.height >= dp(MIN_HEIGHT_DP) + dp(TRAVEL_DP) + 2 * dp(MARGIN_DP)
-    private fun floatingArea(): Box = Box(viewport.left + dp(MARGIN_DP), viewport.top + dp(MARGIN_DP),
-        viewport.right - dp(MARGIN_DP), viewport.bottom - dp(MARGIN_DP))
+    // Horizontal endpoints are the actual safe edges. Keep the established vertical breathing room.
+    private fun floatingArea(): Box = Box(viewport.left, viewport.top + dp(MARGIN_DP),
+        viewport.right, viewport.bottom - dp(MARGIN_DP))
     private fun layout() {
         if (!floating) {
             placement = Box(viewport.left, viewport.bottom - minOf(dp(360), viewport.height), viewport.right, viewport.bottom)

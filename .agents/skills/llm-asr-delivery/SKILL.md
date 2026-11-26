@@ -9,7 +9,7 @@ description: 本项目新功能或 bugfix 的 APK 版本递增、派遣开发或
 
 从项目根 [AGENTS](../../../AGENTS.md) 恢复授权；路线问题读 [受控长期路线](../../../docs/agent-roadmap.md)，现工程命令/层级读 [本地验证契约](../../../docs/local-verification.md)。本 skill 规定项目协调流程，不复制通用 Herdr API 或宿主工具教程；实际调用服从当前宿主协议，服务不可用标 unknown 而非无人执行。
 
-当前用户约定：**父仅协调、消费证据与监督，全部开发、下载校验、构建由获准 leaf 完成**；开发与 review 使用 `newapi/gpt-6.1-sol`，review 显式 `fork:false` 新上下文，称“同模型上下文隔离”，不能称跨家族独立。每次按 live catalog 核准确 route/可用性及任务复杂度对应 thinking；后续用户明确授权可更新约定，不能假设模型永远可用或偷偷 fallback。本 skill 不扩大设备、麦克风、私人文件、下载、架构、远端 CI 或推送权限。
+当前用户约定：**父仅协调、消费证据与监督，全部开发、下载校验、构建由获准 leaf 完成**；开发与 review 使用 `newapi/gpt-6.1-sol`，review 显式 `fork:false` 新上下文，称“同模型上下文隔离”，不能称跨家族独立。每次按 live catalog 核准确 route/可用性及任务复杂度对应 thinking；后续用户明确授权可更新约定，不能假设模型永远可用或偷偷 fallback。本 skill 不扩大设备、麦克风、私人文件、任意下载、架构、远端 CI 或推送权限；已锁定制品精确缓存恢复按下文依赖规则执行。
 
 ## 1. 准入：先恢复事实，再划范围
 
@@ -75,7 +75,7 @@ stop：归属冲突、需新权限/依赖/scope、身份不符或安全 gate 无
 ### 其他验证门槛
 
 - 产品变更先必要同源 targeted，fresh 审查与修复接受后，再由唯一验证 leaf 跑必要 full；保旧 host/JNI/native/包/签名安全 gate，不以 fast 代最终验收。
-- 固定 Nix cache-only + Gradle strict/offline，缓存通过不是全新缓存/hermetic；依赖新增/准备或缺 cache 先读 [dependencies skill](../llm-asr-dependencies/SKILL.md)，报 scope，由父另授权。verify 不写锁/metadata、不自行下载补绿。
+- 固定 Nix cache-only + Gradle strict/offline，缓存通过不是全新缓存/hermetic。缺已锁定制品时按[精确缓存恢复](../llm-asr-dependencies/references/change-workflow.md#精确缓存恢复)自主协调和执行，不等用户逐次人工审批；恢复与 verify 分开。新增/升级依赖、扩大准备范围仍按 [dependencies skill](../llm-asr-dependencies/SKILL.md) 划界；verify 不写锁/metadata 或联网补绿。历史失败封口不因恢复改判。
 - **纯文档批**做 frontmatter/触发入口/UTF-8 LF/围栏/新增链接/全文 diff、安全路径与情境检查，并核产品输入/既有 receipt/APK 字节未变；无产品变化不无理由重建、full 或依赖 prepare。Pi runtime reload 真实加载未做则 not run，静态结构通过不冒运行加载。
 
 **完成条件**：每项 pass/fail/not run 各有证据与边界；目标 red 有具体失败诊断、恢复 green；当批 current 输入与对应产物可解释，未测设备保留未测。

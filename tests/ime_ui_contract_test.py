@@ -137,7 +137,7 @@ MUTATIONS = [
     ('Enter-render-order', 'AsrImeService', '        if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()\n        bindEnter()', '        bindEnter()\n        if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()', 'enter-render', 'same render invalidating owned session must disable Enter'),
     ('Enter-literal', 'AsrImeService', 'connection.commitText("\\n", 1) // False/throw', 'connection.commitText("sent instead", 1) // False/throw', 'enter', 'Enter must commit literal newline only'),
     ('Enter-permission', 'AsrImeService', 'if (!enterAllowed(view, generation, expected)) return\n            val connection', 'if (!permitted() || !enterAllowed(view, generation, expected)) return\n            val connection', 'enter', 'two explicit Enter taps use only current connection'),
-    ('Enter-session', 'AsrImeService', 'session !== expected || !expected.valid()', 'false', 'enter-stale', 'Enter stale listener or reentrant getter cannot write: renew'),
+    ('Enter-session', 'AsrImeService', '!view.isAttachedToWindow || expected == null || session !== expected || !expected.valid()', '!view.isAttachedToWindow || expected == null || false', 'enter-stale', 'Enter stale listener or reentrant getter cannot write: renew'),
     ('Enter-generation', 'AsrImeService', 'inputViewGeneration != generation || inputView?.isAttachedToWindow != true ||', 'false || inputView?.isAttachedToWindow != true ||', 'enter', 'Enter stale listener or reentrant getter cannot write: recreate'),
     ('Enter-main', 'AsrImeService', 'Looper.myLooper() != Looper.getMainLooper() || !alive', 'false || !alive', 'enter', 'Enter invalid context rejected before connection getter: worker'),
     ('Enter-retry', 'AsrImeService', 'connection.commitText("\\n", 1) // False/throw', 'connection.commitText("\\n", 1); connection.commitText("\\n", 1) // False/throw', 'enter', 'two explicit Enter taps use only current connection'),
@@ -257,8 +257,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evidence-dir', required=True, type=Path)
     parser.add_argument('--poison-only', action='store_true', help='focused three-route global poison checkpoint; default retains all old regressions')
+    parser.add_argument('--history-regression-only', action='store_true', help='focused existing tools/action-visibility/Enter regressions; default still retains all mutants')
     args = parser.parse_args()
-    run_suite(args.evidence_dir.absolute(), {'UI-poison'} if args.poison_only else None)
+    require(not (args.poison_only and args.history_regression_only), 'choose one focused UI checkpoint')
+    selected = {'UI-R2-tools', 'UI-R2-action', 'Enter-render-order'} if args.history_regression_only else {'UI-poison'} if args.poison_only else None
+    run_suite(args.evidence_dir.absolute(), selected)
 
 
 if __name__ == '__main__':

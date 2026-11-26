@@ -19,6 +19,44 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+class EditorPolicyTests(unittest.TestCase):
+    def test_exact_private_editor_and_negative_policies(self):
+        valid = ('  E: application\n'
+                 '    E: activity\n      A: android:name="org.llmasr.minimal.MainActivity"\n'
+                 '    E: activity\n      A: android:name="org.llmasr.minimal.ModelManagementActivity"\n'
+                 '    E: activity\n      A: android:name="org.llmasr.minimal.LogsActivity"\n'
+                 '    E: activity\n'
+                 '      A: android:name="org.llmasr.minimal.ImeTextEditActivity"\n'
+                 '      A: android:exported=false\n'
+                 '      A: android:excludeFromRecents=true\n      A: android:windowSoftInputMode="adjustResize"\n      A: android:enableOnBackInvokedCallback=true\n')
+        module.check_private_editor(valid)
+        compiled = valid.replace('A: android:', 'A: http://schemas.android.com/apk/res/android:').replace('windowSoftInputMode="adjustResize"', 'windowSoftInputMode(0x0101022b)=0x00000010')
+        module.check_private_editor(compiled)
+        numeric = compiled.replace('exported=false', 'exported(0x01010010)=0x0').replace('excludeFromRecents=true', 'excludeFromRecents(0x01010017)=0xffffffff').replace('enableOnBackInvokedCallback=true', 'enableOnBackInvokedCallback(0x0101066c)=1')
+        module.check_private_editor(numeric)
+        raw = compiled.replace('name="org.llmasr.minimal.ImeTextEditActivity"', 'name(0x01010003)="org.llmasr.minimal.ImeTextEditActivity" (Raw: "org.llmasr.minimal.ImeTextEditActivity")')
+        module.check_private_editor(raw)
+        for key, good, bad in [('exported', 'false', 'true'), ('excludeFromRecents', 'true', 'false'), ('enableOnBackInvokedCallback', 'true', 'false')]:
+            needle = 'A: android:' + key + '=' + good
+            for malicious in [valid.replace(needle, 'A: android:' + key + '=' + bad) + '      A: evil-android:' + key + '=' + good + '\n',
+                              valid.replace(needle, 'A: evil-android:' + key + '=' + good),
+                              valid.replace(needle, 'A: ' + key + '=' + good),
+                              valid + '      A: http://schemas.android.com/apk/res/android:' + key + '=' + good + '\n',
+                              valid.replace(needle, needle + ' trailing'),
+                              valid.replace(needle, needle + ' (Raw: "' + bad + '")')]:
+                with self.assertRaisesRegex(ValueError, 'Private editor'):
+                    module.check_private_editor(malicious)
+        for bad in ['', valid + valid, valid.replace('exported=false', 'exported=true'),
+                    valid + '      A: android:noHistory=true\n',
+                    valid.replace('      A: android:exported', '        A: android:exported'),
+                    valid + '      E: intent-filter\n', valid + '      A: android:process=":edit"\n',
+                    valid + '      A: android:allowTaskReparenting=true\n', valid + '      A: android:launchMode="singleTask"\n',
+                    valid + '    E: activity\n      A: android:name="org.llmasr.minimal.Hidden"\n      A: android:exported=true\n',
+                    valid + '    E: activity-alias\n      A: android:name="org.llmasr.minimal.HiddenAlias"\n']:
+            with self.assertRaisesRegex(ValueError, 'Private editor'):
+                module.check_private_editor(bad)
+
+
 class NativeBoundaryTests(unittest.TestCase):
     """Root admission and real verifier entry boundary; no APK/native tools required."""
     def test_real_verify_uses_approved_root_and_local_build(self):

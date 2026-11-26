@@ -49,7 +49,7 @@ class InputTests(unittest.TestCase):
         manifest = module.ET.parse(output / 'AndroidManifest.xml').getroot()
         self.assertNotIn('package', manifest.attrib)
         self.assertIsNone(manifest.find('uses-sdk'))
-        self.assertEqual(len(manifest.find('application').findall('activity')), 3)
+        self.assertEqual(len(manifest.find('application').findall('activity')), 4)
         self.assertEqual(len(manifest.find('application').findall('service')), 1)
         check_manifest(manifest, 'app-staged')
         self.command.assert_called_once()

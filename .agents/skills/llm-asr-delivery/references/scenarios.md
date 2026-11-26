@@ -11,7 +11,8 @@
 | 已消费可信成功后才收到一致 completed | 确认一致，继续后处理/交接，不改已冻结证据 | 不把旧通知当新授权或新构建必要性 | §3；经验 A |
 | checker 全绿、DEX 方法库存符合，但仪器 runner 从未运行 | 只报编译/parsed DEX 静态通过，Android 运行 not run | 不声称 runner 发现/执行或系统生命周期验收 | §4；经验 B |
 | reviewer 静态发现 R1：open 前已有 PENDING，测试却要求空历史 | 先报告父接受；原 writer 最小修精确断言，targeted 与定点回审 | 不改生产迁就测试，不把静态发现称 Android 运行 red | §5；经验 C |
-| 新 module 缺依赖/cache，原 scope 仅 verify | 停报，读 dependencies skill；父另授权隔离 prepare，旧锁/metadata SHA 保护 | 缺 cache 不是行为 red，主树不 deactivate/write-locks | §4；经验 D |
+| 已有精确坐标、可信官方源和固定 SHA，只缺缓存制品 | 唯一 leaf 在独立恢复步骤中按[精确缓存恢复](../../llm-asr-dependencies/references/change-workflow.md#精确缓存恢复)校验并恢复缺失项，无需用户逐次审批 | 不改锁/校验，不在 verify 联网，不追认此前失败封口 | §4 |
+| 新 module 需增加依赖或更新锁，原 scope 仅 verify | 读 dependencies skill，另定隔离 prepare 范围；保护旧锁/metadata SHA | 不把新依赖准入当作精确缓存恢复，不将缺缓存冒充目标 red | §4；经验 D |
 | 受审 freeze 与当前/staged 候选 SHA 漂移 | 暂停提交，父解释 delta/授权修复、必要重验审；再比较全 cached diff/blob | 不自动 rehash freeze 或夹带未知 index | §6；经验 E |
 | 新功能或 bugfix 准备交付 APK | 按版本门槛核旧→新版本，正式 full 前更新声明/有效校验预期，核实际 APK 版本与源码/receipt 一致 | 改文件名、同版本重打包或旧 full 证据不能替代版本递增与新输入验证 | §4 APK 版本门槛 |
 | 纯文档导航/skill 变化，产品输入/receipt/三 APK SHA 保持 | 做结构链接/情境/安全 diff 与不变证明，报告无新产品验收；无需仅为此递增 APK 版本 | 不为旧 pending 或文档批启动 full/prepare | §4、§6；经验 E |

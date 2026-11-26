@@ -193,6 +193,17 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         }
         return wav
     }
+    /** NEW explicit user adoption, not restoration of an old external editor/session. */
+    @Synchronized fun editPreview(session: ImeSession?, revision: Long, text: String): Boolean {
+        if (session == null || !live(session, revision) || coordinator!!.isBusy() || !ImeHistoryStore.validText(text)) return false
+        session.revision++
+        session.preview = text
+        session.consumed = false
+        session.status = "编辑草稿已载入当前预览；请检查，再单独点击输入。"
+        failed = false
+        notifyChanged()
+        return true
+    }
     /** A selected record is only a preview; no host write and no history append. */
     @Synchronized fun restoreHistory(session: ImeSession?, revision: Long, record: ImeHistory): Boolean {
         if (session == null || !live(session, revision) || coordinator!!.isBusy()) return false

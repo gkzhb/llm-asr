@@ -16,7 +16,7 @@ public final class ImeHistoryStore {
     private static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
     private static final int MAGIC = 0x494d4548;
     public interface Callback { void complete(Snapshot snapshot); }
-    public enum Failure { NONE, READ, WRITE }
+    public enum Failure { NONE, READ, WRITE, VALIDATION, CONFLICT }
     /** Platform identity must reject non-regular files and multiple hard links without following links.
      * Atomic replacement is same-directory only, with no delete/copy fallback. All calls run on IO owner. */
     public interface FileAccess {
@@ -87,6 +87,37 @@ public final class ImeHistoryStore {
         return mutate(() -> records.removeIf(r -> r.id.equals(id)), callback);
     }
     public boolean clear(Callback callback) { return mutate(records::clear, callback); }
+    /** Compare the verified original record on the sole IO owner. Same v1 ID/time/order;
+     * validation/conflict never rewrites authority or poisons otherwise readable history. */
+    public boolean update(ImeHistory original, String text, Callback callback) {
+        Objects.requireNonNull(callback);
+        return submit(() -> {
+            load();
+            if (!available) { complete(callback); return; }
+            if (original == null || !validText(text)) { complete(callback, Failure.VALIDATION); return; }
+            int index = -1;
+            for (int n = 0; n < records.size(); n++) {
+                ImeHistory current = records.get(n);
+                if (current.id.equals(original.id) && current.createdAt == original.createdAt &&
+                        current.originalText.equals(original.originalText) && original.schemaVersion == ImeHistory.SCHEMA_VERSION) {
+                    index = n; break;
+                }
+            }
+            if (index < 0) { complete(callback, Failure.CONFLICT); return; }
+            if (!records.get(index).originalText.equals(text)) {
+                records.set(index, new ImeHistory(original.id, original.createdAt, text));
+                save();
+            }
+            complete(callback);
+        });
+    }
+    public static boolean validText(String text) {
+        if (text == null || text.isEmpty() || text.length() > MAX_TEXT_BYTES) return false;
+        try {
+            return StandardCharsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).encode(java.nio.CharBuffer.wrap(text)).remaining() <= MAX_TEXT_BYTES;
+        } catch (CharacterCodingException invalid) { return false; }
+    }
     private boolean mutate(Runnable action, Callback callback) {
         Objects.requireNonNull(callback);
         return submit(() -> {
@@ -95,8 +126,9 @@ public final class ImeHistoryStore {
             complete(callback);
         });
     }
-    private void complete(Callback callback) {
-        try { callback.complete(new Snapshot(records, available, failure)); }
+    private void complete(Callback callback) { complete(callback, failure); }
+    private void complete(Callback callback, Failure result) {
+        try { callback.complete(new Snapshot(records, available, result)); }
         catch (RuntimeException ignored) { /* Presentation cannot terminate or poison the IO worker. */ }
     }
     private boolean submit(Runnable action) {

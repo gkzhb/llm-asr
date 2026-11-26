@@ -97,6 +97,7 @@ def check_identity(apk, baseline, reports):
     tree = (reports / 'manifest-tree.txt').read_text()
     check_activity_back_policy(tree)
     check_optional_opencl(tree)
+    check_private_editor(tree)
     for key, value in [('debuggable', 'true'), ('allowBackup', 'false'), ('extractNativeLibs', 'true')]:
         if not re.search(r'android:' + key + r'[^\n]*=' + value + r'(?:\s|$)', tree):
             raise ValueError('Manifest policy mismatch: ' + key)
@@ -125,6 +126,76 @@ def check_optional_opencl(tree):
         raise ValueError('Optional OpenCL native-library policy mismatch')
 
 
+def check_private_editor(tree):
+    if re.search(r'^\s*E: activity-alias(?:\s|$)', tree, re.M):
+        raise ValueError('Private editor unexpected Activity alias component')
+    def parse_attribute(line):
+        # A complete direct aapt2 attribute, never a substring/value borrowed from another namespace.
+        match = re.fullmatch(r'\s*A: (?:android:|http://schemas\.android\.com/apk/res/android:)([A-Za-z][A-Za-z0-9]*)(?:\(0x[0-9a-fA-F]{8}\))?=("[^"\r\n]*"|true|false|0x[0-9a-fA-F]+|-?[0-9]+)(?: \(Raw: "([^"\r\n]*)"\))?\s*', line)
+        if match is None:
+            raise ValueError('Private editor unparsed/foreign attribute')
+        key, token, raw = match.groups()
+        value = token[1:-1] if token.startswith('"') else token == 'true' if token in ('true', 'false') else int(token, 0) if token.startswith('0x') else int(token, 10)
+        if raw is not None:
+            if isinstance(value, str):
+                agrees = raw == value
+            elif type(value) is bool:
+                agrees = raw == str(value).lower()
+            else:
+                try:
+                    agrees = int(raw, 0) == value
+                except ValueError:
+                    agrees = raw == 'adjustResize' and key == 'windowSoftInputMode' and value == 16
+            if not agrees:
+                raise ValueError('Private editor contradictory raw attribute')
+        return key, value
+
+    lines = tree.splitlines()
+    found = []
+    identities = []
+    expected_names = {'org.llmasr.minimal.' + name for name in ('MainActivity', 'ModelManagementActivity', 'LogsActivity', 'ImeTextEditActivity')}
+    for index, line in enumerate(lines):
+        match = re.fullmatch(r'(\s*)E: activity(?:\s+.*)?', line)
+        if not match:
+            continue
+        depth = len(match[1])
+        body = []
+        for following in lines[index + 1:]:
+            if following.strip() and len(following) - len(following.lstrip()) <= depth:
+                break
+            body.append(following)
+        attributes = {}
+        for line in body:
+            if len(line) - len(line.lstrip()) != depth + 2 or not line.lstrip().startswith('A:'):
+                continue
+            key, value = parse_attribute(line)
+            if key in attributes:
+                raise ValueError('Private editor duplicate logical attribute: ' + key)
+            attributes[key] = value
+        name = attributes.get('name')
+        if not isinstance(name, str) or name in identities:
+            raise ValueError('Private editor Activity identity missing/duplicated')
+        identities.append(name)
+        if name != 'org.llmasr.minimal.ImeTextEditActivity':
+            continue
+        allowed = {'name', 'exported', 'excludeFromRecents', 'windowSoftInputMode', 'enableOnBackInvokedCallback'}
+        if set(attributes) != allowed:
+            raise ValueError('Private editor exact attributes mismatch')
+        if attributes['windowSoftInputMode'] not in ('adjustResize', 16):
+            raise ValueError('Private editor resize policy mismatch')
+        found.append(attributes)
+        for key, expected in [('exported', False), ('excludeFromRecents', True), ('enableOnBackInvokedCallback', True)]:
+            value = attributes[key]
+            # Pinned aapt2 bool renderings: literals or typed integer false0 / true1,0xffffffff.
+            valid = value is expected or type(value) is int and value in ((1, 0xffffffff) if expected else (0,))
+            if not valid:
+                raise ValueError('Private editor policy mismatch: ' + key)
+        if any('E: intent-filter' in s or 'android:process' in s or 'android:taskAffinity' in s or 'android:permission' in s for s in body):
+            raise ValueError('Private editor has external/filter/process/task policy')
+    if len(found) != 1 or len(identities) != 4 or set(identities) != expected_names:
+        raise ValueError('Private editor exact four Activity identities mismatch')
+
+
 def check_activity_back_policy(tree):
     # Bound each component by its tree indentation; never borrow an opt-in from
     # a following service/activity or nested child. Only direct attributes count.
@@ -147,7 +218,7 @@ def check_activity_back_policy(tree):
         if len(names) != 1 or names[0] in activities:
             raise ValueError('Activity identity missing/duplicated')
         activities[names[0]] = direct
-    for name in ['MainActivity', 'ModelManagementActivity', 'LogsActivity']:
+    for name in ['MainActivity', 'ModelManagementActivity', 'LogsActivity', 'ImeTextEditActivity']:
         direct = activities.get('org.llmasr.minimal.' + name, '')
         if not re.search(r'android:enableOnBackInvokedCallback[^\n]*=true(?:\s|$)', direct):
             raise ValueError('Activity modern back opt-in missing: ' + name)
@@ -232,7 +303,7 @@ def verify(apk_dir, report_dir, native_build):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.18-debug', 'version_code': 18,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.19-debug', 'version_code': 19,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

@@ -319,8 +319,39 @@ def reap_members(process, members):
             pass  # Still owned by its live parent; later adopted by subreaper.
 
 
+def descendant_members(process, known):
+    # Nested host schedulers/compilers may create new sessions. Track ancestry
+    # and already-known PID/start identities, plus subreaper-adopted orphans.
+    # execute is synchronous and owns its child tree; no unrelated work is
+    # launched by this process while execute runs. Do not read cmdline/env.
+    table = {}
+    for path in Path('/proc').iterdir():
+        if path.name.isdecimal():
+            identity = process_identity(path.name)
+            if identity is not None:
+                table[identity['pid']] = identity
+    parents = {pid for pid, start in known if pid in table and table[pid]['start'] == start}
+    root = table.get(process.pid)
+    if process.returncode is None and root is not None:
+        parents.add(process.pid)
+    members = {}
+    changed = True
+    while changed:
+        changed = False
+        for pid, identity in table.items():
+            key = (pid, identity['start'])
+            if key in members:
+                continue
+            if (identity['session'] == process.pid or key in known
+                    or identity['parent'] in parents or identity['parent'] == os.getpid()):
+                members[key] = identity
+                parents.add(pid)
+                changed = True
+    return list(members.values())
+
+
 def observe_exit(process, known):
-    members = session_members(process.pid)
+    members = descendant_members(process, known)
     for member in members:
         known[(member['pid'], member['start'])] = member
     reap_members(process, list(known.values()))
@@ -329,7 +360,7 @@ def observe_exit(process, known):
         current = process_identity(member['pid'])
         if current is not None and current['start'] == member['start']:
             alive.append(current)
-    return process.poll() is not None and not alive and not session_members(process.pid)
+    return process.poll() is not None and not alive and not descendant_members(process, known)
 
 
 def signal_members(process, known, number, signals):

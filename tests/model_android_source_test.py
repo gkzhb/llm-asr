@@ -12,22 +12,22 @@ def require_contract(condition, diagnostic):
     if not condition:
         raise AssertionError(diagnostic)
 
-require_contract(manifest.get(ns+'versionName') == '0.18-debug', 'manifest/package contract assertion')
-require_contract(manifest.get(ns+'versionCode') == '18', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionName') == '0.19-debug', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionCode') == '19', 'manifest/package contract assertion')
 def check_version_declarations(source, xml):
     # AGP owns final package version after staging removes the source attributes.
     code = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', source, re.M)
     name = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', source, re.M)
-    if code != ['18'] or name != ['0.18-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
-        raise AssertionError('App version declarations must agree at 18 / 0.18-debug')
+    if code != ['19'] or name != ['0.19-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
+        raise AssertionError('App version declarations must agree at 19 / 0.19-debug')
 dsl = (android / 'build.gradle.kts').read_text()
 check_version_declarations(dsl, manifest)
-for before, after in [('versionCode = 18', 'versionCode = 17'), ('versionName = "0.18-debug"', 'versionName = "0.17-debug"')]:
+for before, after in [('versionCode = 19', 'versionCode = 18'), ('versionName = "0.19-debug"', 'versionName = "0.18-debug"')]:
     require_contract(dsl.count(before) == 1, 'unique version declaration fixture')
     try:
         check_version_declarations(dsl.replace(before, after), manifest)
     except AssertionError as failure:
-        require_contract(str(failure) == 'App version declarations must agree at 18 / 0.18-debug', 'manifest/package contract assertion')
+        require_contract(str(failure) == 'App version declarations must agree at 19 / 0.19-debug', 'manifest/package contract assertion')
     else:
         raise AssertionError('version declaration guard accepted independent stale field')
 require_contract([p.get(ns+'name') for p in manifest.findall('uses-permission')] == ['android.permission.RECORD_AUDIO'], 'manifest/package contract assertion')
@@ -35,11 +35,13 @@ app = manifest.find('application')
 library, = app.findall('uses-native-library')
 if library.attrib != {ns+'name': 'libOpenCL.so', ns+'required': 'false'}:
     raise AssertionError('exact optional OpenCL library required')
-require_contract(len(app.findall('activity')) == 3, 'manifest/package contract assertion')
+require_contract(len(app.findall('activity')) == 4, 'manifest/package contract assertion')
 page, = [a for a in app.findall('activity') if a.get(ns+'name') == '.ModelManagementActivity']
 require_contract(page.get(ns+'exported') == 'false' and not page.findall('intent-filter'), 'manifest/package contract assertion')
 logs, = [a for a in app.findall('activity') if a.get(ns+'name') == '.LogsActivity']
 require_contract(logs.get(ns+'exported') == 'false' and not logs.findall('intent-filter'), 'manifest/package contract assertion')
+editor, = [a for a in app.findall('activity') if a.get(ns+'name') == '.ImeTextEditActivity']
+require_contract(editor.attrib == {ns+'name': '.ImeTextEditActivity', ns+'exported': 'false', ns+'excludeFromRecents': 'true', ns+'windowSoftInputMode': 'adjustResize', ns+'enableOnBackInvokedCallback': 'true'} and not list(editor), 'exact private editor declaration')
 require_contract(all(e.get(ns+'process') is None for e in manifest.iter()), 'manifest/package contract assertion')
 service, = app.findall('service')
 require_contract(service.get(ns+'name') == '.AsrImeService', 'manifest/package contract assertion')
@@ -49,7 +51,7 @@ require_contract(service.get(ns+'exported') == 'true', 'manifest/package contrac
 # Keep this map in lockstep with the migration in scripts/compile-android-java.sh.
 PACKAGE_MAP = {
     'AppGraph': '', 'MainActivity': '', 'AsrImeService': '',
-    'ModelManagementActivity': '', 'LogsActivity': '',
+    'ModelManagementActivity': '', 'LogsActivity': '', 'ImeTextEditActivity': '', 'ImeTextEditDraft': 'platform',
     'TaskKind': 'task', 'RequestContext': 'task', 'TaskCoordinator': 'task', 'RequestRunner': 'task',
     'WaveInput': 'audio', 'PcmWave': 'audio', 'AsrText': 'audio',
     'RecordingControl': 'audio', 'ForegroundRecorder': 'audio',
@@ -157,14 +159,26 @@ fixture = '''  E: application
     E: activity
       A: android:name="org.llmasr.minimal.LogsActivity"
       A: android:exported=false
+    E: activity
+      A: android:name="org.llmasr.minimal.ImeTextEditActivity"
+      A: android:exported=false
+      A: android:excludeFromRecents=true
+      A: android:windowSoftInputMode="adjustResize"
+      A: android:enableOnBackInvokedCallback=true
 '''
+import importlib.util
+policy_spec = importlib.util.spec_from_file_location('editor_package_policy', root/'scripts/verify-gradle-apk.py')
+policy = importlib.util.module_from_spec(policy_spec)
+import sys
+sys.path.insert(0, str(root/'scripts'))
+policy_spec.loader.exec_module(policy)
 def check_tree(text):
-    exec(clause, {'re': re, 'lines': text.splitlines(), 'require_contract': require_contract})
+    exec(clause, {'re': re, 'lines': text.splitlines(), 'require_contract': require_contract, '_policy': policy, 'tree': text})
 check_tree(fixture)
 for bad in [fixture.replace('=false', '=true'), fixture.replace('=false', '=false\n      E: intent-filter'), fixture.replace('=false', '=false\n      A: android:process="other"'), fixture.replace('ModelManagementActivity', 'WrongActivity'), fixture.replace('LogsActivity', 'WrongActivity'), fixture.replace('LogsActivity', 'ModelManagementActivity')]:
     try:
         check_tree(bad)
-    except AssertionError:
+    except (AssertionError, ValueError):
         pass
     else:
         raise AssertionError('checker accepted a weakened manifest')
@@ -211,13 +225,15 @@ require_contract('if(page==Page.HOME)guardCapture(() -> startActivity(new Intent
 require_contract('reportCancellation(r.cancel()); action.run()' in java('MainActivity'), 'manifest/package contract assertion')
 require_contract('LogsActivity' not in activity and 'page.cancelOwn(); returnHome();' in activity, 'manifest/package contract assertion')
 # Isolate weakening of just the LogsActivity node, leaving the model page intact.
-log_node = fixture[fixture.index('    E: activity\n      A: android:name="org.llmasr.minimal.LogsActivity"'):]
+log_start = fixture.index('    E: activity\n      A: android:name="org.llmasr.minimal.LogsActivity"')
+log_end = fixture.index('    E: activity\n      A: android:name="org.llmasr.minimal.ImeTextEditActivity"')
+log_node = fixture[log_start:log_end]
 for bad_node in [log_node.replace('=false', '=true'),
                  log_node+'      E: intent-filter\n',
                  log_node+'      A: android:process="other"\n', '', log_node+log_node]:
     try:
         check_tree(fixture.replace(log_node,bad_node))
-    except AssertionError:
+    except (AssertionError, ValueError):
         pass
     else:
         raise AssertionError('checker accepted unsafe/missing/duplicate log page')

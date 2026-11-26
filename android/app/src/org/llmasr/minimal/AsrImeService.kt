@@ -16,6 +16,17 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.View
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.PersistableBundle
+import android.view.inputmethod.InputConnection
+import org.llmasr.minimal.ime.ImeHistory
+import org.llmasr.minimal.platform.ImeTextEditDraft
+import android.app.KeyguardManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
@@ -78,6 +89,15 @@ class AsrImeService : InputMethodService() {
     private var historyButton: Button? = null
     private var historyOpen = false
     private var historyEpoch = 0L
+    private var historyGeneration = -1L
+    private var historyConnection: InputConnection? = null
+    private var historyMenu: View? = null
+    private var previewEdit: Button? = null
+    private var draftLoad: Button? = null
+    private var draftDiscard: Button? = null
+    private var replaceDraftFor: ImeSession? = null
+    private var replaceDraftRevision = -1L
+    private var draftAdmissionGeneration = 0L
     private val historyMain = Handler(Looper.getMainLooper())
     private var visible = false
     private var alive = false
@@ -101,7 +121,27 @@ class AsrImeService : InputMethodService() {
         loadPanelPreferences()
         inputViewGeneration++; inputView = null
         panelWindow?.detach()
-        val root = LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL)
+        val root = object : LinearLayout(ui) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                if (!historyOpen || panelWindow?.floating() == true) {
+                    super.onMeasure(widthSpec, heightSpec); return
+                }
+                // Measure the CURRENT ordinary voice panel under the CURRENT parent specs. Never
+                // use an async/cached layout height, display size, or the number of history rows.
+                historyScroll?.visibility = View.GONE
+                voiceBody?.visibility = View.VISIBLE; voiceActions?.visibility = View.VISIBLE
+                try {
+                    super.onMeasure(widthSpec, heightSpec)
+                    val ordinaryHeight = measuredHeight
+                    voiceBody?.visibility = View.GONE; voiceActions?.visibility = View.GONE
+                    historyScroll?.visibility = View.VISIBLE
+                    super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(ordinaryHeight, View.MeasureSpec.EXACTLY))
+                } finally {
+                    voiceBody?.visibility = View.GONE; voiceActions?.visibility = View.GONE
+                    historyScroll?.visibility = View.VISIBLE
+                }
+            }
+        }; root.setOrientation(LinearLayout.VERTICAL)
         historyRoot = root
         val tools = LinearLayout(ui); tools.layoutDirection = View.LAYOUT_DIRECTION_LTR
         root.addView(tools, LinearLayout.LayoutParams(-1, dp(ImePanelGeometry.HEADER_DP)))
@@ -120,6 +160,10 @@ class AsrImeService : InputMethodService() {
         preview!!.setPadding(pad, pad, pad, pad)
         val scroll = ScrollView(ui); scroll.setBackgroundColor(Color.WHITE); scroll.addView(preview)
         body.addView(scroll, LinearLayout.LayoutParams(-1, (72 * resources.displayMetrics.density).toInt()))
+        val editRow = LinearLayout(ui); body.addView(editRow)
+        previewEdit = button(editRow, "编辑", "编辑当前语音预览，打开本地文字编辑界面", Icon.CHECK) {}
+        draftLoad = button(editRow, "载入草稿", "将编辑草稿载入当前预览，之后仍需单独输入", Icon.CHECK) {}
+        draftDiscard = button(editRow, "丢弃草稿", "丢弃尚未接纳的编辑草稿", Icon.CROSS) {}
         language = Spinner(ui)
         language!!.setAdapter(ArrayAdapter<String>(ui, android.R.layout.simple_spinner_dropdown_item, arrayOf("中文", "英语", "自动")))
         body.addView(language)
@@ -371,6 +415,7 @@ class AsrImeService : InputMethodService() {
         if (!eligible() || !isInputViewShown || !permitted() || graph?.modelAccess() == null ||
             graph?.coordinator()?.isPoisoned() == true || graph?.modelAccess()?.settingsStatus()?.isNotEmpty() == true ||
             controller?.presentation()?.primary != ImeController.PrimaryAction.START) { render(); return }
+        ImeTextEditDraft.PROCESS.clear(); replaceDraftFor = null
         closeHistory()
         val expected = session!!
         if (expected.preview().isNotEmpty() && rerecordFor !== expected) {
@@ -422,8 +467,8 @@ class AsrImeService : InputMethodService() {
         if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()
         bindEnter()
         val allowed = eligible()
-        if (!allowed || !isInputViewShown || controller?.busy() == true) closeHistory()
-        historyButton?.isEnabled = allowed && isInputViewShown && controller?.busy() == false
+        if (!allowed || !isInputViewShown || controller?.busy() == true || deviceLocked()) closeHistory()
+        historyButton?.isEnabled = allowed && isInputViewShown && controller?.busy() == false && !deviceLocked()
         recovery?.let { ticket ->
             val info = currentInputEditorInfo
             if (!alive || !isInputViewShown || info == null || key(info) != ticket.field ||
@@ -470,6 +515,81 @@ class AsrImeService : InputMethodService() {
             else -> "开始录音"
         })
         language!!.setEnabled(!busy)
+        renderEditing()
+    }
+    private fun editAllowed(expected: ImeSession?, revision: Long, generation: Long): Boolean = try {
+        Looper.myLooper() == Looper.getMainLooper() && expected != null && session === expected &&
+            expected.valid() && expected.revision() == revision && generation == inputViewGeneration &&
+            inputView?.isAttachedToWindow == true && eligible() && isInputViewShown && !historyOpen &&
+            controller?.busy() == false && graph?.coordinator()?.isPoisoned() != true && permitted() && !deviceLocked()
+    } catch (ignored: RuntimeException) { false }
+    private fun deviceLocked(): Boolean = try {
+        val manager = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager?
+        manager == null || manager.isDeviceLocked
+    } catch (ignored: RuntimeException) { true }
+    private fun renderEditing() {
+        val admission = ++draftAdmissionGeneration
+        val replacing = replaceDraftFor === session && replaceDraftRevision == session?.revision()
+        val drafts = ImeTextEditDraft.PROCESS
+        val info = try { currentInputEditorInfo } catch (ignored: RuntimeException) { null }
+        if (deviceLocked() || (info != null && ImeFieldPolicy.isSensitive(info.inputType, info.imeOptions) && !drafts.ownsEditor(info))) drafts.clear()
+        val expected = session
+        val revision = expected?.revision() ?: -1L
+        val generation = inputViewGeneration
+        val allowed = editAllowed(expected, revision, generation)
+        val pending = drafts.pending()
+        previewEdit?.isEnabled = allowed && expected?.preview()?.isNotEmpty() == true
+        draftLoad?.visibility = if (allowed && pending) View.VISIBLE else View.GONE
+        draftDiscard?.visibility = if (allowed && pending) View.VISIBLE else View.GONE
+        draftLoad?.isEnabled = allowed && pending
+        draftDiscard?.isEnabled = allowed && pending
+        if (replaceDraftFor !== expected || replaceDraftRevision != revision || !allowed || !pending) replaceDraftFor = null
+        draftLoad?.text = if (replaceDraftFor === expected && expected != null) "确认替换预览" else "载入草稿"
+        previewEdit?.setOnClickListener {
+            if (admission == draftAdmissionGeneration && editAllowed(expected, revision, generation) && expected!!.preview().isNotEmpty()) launchEditor(null, expected.preview())
+        }
+        draftDiscard?.setOnClickListener {
+            if (admission == draftAdmissionGeneration && editAllowed(expected, revision, generation)) { drafts.clear(); replaceDraftFor = null; render() }
+        }
+        draftLoad?.setOnClickListener {
+            if (admission == draftAdmissionGeneration && editAllowed(expected, revision, generation) && drafts.pending()) {
+                if (expected!!.preview().isNotEmpty() && !replacing) {
+                    replaceDraftFor = expected; replaceDraftRevision = revision
+                    historyFeedback("当前已有语音预览；再次点确认替换预览才会替换，不会输入宿主。"); render()
+                } else {
+                    val text = drafts.adopt()
+                    if (text != null && editAllowed(expected, revision, generation)) controller?.editPreview(expected, revision, text)
+                    replaceDraftFor = null; render()
+                }
+            }
+        }
+    }
+    private fun launchEditor(original: ImeHistory?, text: String) {
+        val store = graph?.imeHistory()
+        if (original != null && store == null) { historyFeedback("历史暂不可用，未打开编辑。"); return }
+        val main = historyMain
+        val save = if (original == null) null else ImeTextEditDraft.Save { replacement, result ->
+            store!!.update(original, replacement) { snapshot ->
+                main.post {
+                    val success = snapshot.available && snapshot.failure == org.llmasr.minimal.ime.ImeHistoryStore.Failure.NONE
+                    val message = when (snapshot.failure) {
+                        org.llmasr.minimal.ime.ImeHistoryStore.Failure.VALIDATION -> "文字为空或超出32768字节，未修改原记录。"
+                        org.llmasr.minimal.ime.ImeHistoryStore.Failure.CONFLICT -> "原记录已删除或变化，未覆盖；请重新打开历史。"
+                        else -> if (success) "历史已保存；请手动返回并切回语音输入法。" else "历史保存失败，未主动清空原文件；请取消后重试。"
+                    }
+                    result.complete(success, message)
+                }
+            }
+        }
+        draftAdmissionGeneration++
+        ImeTextEditDraft.PROCESS.begin(text, original != null, save)
+        ImeTextEditDraft.PROCESS.watch(applicationContext)
+        visible = false; invalidate()
+        try {
+            startActivity(Intent(this, ImeTextEditActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+            historyMain.postDelayed({ ImeTextEditDraft.PROCESS.expire() }, ImeTextEditDraft.LIFETIME_MS)
+        } catch (ignored: RuntimeException) { ImeTextEditDraft.PROCESS.clear(); historyFeedback("无法打开本地编辑界面；未更改文字。"); }
+        render()
     }
     private fun renderRecordIcon(stopping: Boolean, canRecover: Boolean, waiting: Boolean, confirmRerecord: Boolean) {
         val b = record ?: return
@@ -485,7 +605,7 @@ class AsrImeService : InputMethodService() {
     private fun renderPanelMode() {
         val floating = panelWindow?.floating() == true
         // Docked Window wraps content; floating Window supplies an exact, possibly compact height.
-        historyRoot?.setMinimumHeight(if (historyOpen && !floating) dp(288) else 0)
+        historyRoot?.setMinimumHeight(0)
         val visibility = if (floating && !historyOpen) View.VISIBLE else View.GONE
         floatingFooter?.let { if (it.visibility != visibility) it.visibility = visibility }
         floatButton?.let { b ->
@@ -507,15 +627,39 @@ class AsrImeService : InputMethodService() {
         }
         renderPanelMode()
     }
+    @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
+    open override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && backFromHistory) return true
+        if (keyCode == KeyEvent.KEYCODE_BACK && historyOpen) {
+            backFromHistory = true
+            if (historyMenu != null) dismissHistoryMenu(true) else { closeHistory(); render() }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+    @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
+    open override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && backFromHistory) { backFromHistory = false; return true }
+        return super.onKeyUp(keyCode, event)
+    }
+    private var backFromHistory = false
     private fun closeHistory() {
         historyOpen = false; historyEpoch++
+        historyConnection = null; historyGeneration = -1L; historyMenu = null; historySnapshot = null
         historyPanel?.removeAllViews()
         renderHistoryLayout()
     }
     private fun toggleHistory() {
         if (historyOpen) { closeHistory(); render(); return }
-        if (!eligible() || !isInputViewShown || controller?.busy() != false) return
+        if (!eligible() || !isInputViewShown || controller?.busy() != false || deviceLocked()) return
+        val expected = session ?: return
+        val revision = expected.revision()
+        val generation = inputViewGeneration
+        val connection = try { currentInputConnection } catch (ignored: RuntimeException) { null }
+        if (session !== expected || revision != expected.revision() || generation != inputViewGeneration ||
+            !eligible() || !isInputViewShown || controller?.busy() != false || deviceLocked()) return
         panelWindow?.cancelGesture()
+        historyGeneration = generation; historyConnection = connection
         historyOpen = true; renderHistoryLayout()
         bindEnter()
         requestHistory(null)
@@ -523,10 +667,14 @@ class AsrImeService : InputMethodService() {
     private fun requestHistory(deleteId: String?) {
         val expected = session ?: return
         val revision = expected.revision()
-        if (!historyOpen || !eligible() || !isInputViewShown || controller?.busy() != false) { closeHistory(); return }
+        if (!historyOpen || !eligible() || !isInputViewShown || controller?.busy() != false || deviceLocked()) { closeHistory(); return }
         val epoch = ++historyEpoch
-        historyPanel?.removeAllViews()
-        historyPanel?.addView(TextView(historyPanel!!.context).apply { text = "正在加载文字历史；等待此前保存完成…" })
+        historyMenu = null
+        // Keep the old cards visible but inert until a mutation has actually completed.
+        if (deleteId == null) historyPanel?.removeAllViews()
+        historyPanel?.addView(TextView(historyPanel!!.context).apply {
+            text = if (deleteId == null) "正在加载文字历史；等待此前保存完成…" else "正在删除；保存成功前仍保留原记录…"
+        })
         val store = graph?.imeHistory()
         if (store == null) { historyMessage("历史暂不可用；请返回后重试。"); return }
         val weak = WeakReference(this)
@@ -536,6 +684,7 @@ class AsrImeService : InputMethodService() {
                 val service = weak.get() ?: return@post
                 if (!service.historyValid(expected, revision, epoch)) return@post
                 service.showHistory(snapshot, expected, revision, epoch)
+                if (deleteId != null && snapshot.available) service.historyFeedback("已删除，无法撤销。")
             }
         }
         val accepted = when (deleteId) {
@@ -543,16 +692,22 @@ class AsrImeService : InputMethodService() {
             "" -> store.clear(callback)
             else -> store.delete(deleteId, callback)
         }
-        if (!accepted) historyMessage("历史繁忙，请稍后重新打开。")
+        if (!accepted) historyMessage("历史繁忙，未执行操作；请稍后重新打开。")
     }
     private fun historyMessage(message: String) {
         val panel = historyPanel ?: return
         panel.removeAllViews(); panel.addView(TextView(panel.context).apply { text = message })
     }
-    private fun historyValid(expected: ImeSession, revision: Long, epoch: Long): Boolean =
-        alive && historyOpen && historyEpoch == epoch && session === expected && expected.revision() == revision &&
-            eligible() && isInputViewShown && controller?.busy() == false
+    private fun historyValid(expected: ImeSession, revision: Long, epoch: Long): Boolean = try {
+        Looper.myLooper() == Looper.getMainLooper() && alive && historyOpen && historyEpoch == epoch &&
+            historyGeneration == inputViewGeneration && inputView?.isAttachedToWindow == true &&
+            session === expected && expected.valid() && expected.revision() == revision &&
+            eligible() && isInputViewShown && controller?.busy() == false && !deviceLocked()
+    } catch (ignored: RuntimeException) { false }
+    private var historySnapshot: org.llmasr.minimal.ime.ImeHistoryStore.Snapshot? = null
     private fun showHistory(snapshot: org.llmasr.minimal.ime.ImeHistoryStore.Snapshot, expected: ImeSession, revision: Long, epoch: Long) {
+        if (!historyValid(expected, revision, epoch)) return
+        historySnapshot = snapshot
         val panel = historyPanel ?: return
         panel.removeAllViews()
         if (!snapshot.available) {
@@ -565,13 +720,135 @@ class AsrImeService : InputMethodService() {
         button(tools, "清空", "清空文字历史", Icon.CROSS) { if (historyValid(expected, revision, epoch)) requestHistory("") }
         button(tools, "关闭", "关闭文字历史", Icon.CROSS) { if (historyValid(expected, revision, epoch)) { closeHistory(); render() } }
         if (snapshot.records.isEmpty()) panel.addView(TextView(panel.context).apply { text = "暂无文字历史" })
-        for (entry in snapshot.records) {
-            val row = LinearLayout(panel.context); row.orientation = LinearLayout.VERTICAL; panel.addView(row)
-            button(row, entry.originalText, "恢复此条到预览", Icon.CHECK) {
-                if (historyValid(expected, revision, epoch) && controller!!.restoreHistory(expected, revision, entry)) { closeHistory(); render() }
-            }.layoutParams = LinearLayout.LayoutParams(-1, -2)
-            button(row, "删除", "删除此条文字历史", Icon.CROSS) { if (historyValid(expected, revision, epoch)) requestHistory(entry.id) }
-                .layoutParams = LinearLayout.LayoutParams(-1, -2)
+        var row: LinearLayout? = null
+        for ((index, entry) in snapshot.records.withIndex()) {
+            if (index % 2 == 0) {
+                row = LinearLayout(panel.context); panel.addView(row, LinearLayout.LayoutParams(-1, -2))
+            }
+            historyCard(row!!, entry, index + 1, expected, revision, epoch)
+        }
+        if (snapshot.records.size % 2 == 1) row?.addView(View(panel.context), LinearLayout.LayoutParams(0, 0, 1f))
+    }
+    private fun historyFeedback(message: String) {
+        try { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
+        catch (ignored: RuntimeException) { /* Feedback never retries a storage or editor operation. */ }
+    }
+    private fun confirmHistory(entry: ImeHistory, expected: ImeSession, revision: Long, epoch: Long) {
+        if (!historyValid(expected, revision, epoch) || historyMenu != null) return
+        val original = historyConnection ?: run { historyFeedback("当前输入连接不可用，未输入。请返回后重新打开历史。"); return }
+        val connection = try { currentInputConnection } catch (ignored: RuntimeException) { historyFeedback("当前输入连接不可用，未输入。"); return }
+        if (!historyValid(expected, revision, epoch)) return
+        if (connection !== original) { closeHistory(); render(); historyFeedback("输入连接已变化，未输入；请重新打开历史。"); return }
+        // Revoke every retained card/listener BEFORE entering an uncertain host implementation.
+        // A record confirmation is independent of the current temporary voice preview.
+        val generation = inputViewGeneration
+        closeHistory(); render()
+        if (session !== expected || !expected.valid() || expected.revision() != revision ||
+            generation != inputViewGeneration || !eligible() || !isInputViewShown || controller?.busy() != false || deviceLocked()) return
+        val received = try { connection.commitText(entry.originalText, 1) } catch (ignored: RuntimeException) { false }
+        historyFeedback(if (received) "已输入此条文字。" else "目标未确认接收，未自动重试；请检查输入框。")
+    }
+    private fun dismissHistoryMenu(renew: Boolean = false) {
+        historyMenu?.let { historyPanel?.removeView(it) }; historyMenu = null
+        if (renew) {
+            val expected = session ?: return
+            val revision = expected.revision(); val oldEpoch = historyEpoch
+            val snapshot = historySnapshot ?: return
+            if (historyValid(expected, revision, oldEpoch)) showHistory(snapshot, expected, revision, ++historyEpoch)
+        }
+    }
+    private fun historyMenu(entry: ImeHistory, expected: ImeSession, revision: Long, epoch: Long) {
+        if (!historyValid(expected, revision, epoch)) return
+        dismissHistoryMenu()
+        val panel = historyPanel ?: return
+        val menu = LinearLayout(panel.context); menu.orientation = LinearLayout.VERTICAL
+        historyMenu = menu; panel.addView(menu, 0)
+        menu.addView(TextView(panel.context).apply { text = "文字操作 · 删除无法撤销" })
+        fun admitted() = historyMenu === menu && historyValid(expected, revision, epoch)
+        button(menu, "复制", "复制此条文字历史", Icon.CHECK) {
+            if (admitted()) {
+                dismissHistoryMenu(true)
+                try {
+                    if (deviceLocked()) return@button
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager?
+                    if (clipboard == null) historyFeedback("复制失败，请重试。") else {
+                        val clip = ClipData.newPlainText("文字历史", entry.originalText)
+                        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        if (deviceLocked()) return@button
+                        clipboard.setPrimaryClip(clip)
+                        historyFeedback("已复制文字。")
+                    }
+                } catch (ignored: RuntimeException) { historyFeedback("复制失败，请重试。") }
+            }
+        }.layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+        button(menu, "编辑", "编辑此条文字历史", Icon.CHECK) {
+            if (admitted() && !deviceLocked() && permitted()) { dismissHistoryMenu(); launchEditor(entry, entry.originalText) }
+        }.layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+        button(menu, "删除", "删除此条文字历史，无法撤销", Icon.CROSS) { if (admitted()) { dismissHistoryMenu(); requestHistory(entry.id) } }
+            .layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+        button(menu, "取消", "取消文字操作", Icon.CROSS) { if (admitted()) dismissHistoryMenu(true) }
+            .layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+    }
+    private fun historyCard(row: LinearLayout, entry: ImeHistory, number: Int, expected: ImeSession, revision: Long, epoch: Long) {
+        var clickAllowed = true
+        var downX = 0f; var downY = 0f; var pointer = -1; var direction = 0
+        val card = button(row, entry.originalText, "输入第${number}条文字历史：${entry.originalText}；长按可复制、编辑或删除", Icon.CHECK) {}
+        card.setTextSize(14f)
+        card.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        fun admitted() = historyValid(expected, revision, epoch) && card.isAttachedToWindow && card.isShown
+        card.setOnClickListener {
+            if (clickAllowed && admitted()) { clickAllowed = false; confirmHistory(entry, expected, revision, epoch) }
+        }
+        card.setOnLongClickListener {
+            if (!admitted()) false else { clickAllowed = false; pointer = -1; direction = -1; historyMenu(entry, expected, revision, epoch); true }
+        }
+        card.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(view: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(view, info)
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction(HISTORY_ACTIONS, "复制、编辑或删除此条文字历史"))
+            }
+            override fun performAccessibilityAction(view: View, action: Int, args: android.os.Bundle?): Boolean {
+                if (action != HISTORY_ACTIONS) return super.performAccessibilityAction(view, action, args)
+                if (!admitted()) return false
+                clickAllowed = false; pointer = -1; direction = -1; historyMenu(entry, expected, revision, epoch); return true
+            }
+        }
+        val slop = ViewConfiguration.get(card.context).scaledTouchSlop.toFloat()
+        card.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (!admitted() || historyMenu != null) {
+                        clickAllowed = false; pointer = -1; direction = -1; true
+                    } else {
+                        downX = event.x; downY = event.y; pointer = event.getPointerId(0); direction = 0; clickAllowed = true; false
+                    }
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                    pointer = -1; direction = -1; clickAllowed = false; card.cancelLongPress(); card.isPressed = false; false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = kotlin.math.abs(event.x - downX); val dy = kotlin.math.abs(event.y - downY)
+                    if (event.pointerCount != 1 || event.getPointerId(0) != pointer) { direction = -1; clickAllowed = false }
+                    if (dx > slop || dy > slop) {
+                        clickAllowed = false; card.cancelLongPress(); card.isPressed = false
+                        if (direction == 0) direction = if (dx > dy * 1.5f) 1 else -1
+                    }
+                    if (direction == 1) card.parent?.requestDisallowInterceptTouchEvent(true)
+                    direction == 1
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (kotlin.math.abs(event.x - downX) > slop || kotlin.math.abs(event.y - downY) > slop) clickAllowed = false
+                    val swipe = pointer >= 0 && event.pointerCount == 1 && event.getPointerId(0) == pointer && direction == 1 &&
+                        kotlin.math.abs(event.x - downX) >= maxOf(dp(48).toFloat(), slop * 3) &&
+                        kotlin.math.abs(event.x - downX) > kotlin.math.abs(event.y - downY) * 1.5f
+                    val consumed = !clickAllowed
+                    pointer = -1; direction = -1
+                    if (swipe && admitted() && historyMenu == null) { clickAllowed = false; requestHistory(entry.id) }
+                    if (consumed) { card.cancelLongPress(); card.isPressed = false }
+                    consumed
+                }
+                else -> false
+            }
         }
     }
     /** Main-thread snapshot of the actual editor/visibility/permission after slow preparation.
@@ -646,6 +923,7 @@ class AsrImeService : InputMethodService() {
         override fun run() { val service = target.get(); if (service != null && service.alive) service.render() }
     }
     companion object {
+        private const val HISTORY_ACTIONS = 0x01020020
         private fun key(info: EditorInfo?): String = if (info == null) "" else java.lang.String.valueOf(info.packageName) + ":" + info.fieldId + ":" + java.lang.String.valueOf(info.fieldName) + ":" + info.inputType + ":" + info.imeOptions
     }
 }

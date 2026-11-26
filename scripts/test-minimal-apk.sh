@@ -134,14 +134,13 @@ timeout 1440 python3 tests/runtime_log_enum_mutant_test.py --ports
 timeout 1440 python3 tests/runtime_log_enum_mutant_test.py --phase
 timeout 2700 python3 tests/runtime_log_enum_mutant_test.py --batch
 # 11 fresh compile/run cases * (270s + 45s + bounded owned teardown) < 3900s.
-# BVA bounded host contracts: each invocation owns a fresh evidence tree.
+# BVA bounded host contracts: same six full inventories and original 4200s
+# stage budgets, at most two independent copied-source/output/ledger roots.
+# The scheduler cancels/reaps nested owned trees before returning on any failure.
 bva_evidence=$(mktemp -d "$root/.work/build/bva-ui-XXXXXX")
-timeout 4200 python3 -B tests/app_navigation_contract_test.py --evidence-dir "$bva_evidence/navigation-ordinary"
-timeout 4200 python3 -O tests/app_navigation_contract_test.py --evidence-dir "$bva_evidence/navigation-optimized"
-timeout 4200 python3 -B tests/ime_ui_contract_test.py --evidence-dir "$bva_evidence/ime-ordinary"
-timeout 4200 python3 -O tests/ime_ui_contract_test.py --evidence-dir "$bva_evidence/ime-optimized"
-timeout 4200 python3 -B tests/ime_floating_contract_test.py --evidence-dir "$bva_evidence/floating-ordinary"
-timeout 4200 python3 -O tests/ime_floating_contract_test.py --evidence-dir "$bva_evidence/floating-optimized"
+python3 -B tests/host_suite_scheduler_test.py
+python3 -O tests/host_suite_scheduler_test.py
+python3 -B scripts/host-suite-scheduler.py --jobs 2 --evidence-dir "$bva_evidence/scheduled"
 timeout 3900 python3 -B tests/kotlin_next_migration_test.py
 timeout 2700 python3 -B tests/kotlin_next_migration_test.py --compat-only
 # Independent IME slice: 9 fresh compile/run routes; legacy budgets above unchanged.
@@ -181,6 +180,13 @@ fi
 ime_history_panel_evidence=$(mktemp -d "$root/.work/build/ime-history-panel-XXXXXX")
 timeout 1800 python3 -B "$root/tests/ime_history_panel_test.py" --evidence-dir "$ime_history_panel_evidence/ordinary"
 timeout 1800 python3 -O "$root/tests/ime_history_panel_test.py" --evidence-dir "$ime_history_panel_evidence/optimized"
+# Independent cards matrix: same <=4 compile / <=8 JVM budgets, no history provenance change.
+timeout 1800 python3 -B "$root/tests/ime_history_panel_test.py" --cards-only --evidence-dir "$ime_history_panel_evidence/cards-ordinary"
+timeout 1800 python3 -O "$root/tests/ime_history_panel_test.py" --cards-only --evidence-dir "$ime_history_panel_evidence/cards-optimized"
+timeout 1800 python3 -B "$root/tests/ime_history_panel_test.py" --editing-only --evidence-dir "$ime_history_panel_evidence/editor-ordinary"
+timeout 1800 python3 -O "$root/tests/ime_history_panel_test.py" --editing-only --evidence-dir "$ime_history_panel_evidence/editor-optimized"
+timeout 1800 python3 -B "$root/tests/ime_history_panel_test.py" --repair-only --evidence-dir "$ime_history_panel_evidence/repair-ordinary"
+timeout 1800 python3 -O "$root/tests/ime_history_panel_test.py" --repair-only --evidence-dir "$ime_history_panel_evidence/repair-optimized"
 # Independent verification: each mode <=9 mixed compile(180s), <=20 JVM(30s), unchanged legacy gates.
 verification_evidence=$(mktemp -d .work/model-verification-contracts-XXXXXX)
 timeout 2400 python3 -B tests/model_verification_contract_test.py --contracts "$classes" --evidence-dir "$verification_evidence/ordinary"

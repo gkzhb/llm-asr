@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = {'AppGraph', 'AsrImeService', 'MainActivity', 'LogsActivity',
-       'ModelManagementActivity', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter'}
+       'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter'}
 RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo', 'OperationContext', 'ImeBackend'}
 
 
@@ -21,6 +21,8 @@ REVIEWED_SOURCES = frozenset("""
 android/app/src/org/llmasr/minimal/AppGraph.kt
 android/app/src/org/llmasr/minimal/AsrImeService.kt
 android/app/src/org/llmasr/minimal/LogsActivity.kt
+android/app/src/org/llmasr/minimal/ImeTextEditActivity.java
+android/app/src/org/llmasr/minimal/platform/ImeTextEditDraft.java
 android/app/src/org/llmasr/minimal/MainActivity.java
 android/app/src/org/llmasr/minimal/ModelManagementActivity.java
 android/app/src/org/llmasr/minimal/asr/InferenceAdapter.kt

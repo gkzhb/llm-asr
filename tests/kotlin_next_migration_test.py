@@ -27,7 +27,7 @@ def load(name, path):
 owned = load('_next_owned', ROOT / 'tests/logs_activity_picker_test.py')
 window = load('_next_window_fixtures', ROOT / 'tests/activity_window_test.py')
 SELECTED = ('modelmanagement/ModelManagementController', 'AppGraph', 'transcription/AsrOperation',
-            'AsrImeService', 'LogsActivity', 'platform/ActivityWindow', 'platform/ImePanelWindow')
+            'AsrImeService', 'LogsActivity', 'ImeTextEditActivity', 'platform/ImeTextEditDraft', 'platform/ActivityWindow', 'platform/ImePanelWindow')
 APP_BASE = ROOT / 'android/app/src/org/llmasr/minimal'
 STUBS = {
     'android/system/ErrnoException.java': 'package android.system; public class ErrnoException extends Exception {public final int errno;public ErrnoException(String name,int code){super(name);errno=code;}}',
@@ -131,7 +131,7 @@ public Runnable event=()->{};public final android.view.inputmethod.InputMethodMa
 public android.view.inputmethod.EditorInfo info=new android.view.inputmethod.EditorInfo();public android.view.inputmethod.InputConnection connection;
 public void requestHideSelf(int f){hides++;event.run();if(hideFatal!=null)throw hideFatal;if(hideFailure!=null)throw hideFailure;if(hideChangesShown)shown=false;if(visibilityModel){showRequested=false;shown=false;previousVisible=false;modelEvents.add("hide:clear-show-intent");}}
 public final boolean switchToPreviousInputMethod(){previousCalls++;event.run();if(previousFatal!=null)throw previousFatal;if(previousFailure!=null)throw previousFailure;if(visibilityModel){modelEvents.add("previous:"+previousResult);if(previousResult){acceptedRequests++;selectedIme="previous";previousVisible=showRequested;shown=false;}}return previousResult;}
-public Object getSystemService(String n){if(serviceFailure!=null)throw serviceFailure;return noManager?null:manager;}
+public Object getSystemService(String n){if(serviceFailure!=null)throw serviceFailure;if(n.equals(KEYGUARD_SERVICE))return new android.app.KeyguardManager();if(n.equals(CLIPBOARD_SERVICE))return new android.content.ClipboardManager();return noManager?null:manager;}
 public android.view.inputmethod.EditorInfo getCurrentInputEditorInfo(){return info;}
 public android.view.inputmethod.InputConnection getCurrentInputConnection(){return connection;} public boolean isInputViewShown(){return shown;}}
 ''',
@@ -220,7 +220,7 @@ public void registerOnBackInvokedCallback(int n,OnBackInvokedCallback c){}
 public void unregisterOnBackInvokedCallback(@org.jetbrains.annotations.NotNull OnBackInvokedCallback c){calls++;seen=c;throw SENTINEL;}}
 '''
     result['android/content/Intent.java'] = '''package android.content; public class Intent {
-public static final String ACTION_CREATE_DOCUMENT="create",CATEGORY_OPENABLE="open",EXTRA_TITLE="title";public static final int FLAG_ACTIVITY_NEW_TASK=1,FLAG_ACTIVITY_CLEAR_TOP=2;
+public static final String ACTION_CREATE_DOCUMENT="create",CATEGORY_OPENABLE="open",EXTRA_TITLE="title";public static final int FLAG_ACTIVITY_NEW_TASK=1,FLAG_ACTIVITY_CLEAR_TOP=2,FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS=4;
 private String action;public Intent(String a){action=a;}public Intent(Context c,Class<?> t){}public Intent addFlags(int f){return this;}
 public Intent setAction(String a){action=a;return this;}public String getAction(){return action;}
 public Intent setType(String t){return this;}public Intent addCategory(String c){return this;}public Intent putExtra(String k,String v){return this;}
@@ -320,7 +320,9 @@ public void removeAllViews(){children.clear();}public int getChildCount(){return
 public static class LayoutParams {public int width,height;public LayoutParams(int w,int h){width=w;height=h;}}
 }'''
     result['android/widget/LinearLayout.java'] = '''package android.widget;public class LinearLayout extends android.view.ViewGroup {
-public static final int VERTICAL=1;public int orientation,gravity;public void setGravity(int n){gravity=n;}public int getGravity(){return gravity;}public LinearLayout(android.content.Context c){super(c);}public void setOrientation(int n){orientation=n;}public int getOrientation(){return orientation;}
+public static boolean measureContentForHost;public static final int VERTICAL=1;public int orientation,gravity;
+protected void onMeasure(int w,int h){if(!measureContentForHost||android.view.View.MeasureSpec.getMode(h)==1073741824){super.onMeasure(w,h);return;}int desired=0;for(android.view.View v:children)if(v.getVisibility()!=8)desired+=v.layoutParams.height>=0?v.layoutParams.height:v.height;int mode=android.view.View.MeasureSpec.getMode(h);int size=android.view.View.MeasureSpec.getSize(h);super.onMeasure(w,android.view.View.MeasureSpec.makeMeasureSpec(mode==0?desired:Math.min(desired,size),1073741824));}
+public void setGravity(int n){gravity=n;}public int getGravity(){return gravity;}public LinearLayout(android.content.Context c){super(c);}public void setOrientation(int n){orientation=n;}public int getOrientation(){return orientation;}
 public static class LayoutParams extends android.view.ViewGroup.LayoutParams {public float weight;public LayoutParams(int w,int h){super(w,h);}public LayoutParams(int w,int h,float f){super(w,h);weight=f;}}}'''
     result['android/widget/ScrollView.java'] = '''package android.widget;public class ScrollView extends android.view.ViewGroup {
 public boolean fill;public ScrollView(android.content.Context c){super(c);}public void setFillViewport(boolean b){fill=b;}public boolean isFillViewport(){return fill;}public boolean fullScroll(int n){return true;}}'''
@@ -336,6 +338,23 @@ child.left=right?width-child.width:0;child.top=(g&112)==80?height-child.height:0
 }
 public static class LayoutParams extends android.view.ViewGroup.LayoutParams {public int gravity=-1;public LayoutParams(int w,int h){super(w,h);}public LayoutParams(int w,int h,int g){super(w,h);gravity=g;}}}'''
     result['android/widget/TextView.java'] = result['android/widget/TextView.java'].replace('public void setTextIsSelectable', 'public int gravity;public void setGravity(int n){gravity=n;}public int getGravity(){return gravity;}public void setTextIsSelectable')
+    # Native history cards: observable touch/menu/clipboard APIs only, never system routing.
+    result['android/view/View.java'] = result['android/view/View.java'].replace('public interface OnTouchListener', '''
+public boolean pressed;public void setPressed(boolean b){pressed=b;}public boolean isPressed(){return pressed;}
+public void cancelLongPress(){}public interface OnLongClickListener{boolean onLongClick(View v);}
+public OnLongClickListener longListener;public void setOnLongClickListener(OnLongClickListener l){longListener=l;}
+public boolean performLongClick(){return longListener!=null&&longListener.onLongClick(this);}
+public void requestDisallowInterceptTouchEvent(boolean value){disallow=value;}public boolean disallow;
+public interface OnTouchListener''')
+    result['android/view/ViewGroup.java'] = result['android/view/ViewGroup.java'].replace('public void removeAllViews()', 'public void removeView(View v){children.remove(v);v.parent=null;}public void addView(View v,int index){v.parent=this;children.add(index,v);}public void removeAllViews()')
+    result['android/widget/TextView.java'] = result['android/widget/TextView.java'].replace('public void setTextSize(float n){}', 'public float textSize;public void setTextSize(float n){textSize=n;}')
+    result['android/view/ViewConfiguration.java'] = 'package android.view;public class ViewConfiguration {public static ViewConfiguration get(android.content.Context c){return new ViewConfiguration();}public int getScaledTouchSlop(){return 8;}}'
+    result['android/view/KeyEvent.java'] = 'package android.view;public class KeyEvent {public static final int KEYCODE_BACK=4;}'
+    result['android/os/PersistableBundle.java'] = 'package android.os;public class PersistableBundle {public boolean sensitive;public void putBoolean(String k,boolean v){if(!k.equals("android.content.extra.IS_SENSITIVE"))throw new AssertionError("sensitive clipboard key");sensitive=v;}}'
+    result['android/content/ClipDescription.java'] = 'package android.content;public class ClipDescription {public android.os.PersistableBundle extras;public void setExtras(android.os.PersistableBundle b){extras=b;}public android.os.PersistableBundle getExtras(){return extras;}}'
+    result['android/content/ClipData.java'] = 'package android.content;public class ClipData {public CharSequence label,text;public final ClipDescription description=new ClipDescription();public ClipDescription getDescription(){return description;}public static ClipData newPlainText(CharSequence l,CharSequence t){ClipData c=new ClipData();c.label=l;c.text=t;return c;}}'
+    result['android/content/ClipboardManager.java'] = 'package android.content;public class ClipboardManager {public static int writes;public static ClipData last;public static boolean fail;public void setPrimaryClip(ClipData c){if(fail)throw new SecurityException();last=c;writes++;}}'
+    result['android/content/Context.java'] = result['android/content/Context.java'].replace('public static final String INPUT_METHOD_SERVICE', 'public static final String KEYGUARD_SERVICE="keyguard";public static final String CLIPBOARD_SERVICE="clipboard";public static final String INPUT_METHOD_SERVICE').replace('return new android.view.inputmethod.InputMethodManager();', 'return n.equals(KEYGUARD_SERVICE)?new android.app.KeyguardManager():n.equals(CLIPBOARD_SERVICE)?new android.content.ClipboardManager():new android.view.inputmethod.InputMethodManager();')
     result['android/graphics/Rect.java'] = '''package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(){}public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public int width(){return right-left;}public int height(){return bottom-top;}public boolean intersect(int l,int t,int r,int b){left=Math.max(left,l);top=Math.max(top,t);right=Math.min(right,r);bottom=Math.min(bottom,b);return right>left&&bottom>top;}}'''
     result['android/graphics/Region.java'] = '''package android.graphics;public class Region {public Rect rect;public void setEmpty(){rect=null;}public boolean set(Rect r){rect=new Rect(r.left,r.top,r.right,r.bottom);return true;}public boolean contains(int x,int y){return rect!=null&&x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom;}}'''
     result['android/graphics/drawable/ColorDrawable.java'] = '''package android.graphics.drawable;public class ColorDrawable extends Drawable {public ColorDrawable(int c){}public void draw(android.graphics.Canvas c){}public void setAlpha(int a){}public void setColorFilter(android.graphics.ColorFilter f){}public int getOpacity(){return -3;}}'''
@@ -344,7 +363,7 @@ public static class LayoutParams extends android.view.ViewGroup.LayoutParams {pu
     result['android/view/MotionEvent.java'] = '''package android.view;public class MotionEvent {
 public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;
 public int action,index;public int[] ids;public float[] xs,ys;public MotionEvent(int a,int i,int[] p,float[] x,float[] y){action=a;index=i;ids=p;xs=x;ys=y;}
-public int getActionMasked(){return action;}public int getActionIndex(){return index;}public int getPointerId(int i){return ids[i];}public int findPointerIndex(int id){for(int i=0;i<ids.length;i++)if(ids[i]==id)return i;return -1;}public float getRawX(){return xs[0];}public float getRawY(){return ys[0];}public float getRawX(int i){return xs[i];}public float getRawY(int i){return ys[i];}}'''
+public float getX(){return xs[0];}public float getY(){return ys[0];}public int getPointerCount(){return ids.length;}public int getActionMasked(){return action;}public int getActionIndex(){return index;}public int getPointerId(int i){return ids[i];}public int findPointerIndex(int id){for(int i=0;i<ids.length;i++)if(ids[i]==id)return i;return -1;}public float getRawX(){return xs[0];}public float getRawY(){return ys[0];}public float getRawX(int i){return xs[i];}public float getRawY(int i){return ys[i];}}'''
     result['android/view/Window.java'] = result['android/view/Window.java'].replace('public View decor=new View();', '''public int width=-1,height=-2;public android.graphics.drawable.Drawable background=new android.graphics.drawable.ColorDrawable(0);
 public void setLayout(int w,int h){width=w;height=h;}public void setBackgroundDrawable(android.graphics.drawable.Drawable d){background=d;}
 public View decor=new View();''')
@@ -355,7 +374,27 @@ public RuntimeException connectionFailure,editorFailure;public Runnable connecti
 public android.app.Dialog getWindow(){return dialog;}public void onConfigureWindow(android.view.Window w,boolean f,boolean c){w.setLayout(-1,-2);}public void onConfigurationChanged(android.content.res.Configuration c){}
 public static class Insets {public static final int TOUCHABLE_INSETS_REGION=3;public int contentTopInsets,visibleTopInsets,touchableInsets;public final android.graphics.Region touchableRegion=new android.graphics.Region();}
 public void onComputeInsets(Insets i){defaultInsets++;i.contentTopInsets=123;i.visibleTopInsets=123;}
-public void onCreate(){}''').replace('getCurrentInputConnection(){return connection;}', 'getCurrentInputConnection(){connectionReads++;connectionEvent.run();if(connectionFailure!=null)throw connectionFailure;return connection;}').replace('getCurrentInputEditorInfo(){return info;}', 'getCurrentInputEditorInfo(){if(editorFailure!=null)throw editorFailure;return info;}')
+public boolean onKeyDown(int c,android.view.KeyEvent e){return false;}public boolean onKeyUp(int c,android.view.KeyEvent e){return false;}public void onCreate(){}''').replace('getCurrentInputConnection(){return connection;}', 'getCurrentInputConnection(){connectionReads++;connectionEvent.run();if(connectionFailure!=null)throw connectionFailure;return connection;}').replace('getCurrentInputEditorInfo(){return info;}', 'getCurrentInputEditorInfo(){if(editorFailure!=null)throw editorFailure;return info;}')
+    result['android/content/BroadcastReceiver.java'] = 'package android.content;public abstract class BroadcastReceiver {public abstract void onReceive(Context c,Intent i);}'
+    result['android/content/IntentFilter.java'] = 'package android.content;public class IntentFilter {public IntentFilter(String action){}}'
+    result['android/content/Context.java'] = result['android/content/Context.java'].replace('public static final int MODE_PRIVATE=0;', 'public static final int RECEIVER_NOT_EXPORTED=4;public static BroadcastReceiver receiver;public Intent registerReceiver(BroadcastReceiver r,IntentFilter f){receiver=r;return null;}public Intent registerReceiver(BroadcastReceiver r,IntentFilter f,int flags){receiver=r;return null;}public void unregisterReceiver(BroadcastReceiver r){if(receiver==r)receiver=null;}public static final int MODE_PRIVATE=0;')
+    result['android/content/Intent.java'] = result['android/content/Intent.java'].replace('public static final String ACTION_CREATE_DOCUMENT', 'public static final String ACTION_SCREEN_OFF="screen-off";public static final String ACTION_CREATE_DOCUMENT')
+    result['android/os/IBinder.java'] = 'package android.os;public interface IBinder {}'
+    result['android/os/Binder.java'] = 'package android.os;public class Binder implements IBinder {}'
+    result['android/os/Bundle.java'] = 'package android.os;public class Bundle {private final java.util.Map<String,IBinder> binders=new java.util.HashMap<>();public void putBinder(String k,IBinder v){binders.put(k,v);}public IBinder getBinder(String k){return binders.get(k);}}'
+    result['android/view/inputmethod/EditorInfo.java'] = result['android/view/inputmethod/EditorInfo.java'].replace('public String packageName', 'public android.os.Bundle extras;public String packageName')
+    result['android/view/View.java'] = result['android/view/View.java'].replace('public boolean pressed;', 'public boolean focused=true,windowFocused=true;public boolean isFocused(){return focused;}public boolean hasWindowFocus(){return windowFocused;}public boolean pressed;')
+    result['android/content/Context.java'] = result['android/content/Context.java'].replace('public static final int MODE_PRIVATE=0;', 'public String getPackageName(){return "org.llmasr.minimal";}public static final int MODE_PRIVATE=0;')
+    result['android/app/Activity.java'] = result['android/app/Activity.java'].replace('protected void onPause(){}', 'public void onWindowFocusChanged(boolean f){}protected void onStop(){}protected void onPause(){}')
+    result['android/app/KeyguardManager.java'] = 'package android.app;public class KeyguardManager {public static boolean locked;public boolean isDeviceLocked(){return locked;}}'
+    result['android/os/SystemClock.java'] = 'package android.os;public class SystemClock {public static long elapsedRealtime(){return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());}}'
+    result['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setFreezesText(boolean b){}public void setInputType(int n){}public int options;public void setImeOptions(int n){options=n;}public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo info){info.imeOptions=options;info.inputType=1;info.packageName="org.llmasr.minimal";return(t,n)->true;}public void setImportantForAutofill(int n){}public void setMinLines(int n){}public void setEnabled(boolean b){}}'
+    result['android/text/InputType.java'] = 'package android.text;public class InputType {public static final int TYPE_CLASS_TEXT=1,TYPE_TEXT_FLAG_MULTI_LINE=131072,TYPE_TEXT_FLAG_NO_SUGGESTIONS=524288;}'
+    result['android/view/inputmethod/EditorInfo.java'] = result['android/view/inputmethod/EditorInfo.java'].replace('public String packageName', 'public static final int IME_FLAG_NO_PERSONALIZED_LEARNING=16777216,IME_FLAG_NO_EXTRACT_UI=268435456;public String packageName')
+    result['android/view/View.java'] = result['android/view/View.java'].replace('public boolean pressed;', 'public static final int IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS=8;public void setSaveEnabled(boolean b){}public boolean pressed;')
+    result['android/app/Activity.java'] = result['android/app/Activity.java'].replace('protected void onCreate(android.os.Bundle b){}', 'protected void onSaveInstanceState(android.os.Bundle b){}protected void onCreate(android.os.Bundle b){}')
+    result['android/view/Window.java'] = result['android/view/Window.java'].replace('public int width=-1', 'public void addFlags(int f){}public int width=-1')
+    result['android/view/WindowManager.java'] = result['android/view/WindowManager.java'].replace('public static final int', 'public static final int FLAG_SECURE=8192;public static final int', 1)
     return result
 
 

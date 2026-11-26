@@ -16,7 +16,7 @@ def require_architecture(condition, diagnostic):
 
 PACKAGE_MAP = {
     'AppGraph': '', 'MainActivity': '', 'AsrImeService': '',
-    'ModelManagementActivity': '', 'LogsActivity': '',
+    'ModelManagementActivity': '', 'LogsActivity': '', 'ImeTextEditActivity': '', 'ImeTextEditDraft': 'platform',
     'TaskKind': 'task', 'RequestContext': 'task', 'TaskCoordinator': 'task', 'RequestRunner': 'task',
     'WaveInput': 'audio', 'PcmWave': 'audio', 'AsrText': 'audio',
     'RecordingControl': 'audio', 'ForegroundRecorder': 'audio',

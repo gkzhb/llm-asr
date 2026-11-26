@@ -42,8 +42,8 @@ public Intent putExtra(String k,boolean b){multiple=b;return this;}public Intent
 public android.net.Uri getData(){return uri;}public Intent setData(android.net.Uri u){uri=u;return this;}public ClipData getClipData(){return clip;}public Intent setClipData(ClipData c){clip=c;return this;}}
 '''
     s['android/content/Context.java'] = '''package android.content;public class Context {
-public static final String KEYGUARD_SERVICE="key",POWER_SERVICE="power";public static final int RECEIVER_NOT_EXPORTED=4;
-public Object getSystemService(String n){return n.equals(KEYGUARD_SERVICE)?new android.app.KeyguardManager():new android.os.PowerManager();}
+public static final String KEYGUARD_SERVICE="key",POWER_SERVICE="power",INPUT_METHOD_SERVICE="ime",CLIPBOARD_SERVICE="clip";public static final int RECEIVER_NOT_EXPORTED=4;
+public Object getSystemService(String n){if(n.equals(KEYGUARD_SERVICE))return new android.app.KeyguardManager();if(n.equals(POWER_SERVICE))return new android.os.PowerManager();if(n.equals(CLIPBOARD_SERVICE))return new android.content.ClipboardManager();if(n.equals(INPUT_METHOD_SERVICE))return new android.view.inputmethod.InputMethodManager();return null;}
 public Context getApplicationContext(){return this;}public ContentResolver getContentResolver(){return new ContentResolver();}public android.content.res.Resources getResources(){return new android.content.res.Resources();}
 public void registerReceiver(BroadcastReceiver r,IntentFilter i){}public void registerReceiver(BroadcastReceiver r,IntentFilter i,int f){}public void unregisterReceiver(BroadcastReceiver r){}public void startActivity(Intent i){} }
 '''
@@ -56,8 +56,11 @@ public void setContentView(android.view.View v){content=v;}public android.view.W
     s['android/app/AlertDialog.java'] = '''package android.app;public class AlertDialog {public static Click positive;public interface Click {void click(Object d,int w);}public static class Builder {public Builder(Activity a){}public Builder setTitle(String s){return this;}public Builder setMessage(String s){return this;}public Builder setNegativeButton(String s,Click c){return this;}public Builder setPositiveButton(String s,Click c){positive=c;return this;}public void show(){}}}'''
     # Retain the shared layout API required by inherited ViewGroup/FrameLayout/IME fakes.
     # Picker-specific flag calls extend Window without replacing that compatible base.
-    s['android/view/Window.java'] = s['android/view/Window.java'].replace(
-        'public class Window {', 'public class Window {public void clearFlags(int n){}public void addFlags(int n){}')
+    window = s['android/view/Window.java']
+    require(window.count('public class Window {') == 1 and window.count('public void addFlags(int f){}') == 1,
+            'picker retains shared Window flag API exactly once')
+    require('void clearFlags(' not in window, 'picker clearFlags extension must not duplicate shared API')
+    s['android/view/Window.java'] = window.replace('public class Window {', 'public class Window {public void clearFlags(int n){}', 1)
     s['android/view/WindowManager.java'] = 'package android.view;public class WindowManager {public static class LayoutParams {public static final int FLAG_KEEP_SCREEN_ON=128;}}'
     s['android/widget/TextView.java'] = '''package android.widget;public class TextView extends android.view.View {String text="";public TextView(android.content.Context c){}public void setText(CharSequence s){text=s.toString();}public CharSequence getText(){return text;}public void setTextSize(int n){}public void setTextColor(int n){}public void setTextColor(android.content.res.ColorStateList c){}public void setTextIsSelectable(boolean b){} }'''
     s['android/widget/Button.java'] = '''package android.widget;public class Button extends TextView {android.view.View.OnClickListener listener;boolean enabled=true;public Button(android.content.Context c){super(c);}public void setAllCaps(boolean b){}public void setMinHeight(int n){}public void setMinimumHeight(int n){}public void setSingleLine(boolean b){}public void setEnabled(boolean b){enabled=b;}public boolean isEnabled(){return enabled;}public void setOnClickListener(android.view.View.OnClickListener l){listener=l;}public boolean performClick(){if(!enabled)return false;listener.onClick(this);return true;}}'''

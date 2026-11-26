@@ -13,7 +13,7 @@ import kotlin_next_migration_test as mixed
 import mixed_compiler_lifecycle as lifecycle
 
 
-def suite(out):
+def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repair_red=False, repair_only=False):
     mixed.require(not out.exists(), 'fresh history panel evidence directory required')
     out.mkdir(parents=True)
     # Synthetic App data includes runtime-logs.json (not a runner evidence JSON document).
@@ -75,6 +75,95 @@ def suite(out):
     try:
         service, = [p for p in sources if p.name == 'AsrImeService.kt']
         current = service.read_bytes()
+        if cards_red_only:
+            # Always replay the frozen pre-card production input, even after the implementation exists.
+            service.write_bytes(subprocess.check_output(['git', 'show', 'e3ac34736050548a714c52779ce777bff59e079f:android/app/src/org/llmasr/minimal/AsrImeService.kt'], cwd=mixed.ROOT))
+            cp = compile_sources('cards-old')
+            run(cp, 'cards-old-red', 'cards-target', diagnostic='history cards must use two equal columns')
+            run(cp, 'tap-old-red', 'tap-target', diagnostic='history card explicitly commits once without replacing preview')
+            mixed.owned.write_json(out / 'result.json', {'target_red': True, 'attempts': attempts, 'device': 'NOT RUN'})
+            return
+        if repair_red or repair_only:
+            if repair_red:
+                # Replay exact previously frozen product bytes, never the repaired main tree.
+                frozen = mixed.ROOT / '.work/zo2-ime-cards/editor-final-normal/production'
+                product = []
+                for target in sources:
+                    if 'production' not in target.parts:
+                        continue
+                    relative = target.relative_to(out / 'production')
+                    prior = frozen / relative
+                    mixed.require(prior.is_file(), 'missing exact pre-review product input')
+                    target.write_bytes(prior.read_bytes()); product.append(mixed.identity(prior))
+                mixed.owned.write_json(out / 'pre-review-product.json', product)
+            cp = compile_sources('review-repair')
+            if repair_red:
+                for mode, diagnostic in [('r1', 'R1 own no-learn editor must preserve live editing ticket'), ('r2', 'R2 locked retained history click must not input'), ('r3', 'R3 saved draft Back must cancel source-owned pending'), ('r4', 'R4 picker then ordinary stop must revoke editor'), ('r5', 'R5 new non-touch click after menu cancel must work')]:
+                    run(cp, mode + '-old-red', mode, diagnostic=diagnostic)
+            else:
+                run(cp, 'review-repairs-green', 'review-repair')
+            mixed.owned.write_json(out / 'result.json', {'review_repair': True, 'old_red': repair_red, 'attempts': attempts, 'device': 'NOT RUN'})
+            return
+        if editing_only:
+            cp = compile_sources('editor-current')
+            run(cp, 'editor-policy-green', 'editing-policy')
+            run(cp, 'editor-cards-green', 'cards-policy')
+            cold = fixtures / 'editor-cold'; cold.mkdir()
+            run(cp, 'editor-cold-write', 'editor-cold-write', str(cold))
+            run(cp, 'editor-cold-read', 'editor-cold-read', str(cold))
+            mutations = [
+                ('ImeHistoryStore', 'current.originalText.equals(original.originalText)', 'true', 'editing-store', 'stale old-value edit refused without rewrite'),
+                ('ImeTextEditDraft', 'ticket.owner == owner && !ticket.saving', 'true', 'editing-draft', 'draft claim requires exact single Activity owner'),
+            ]
+            saved = {}
+            try:
+                for owner, before, after, _, _ in mutations:
+                    target, = [p for p in sources if p.stem == owner]
+                    saved.setdefault(target, target.read_bytes())
+                    text = target.read_text()
+                    mixed.require(text.count(before) == 1, 'unique editor mutation anchor')
+                    target.write_text(text.replace(before, after, 1))
+                mutant = compile_sources('editor-mutants')
+                for number, (_, _, _, mode, diagnostic) in enumerate(mutations):
+                    run(mutant, 'editor-mutant-' + str(number), mode, diagnostic=diagnostic)
+            finally:
+                lifecycle.guard(out); mixed.require(quiescent(), 'unknown editor mutant exit retains inputs')
+                for target, original in saved.items(): target.write_bytes(original)
+            restored = compile_sources('editor-restored')
+            run(restored, 'editor-restored-green', 'editing-policy')
+            mixed.owned.write_json(out / 'result.json', {'editor_checkpoint': True, 'attempts': attempts, 'device': 'NOT RUN'})
+            return
+        if cards_only:
+            cp = compile_sources('cards-current')
+            run(cp, 'cards-current-green', 'cards-target')
+            run(cp, 'tap-current-green', 'tap-target')
+            run(cp, 'cards-policy-green', 'cards-policy')
+            run(cp, 'panel-regression-green', 'panel-restart')
+            mutations = [
+                ('index % 2 == 0', 'index % 1 == 0', 'cards-target', 'history cards must use two equal columns'),
+                ('makeMeasureSpec(ordinaryHeight, View.MeasureSpec.EXACTLY)', 'makeMeasureSpec(ordinaryHeight + dp(80), View.MeasureSpec.EXACTLY)', 'cards-height', 'history uses current ordinary panel height even before async layout'),
+                ('if (clickAllowed && admitted())', 'if (admitted())', 'cards-policy', 'swipe vertical cancel multitouch must never commit'),
+            ]
+            mutated = current.decode()
+            for before, after, _, _ in mutations:
+                mixed.require(mutated.count(before) == 1, 'unique card mutant anchor: ' + before)
+                mutated = mutated.replace(before, after, 1)
+            try:
+                service.write_text(mutated)
+                mixed.owned.write_json(out / 'card-mutations.json', {'source_sha256': hashlib.sha256(current).hexdigest(),
+                    'mutant_sha256': hashlib.sha256(mutated.encode()).hexdigest(), 'mutations': mutations})
+                mutant = compile_sources('cards-mutants')
+                for number, (_, _, mode, diagnostic) in enumerate(mutations):
+                    run(mutant, 'cards-mutant-' + str(number), mode, diagnostic=diagnostic)
+            finally:
+                lifecycle.guard(out)
+                mixed.require(quiescent(), 'unknown card mutant process exit retains source')
+                service.write_bytes(current)
+            restored = compile_sources('cards-restored')
+            run(restored, 'cards-restored-green', 'cards-policy')
+            mixed.owned.write_json(out / 'result.json', {'cards_partial': True, 'attempts': attempts,
+                'max_compiles': 4, 'max_jvm': 8, 'device': 'NOT RUN'})
+            return
         try:
             old = subprocess.check_output(['git', 'show', '87a8a1e2fab8ec48d61609a1843ea86d0545f458:android/app/src/org/llmasr/minimal/AsrImeService.kt'], cwd=mixed.ROOT)
             service.write_bytes(old)
@@ -151,6 +240,12 @@ def suite(out):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evidence-dir', type=Path, required=True)
+    parser.add_argument('--cards-red-only', action='store_true', help='partial phase: existing production compiles, new card/tap assertions fail precisely')
+    parser.add_argument('--cards-only', action='store_true', help='partial card checkpoint, production Service/policy and existing panel regressions')
+    parser.add_argument('--editing-only', action='store_true', help='bounded native editor/draft/store/current-preview checkpoint')
+    parser.add_argument('--repair-red', action='store_true', help='exact old-product compiled R1-R5 failures before accepted repair')
+    parser.add_argument('--repair-only', action='store_true', help='accepted R1-R5 production path regression')
     args = parser.parse_args()
+    mixed.require(sum((args.cards_red_only, args.cards_only, args.editing_only, args.repair_red, args.repair_only)) <= 1, 'select exactly one partial route')
     signal.signal(signal.SIGTERM, mixed.owned.interrupted_by_signal)
-    suite(args.evidence_dir.resolve())
+    suite(args.evidence_dir.resolve(), args.cards_red_only, args.cards_only, args.editing_only, args.repair_red, args.repair_only)

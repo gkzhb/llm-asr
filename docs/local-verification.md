@@ -177,6 +177,37 @@ SAF/provider blocked IO/stop-before-delete 与 Android runner/Binder/grant/系�
 
 未来仅在另行明确prepare授权后：复制必要受维护配置/源码到全新temp项目（无key/权重/音频/缓存/产物），正常启用已有locking，strict/offline固定cache与wrapper；在隔离副本解析实际配置并生成锁，**仅导出获准的新模块锁**，校验主树所有旧锁/metadata在复制前、导出前后SHA一致，并逐项审图/工件SHA/新锁scope。不得deactivate旧锁或主树--write-locks，不使用--write-verification-metadata/宽trusted/下载凑绿；缺cache或strict不符停报。事故恢复已审，不抹历史或无理由重跑旧成功链。
 
+## llm-asr-8m6：有界 host 调度（不是代码审查 / full 验收）
+
+`verifyHost` 的 BVA 导航、IME UI、floating 三个完整 suite，普通与 `-O` 共六项，
+现由 `scripts/host-suite-scheduler.py` 最多同时运行两项。每项仍独立复制源码、mutant、
+classes、工具/输入指纹和 owned ledger；每个 mutant 保留 fresh compile0、精确行为 red1、
+原字节恢复后的 fresh green0。每项原4200秒、内部270秒编译/45秒JVM预算及全部其他 host gate 不变。
+没有编译缓存，不复用旧 class 或旧 partial evidence，不并行写生产源码，也不并行 Gradle/JNI/native 构建。
+
+```bash
+# 仅调度器合成生命周期回归，不是生产负例、Android 或 APK 验收：
+python3 -B tests/host_suite_scheduler_test.py
+python3 -O tests/host_suite_scheduler_test.py
+# 获准 targeted 时：先由外层持有既有 android-heavy.lock 的非抢占 lease，使用全新目录。
+bash scripts/nix-env.sh apk --cache-only python3 -B scripts/host-suite-scheduler.py --jobs 2 --evidence-dir NEW_DIR
+```
+
+默认库存固定六项；`--jobs 1` 用相同库存做串行对照。窄目的 `--manifest` 只接显式 argv、
+有限预算和全新互不嵌套 evidence roots，不解释 shell，也不是统一 full 的任务跳过接口。
+逐项输出 `HOST_STAGE_START/END`，每30秒 `HOST_PROGRESS`；目录保留原始 stdout/stderr、
+完整库存、各阶段 walltime、退出码、PID/start 与真实 reap、日志SHA以及结果摘要。
+RSS 为50毫秒采样的已观测进程树RSS之和，共享页可能重复计且短命进程可能漏采，不是PSS/全机峰值。
+
+首个失败或timeout停止取新项，SIGINT/TERM/HUP取消所有活跃项；按祖先/PID-start 跟踪跨嵌套
+session，Linux subreaper 接管孤儿，pidfd发送TERM，5秒后必要时KILL并实际wait/reap。
+共享外层 `logs_activity_picker_test.py` owned runner 同样按 ancestry/PID-start 与 subreaper
+孤儿跨session追踪，避免外层短TERM宽限先杀调度器后遗留内层compiler；实际外层timeout回归
+必须在紧急测试清理前确认嵌套TERM抵抗后代已退出，不能只测直接给调度器发信号。
+未确认退出不返回，故外层不能提前释放 heavy lease；这是受控本地工具生命周期，不是恶意进程逃逸沙箱。
+取消/失败目录保留，恢复须另开全新目录并重新运行完整获准库存，不能将 partial 改为pass。
+代码审查只读结论、targeted工程验证、最终full、Git提交及设备验收分别记账；本优化阶段不创建APK。
+
 ## 统一入口
 
 ```bash

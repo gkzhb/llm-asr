@@ -251,7 +251,7 @@ public final class ImeHistoryContractTest {
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
                 check(panel.children.size()==2,"eligible field history list visible");
                 android.widget.LinearLayout row=(android.widget.LinearLayout)panel.children.get(1);
-                android.widget.Button select=(android.widget.Button)row.children.get(0);
+                android.widget.Button select=historyButton(row.children.get(0));
                 String beforePreview=f.original.preview();
                 check(f.writes==0&&select.performClick()&&f.writes==1&&f.original.preview().equals(beforePreview),"history UI explicitly confirms record without changing preview");
                 assertHistoryLayout(f,false);
@@ -308,8 +308,9 @@ public final class ImeHistoryContractTest {
                 String longText=String.join("",Collections.nCopies(500,"合成长记录·"));store.append(longText);snapshot(store);
                 f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();
                 android.widget.LinearLayout row=(android.widget.LinearLayout)list.children.get(1);
-                check(row.orientation==0&&((android.widget.Button)row.children.get(0)).getText().toString().equals(longText)&&row.children.get(0).layoutParams.width==0&&row.children.get(0).layoutParams.height==-2&&((android.widget.Button)row.children.get(0)).textSize==14f,"long history wraps equal-column untruncated readable card");
-                row.children.get(0).performLongClick();f.button("删除此条文字历史，无法撤销").performClick();snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty(),"history row delete persists");
+                android.view.View cell=row.children.get(0);android.widget.Button card=historyButton(cell);
+                check(row.orientation==0&&card.getText().toString().equals(longText)&&cell.layoutParams.width==0&&cell.layoutParams.height==-2&&card.textSize==14f,"long history wraps equal-column untruncated readable card");
+                card.performLongClick();f.button("删除此条文字历史，无法撤销").performClick();snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty(),"history row delete persists");
                 f.button("返回语音面板，关闭文字历史").performClick();
                 store.append("clear me");snapshot(store);f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();f.button("清空文字历史").performClick();snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty(),"history clear persists");
                 f.button("返回语音面板，关闭文字历史").performClick();
@@ -319,9 +320,13 @@ public final class ImeHistoryContractTest {
             }finally{shutdown(store);}
         }
     }
+    static android.widget.Button historyButton(android.view.View cell) {
+        // Historical sources used a direct Button; replay those sources with the same caller.
+        return (android.widget.Button)(cell instanceof android.widget.FrameLayout?((android.widget.FrameLayout)cell).getChildAt(0):cell);
+    }
     static android.widget.Button card(NextAppContractTest.ImeFixture f)throws Exception {
         android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
-        return (android.widget.Button)((android.widget.LinearLayout)panel.children.get(1)).children.get(0);
+        return historyButton(((android.widget.LinearLayout)panel.children.get(1)).children.get(0));
     }
     static void openCards(NextAppContractTest.ImeFixture f,ImeHistoryStore store)throws Exception {
         f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();
@@ -386,6 +391,7 @@ public final class ImeHistoryContractTest {
             }
         }
         cardsHeight();cardsDeleteFailure();cardsDeletePending();
+        for(String mode:Arrays.asList("text","short","cancel","multi","restart","vertical","delete-left","delete-right"))cardsSlideVisual(mode);
     }
     static void cardsDeletePending()throws Exception {
         try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
@@ -396,7 +402,8 @@ public final class ImeHistoryContractTest {
                 ((ThreadPoolExecutor)field(store,"io")).execute(()->{entered.countDown();try{await(release);}catch(Throwable t){failure.set(t);}});await(entered);
                 c.performLongClick();f.button("删除此条文字历史，无法撤销").performClick();
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
-                check(panel.children.contains(c.parent)&&c.getText().toString().equals("stable selected"),"pending delete retains old card until async success");
+                android.view.View row=c.parent instanceof android.widget.FrameLayout?c.parent.parent:c.parent;
+                check(panel.children.contains(row)&&c.getText().toString().equals("stable selected"),"pending delete retains old card until async success");
                 c.performClick();check(f.writes==0,"pending mutation invalidates retained card input");
                 release.countDown();snapshot(store);android.os.Handler.drain();check(failure.get()==null&&snapshot(store).records.size()==1,"pending worker completes and deletion publishes once");
                 shutdown(store);ImeHistoryStore cold=new ImeHistoryStore(()->dir.toFile());
@@ -586,12 +593,61 @@ public final class ImeHistoryContractTest {
                 f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
                 android.widget.LinearLayout row=(android.widget.LinearLayout)panel.children.get(1);
-                if(!tap)check(panel.children.size()==3&&row.orientation==0&&row.children.size()==2&&((android.widget.Button)row.children.get(1)).getText().toString().equals("synthetic card 1"),"history cards must use two equal columns");
+                if(!tap)check(panel.children.size()==3&&row.orientation==0&&row.children.size()==2&&historyButton(row.children.get(1)).getText().toString().equals("synthetic card 1"),"history cards must use two equal columns");
                 else {
-                    String preview=f.original.preview();android.widget.Button card=(android.widget.Button)row.children.get(0);
+                    String preview=f.original.preview();android.widget.Button card=historyButton(row.children.get(0));
                     card.performClick();card.performClick();
                     check(f.writes==1&&f.original.preview().equals(preview),"history card explicitly commits once without replacing preview");
                 }
+            }finally{shutdown(store);}
+        }
+    }
+    static void deliverCardTouch(android.widget.Button c,int action,float screenX,float screenY) {
+        // Model the local-X adjustment Android applies when a translated child receives touch.
+        android.view.MotionEvent event=pointer(action,4,screenX-c.translationX,screenY);
+        event.rawOffsetX=c.translationX;
+        c.touch.onTouch(c,event);
+    }
+    static void cardsSlideVisual(String mode)throws Exception {
+        try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
+            ImeHistoryStore store=new ImeHistoryStore(()->f.graphRoot.resolve("slide-cards").toFile());set(f.graph,"imeHistory",store);
+            try {
+                store.append("neighbor");store.append("selected");String id=snapshot(store).records.get(0).id;openCards(f,store);
+                android.widget.Button c=card(f);c.width=120;
+                if(mode.equals("text")){check(c.icon==null,"history cards must show text without a checkmark");return;}
+                deliverCardTouch(c,0,200,100);
+                deliverCardTouch(c,2,202,100);check(c.translationX==0f,"within slop must not move the card");
+                if(mode.equals("vertical")) {
+                    deliverCardTouch(c,2,210,160);deliverCardTouch(c,2,280,160);
+                    check(c.translationX==0f&&!c.animate().running,"vertical scroll must not move or animate the card");
+                    deliverCardTouch(c,1,280,160);
+                } else {
+                    float sign=mode.equals("delete-right")?1f:-1f;
+                    deliverCardTouch(c,2,200+sign*24,100);
+                    check(c.translationX==sign*24,"card must follow horizontal finger movement");
+                    deliverCardTouch(c,2,200+sign*30,100);
+                    check(c.translationX==sign*30,"continued drag uses screen coordinates despite card translation");
+                    android.widget.FrameLayout slot=(android.widget.FrameLayout)c.parent;
+                    check(slot.getClipChildren()&&slot.disallow&&((android.widget.LinearLayout.LayoutParams)slot.layoutParams).weight==1f,"weighted card slot clips swipe and disallows parent intercept");
+                    if(mode.startsWith("delete")) {
+                        deliverCardTouch(c,2,200+sign*80,100);
+                        check(c.translationX==sign*80&&snapshot(store).records.size()==2,"drag past threshold does not delete before release");
+                        deliverCardTouch(c,1,200+sign*80,100);
+                        check(!c.animate().running&&c.translationX==sign*80,"accepted swipe holds its offset until storage responds");
+                        snapshot(store);android.os.Handler.drain();
+                        check(card(f)!=c&&card(f).translationX==0f&&snapshot(store).records.stream().noneMatch(r->r.id.equals(id)),"only the selected card disappears after successful save");
+                    } else {
+                        if(mode.equals("multi"))c.touch.onTouch(c,new android.view.MotionEvent(5,1,new int[]{4,5},new float[]{100,110},new float[]{100,100}));
+                        else deliverCardTouch(c,mode.equals("cancel")?3:1,200+sign*30,100);
+                        check(c.animate().running&&c.animate().targetX==0f&&c.animate().duration>0&&c.translationX==sign*30,"cancelled or short swipe animates back instead of snapping");
+                        if(mode.equals("restart")) {
+                            deliverCardTouch(c,0,200,100);check(c.translationX==0f&&!c.animate().running,"new touch cancels prior rebound and starts at rest");
+                            deliverCardTouch(c,3,200,100);
+                        } else c.animate().finishForHost();
+                        check(c.translationX==0f,"rebound restores original position");
+                    }
+                }
+                check(f.writes==0&&snapshot(store).records.size()==(mode.startsWith("delete")?1:2),"swipe feedback does not commit text or delete unqualified records");
             }finally{shutdown(store);}
         }
     }
@@ -758,7 +814,7 @@ public final class ImeHistoryContractTest {
                 service.onStartInputView(service.info,false);service.onCreateInputView();
                 ((android.widget.Button)field(service,"historyButton")).performClick();snapshot(store);android.os.Handler.drain();
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(service,"historyPanel");
-                check(panel.children.size()==2&&((android.widget.Button)((android.widget.LinearLayout)panel.children.get(1)).children.get(0)).getText().toString().equals("synthetic publication"),"fresh process history loads compatible bytes before warmup");service.onDestroy();
+                check(panel.children.size()==2&&historyButton(((android.widget.LinearLayout)panel.children.get(1)).children.get(0)).getText().toString().equals("synthetic publication"),"fresh process history loads compatible bytes before warmup");service.onDestroy();
             }
         } finally {closeGraph(graph);}
     }
@@ -772,7 +828,7 @@ public final class ImeHistoryContractTest {
         }
         if(args.length==2&&args[0].startsWith("restart-")){restartProcess(args[0],Paths.get(args[1]));System.out.println("PASS IME history cold process "+args[0]);return;}
 
-        switch(args.length==0?"all":args[0]){case "parallel":parallel();break;case "publication":publication();break;case "history":history();boundedIo();break;case "orphans":orphanRecovery();break;case "history-ui":serviceHistory();historyStates();break;case "r1":case "r2":case "r3":case "r4":case "r5":reviewTarget(args[0]);break;case "review-repair":for(String r:Arrays.asList("r1","r2","r3","r4","r5"))reviewTarget(r);break;case "editing-store":editingStore();break;case "editing-draft":editingDraft();break;case "editing-policy":editingPolicy();break;case "cards-height":cardsHeight();break;case "cards-policy":cardsPolicy();break;case "cards-target":cardsTarget(false);break;case "tap-target":cardsTarget(true);break;case "layout-target":layoutTarget();break;case "panel-restart":serviceHistory();historyStates();failureStages();androidPortBoundaries();hiddenGrips();metadataErrors();break;case "repair-mutants":repairMutants();break;case "terminal-faults":captureTerminalFaults();break;default:history();orphanRecovery();boundedIo();parallel();publication();actualBackendParallel();captureTerminalFaults();serviceHistory();historyStates();}
+        switch(args.length==0?"all":args[0]){case "cards-text":cardsSlideVisual("text");break;case "cards-slide-target":cardsSlideVisual("short");break;case "parallel":parallel();break;case "publication":publication();break;case "history":history();boundedIo();break;case "orphans":orphanRecovery();break;case "history-ui":serviceHistory();historyStates();break;case "r1":case "r2":case "r3":case "r4":case "r5":reviewTarget(args[0]);break;case "review-repair":for(String r:Arrays.asList("r1","r2","r3","r4","r5"))reviewTarget(r);break;case "editing-store":editingStore();break;case "editing-draft":editingDraft();break;case "editing-policy":editingPolicy();break;case "cards-height":cardsHeight();break;case "cards-policy":cardsPolicy();break;case "cards-target":cardsTarget(false);break;case "tap-target":cardsTarget(true);break;case "layout-target":layoutTarget();break;case "panel-restart":serviceHistory();historyStates();failureStages();androidPortBoundaries();hiddenGrips();metadataErrors();break;case "repair-mutants":repairMutants();break;case "terminal-faults":captureTerminalFaults();break;default:history();orphanRecovery();boundedIo();parallel();publication();actualBackendParallel();captureTerminalFaults();serviceHistory();historyStates();}
         System.out.println("PASS IME history and actual parallel capture production contracts (host only)");
     }
 }

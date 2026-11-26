@@ -310,12 +310,17 @@ class AsrImeService : InputMethodService() {
     }
     private fun dp(n: Int): Int = (n * resources.displayMetrics.density + 0.5f).toInt()
     private fun semantics(button: Button, description: String) { button.contentDescription = description; button.tooltipText = description }
-    private fun button(row: LinearLayout, label: String, description: String, icon: Icon, action: Runnable): Button {
-        val b = Button(row.context); b.setText(label); b.setAllCaps(false); b.setTextSize(12f)
+    private fun actionButton(context: Context, label: String, description: String, icon: Icon? = null): Button {
+        val b = Button(context); b.setText(label); b.setAllCaps(false); b.setTextSize(12f)
         b.setMinWidth(dp(48)); b.setMinimumWidth(dp(48)); b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48))
         semantics(b, description)
-        setIcon(b, icon); b.setOnClickListener { action.run() }
+        if (icon != null) setIcon(b, icon)
         if (label.isEmpty()) b.setPadding(0, 0, 0, 0)
+        return b
+    }
+    private fun button(row: LinearLayout, label: String, description: String, icon: Icon, action: Runnable): Button {
+        val b = actionButton(row.context, label, description, icon)
+        b.setOnClickListener { action.run() }
         row.addView(b, LinearLayout.LayoutParams(0, if (label.isEmpty()) -1 else -2, 1f)); return b
     }
     private enum class Icon { MIC, STOP, CROSS, CHECK, SETTINGS, PREVIOUS, KEYBOARD, HISTORY, FLOAT, DOCK, ENTER, GRIP, RESIZE_LEFT, RESIZE_RIGHT }
@@ -792,15 +797,21 @@ class AsrImeService : InputMethodService() {
     private fun historyCard(row: LinearLayout, entry: ImeHistory, number: Int, expected: ImeSession, revision: Long, epoch: Long) {
         var clickAllowed = true
         var downX = 0f; var downY = 0f; var pointer = -1; var direction = 0
-        val card = button(row, entry.originalText, "输入第${number}条文字历史：${entry.originalText}；长按可复制、编辑或删除", Icon.CHECK) {}
+        val card = actionButton(row.context, entry.originalText, "输入第${number}条文字历史：${entry.originalText}；长按可复制、编辑或删除")
         card.setTextSize(14f)
-        card.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        // The slot keeps its weight and clips the moving card so it never covers the other column.
+        val slot = FrameLayout(row.context).apply { clipChildren = true }
+        row.addView(slot, LinearLayout.LayoutParams(0, -2, 1f))
+        slot.addView(card, FrameLayout.LayoutParams(-1, -2))
+        fun settleCard() {
+            if (card.translationX != 0f) card.animate().translationX(0f).setDuration(160L).start()
+        }
         fun admitted() = historyValid(expected, revision, epoch) && card.isAttachedToWindow && card.isShown
         card.setOnClickListener {
             if (clickAllowed && admitted()) { clickAllowed = false; confirmHistory(entry, expected, revision, epoch) }
         }
         card.setOnLongClickListener {
-            if (!admitted()) false else { clickAllowed = false; pointer = -1; direction = -1; historyMenu(entry, expected, revision, epoch); true }
+            if (!admitted()) false else { clickAllowed = false; pointer = -1; direction = -1; settleCard(); historyMenu(entry, expected, revision, epoch); true }
         }
         card.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(view: View, info: AccessibilityNodeInfo) {
@@ -810,40 +821,51 @@ class AsrImeService : InputMethodService() {
             override fun performAccessibilityAction(view: View, action: Int, args: android.os.Bundle?): Boolean {
                 if (action != HISTORY_ACTIONS) return super.performAccessibilityAction(view, action, args)
                 if (!admitted()) return false
-                clickAllowed = false; pointer = -1; direction = -1; historyMenu(entry, expected, revision, epoch); return true
+                clickAllowed = false; pointer = -1; direction = -1; settleCard(); historyMenu(entry, expected, revision, epoch); return true
             }
         }
         val slop = ViewConfiguration.get(card.context).scaledTouchSlop.toFloat()
         card.setOnTouchListener { _, event ->
+            // Local coordinates move with the card; classify and track in stable screen coordinates.
+            val dx = event.rawX - downX
+            val dy = kotlin.math.abs(event.rawY - downY)
+            val distance = kotlin.math.abs(dx)
+            val beyondSlop = distance > slop || dy > slop
+            val horizontal = distance > dy * 1.5f
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if (!admitted() || historyMenu != null) {
                         clickAllowed = false; pointer = -1; direction = -1; true
                     } else {
-                        downX = event.x; downY = event.y; pointer = event.getPointerId(0); direction = 0; clickAllowed = true; false
+                        card.animate().cancel(); card.translationX = 0f
+                        downX = event.rawX; downY = event.rawY; pointer = event.getPointerId(0); direction = 0; clickAllowed = true; false
                     }
                 }
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
-                    pointer = -1; direction = -1; clickAllowed = false; card.cancelLongPress(); card.isPressed = false; false
+                    pointer = -1; direction = -1; clickAllowed = false; card.cancelLongPress(); card.isPressed = false
+                    settleCard(); false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = kotlin.math.abs(event.x - downX); val dy = kotlin.math.abs(event.y - downY)
-                    if (event.pointerCount != 1 || event.getPointerId(0) != pointer) { direction = -1; clickAllowed = false }
-                    if (dx > slop || dy > slop) {
+                    if (event.pointerCount != 1 || event.getPointerId(0) != pointer) { direction = -1; clickAllowed = false; settleCard() }
+                    if (beyondSlop) {
                         clickAllowed = false; card.cancelLongPress(); card.isPressed = false
-                        if (direction == 0) direction = if (dx > dy * 1.5f) 1 else -1
+                        if (direction == 0) direction = if (horizontal) 1 else -1
                     }
-                    if (direction == 1) card.parent?.requestDisallowInterceptTouchEvent(true)
+                    if (direction == 1) {
+                        slot.requestDisallowInterceptTouchEvent(true)
+                        val travel = card.width * 0.8f // Keep some of the card visible during the gesture.
+                        card.translationX = dx.coerceIn(-travel, travel)
+                    }
                     direction == 1
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (kotlin.math.abs(event.x - downX) > slop || kotlin.math.abs(event.y - downY) > slop) clickAllowed = false
+                    if (beyondSlop) clickAllowed = false
                     val swipe = pointer >= 0 && event.pointerCount == 1 && event.getPointerId(0) == pointer && direction == 1 &&
-                        kotlin.math.abs(event.x - downX) >= maxOf(dp(48).toFloat(), slop * 3) &&
-                        kotlin.math.abs(event.x - downX) > kotlin.math.abs(event.y - downY) * 1.5f
+                        distance >= maxOf(dp(48).toFloat(), slop * 3) && horizontal
                     val consumed = !clickAllowed
                     pointer = -1; direction = -1
-                    if (swipe && admitted() && historyMenu == null) { clickAllowed = false; requestHistory(entry.id) }
+                    if (swipe && admitted() && historyMenu == null) requestHistory(entry.id)
+                    else settleCard()
                     if (consumed) { card.cancelLongPress(); card.isPressed = false }
                     consumed
                 }

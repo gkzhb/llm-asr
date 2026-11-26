@@ -144,7 +144,7 @@ MUTATIONS = [
     ('UI-poison', 'AsrImeService', 'if (poisoned) graph!!.coordinator()!!.poisonStatus()', 'if (false) graph!!.coordinator()!!.poisonStatus()', 'poison', 'global poison label must outrank session text'),
     ('UI-1', 'ImeController', 'owned && phase == Phase.PREPARING -> UiState.PREPARING', 'owned && phase == Phase.PREPARING -> UiState.RECORDING', 'preparing', 'preparing has one waiting primary and no stop'),
     ('UI-2', 'ImeController', 'owned && recording!!.cancelled() -> UiState.CANCELLING', 'owned && recording!!.cancelled() -> UiState.IDLE', 'preparing', 'cancel pending retains busy UI until owned exit'),
-    ('UI-3', 'AsrImeService', '        semantics(b, description)\n        setIcon(b, icon);', '        semantics(b, if (icon == Icon.SETTINGS) "" else description)\n        setIcon(b, icon);', 'base', 'every visible action has semantic description and 48dp target'),
+    ('UI-3', 'AsrImeService', '        semantics(b, description)\n        if (icon != null) setIcon(b, icon)', '        semantics(b, if (icon == Icon.SETTINGS) "" else description)\n        if (icon != null) setIcon(b, icon)', 'base', 'every visible action has semantic description and 48dp target'),
     ('UI-4', 'AsrImeService', 'Intent(this, MainActivity::class.java)', 'Intent(this, ModelManagementActivity::class.java)', 'base', 'IME app action must target Main only'),
     ('UI-5', 'AsrImeService', '"转写中，完成后预览；返回上一键盘 / 收起键盘可丢弃"', '"停止推理"', 'native', 'discard does not cancel native or release owner'),
     ('UI-R2-tools', 'AsrImeService', 'val tools = LinearLayout(ui);', 'val tools = LinearLayout(ui); tools.visibility = View.GONE;', 'base', 'three external tools must be visible and enabled'),

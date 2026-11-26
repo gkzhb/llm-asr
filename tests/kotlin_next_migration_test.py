@@ -304,6 +304,7 @@ public android.graphics.drawable.Drawable getBackground(){return background;}pub
 public WindowInsets rootInsets=new WindowInsets();public WindowInsets getRootWindowInsets(){return rootInsets;}
 public void setLayoutParams(android.view.ViewGroup.LayoutParams p){layoutParams=p;}public android.view.ViewGroup.LayoutParams getLayoutParams(){return layoutParams;}
 public void setTranslationX(float f){translationX=f;}public float getTranslationX(){return translationX;}public void setTranslationY(float f){translationY=f;}public float getTranslationY(){return translationY;}
+private ViewPropertyAnimator animator;public ViewPropertyAnimator animate(){if(animator==null)animator=new ViewPropertyAnimator(this);return animator;}
 public int layoutRequests;public void requestLayout(){layoutRequests++;}
 public static class MeasureSpec{public static final int UNSPECIFIED=0,EXACTLY=1073741824,AT_MOST=-2147483648;public static int makeMeasureSpec(int s,int m){return s|m;}public static int getSize(int s){return s&1073741823;}public static int getMode(int s){return s&-1073741824;}}
 // Opt-in measurement/layout ordering only, NOT an Android traversal implementation.
@@ -313,8 +314,15 @@ public int getMeasuredWidth(){return measurementModel?measuredWidth:width;}publi
 protected void onLayout(boolean changed,int l,int t,int r,int b){}
 protected void onMeasure(int w,int h){lastWidthSpec=w;lastHeightSpec=h;if(measurementModel){measuredWidth=MeasureSpec.getSize(w);measuredHeight=MeasureSpec.getSize(h);}else{width=MeasureSpec.getSize(w);height=MeasureSpec.getSize(h);}}public final void measure(int w,int h){onMeasure(w,h);}
 ''')
+    result['android/view/ViewPropertyAnimator.java'] = '''package android.view;public class ViewPropertyAnimator {
+private final View view; public float targetX; public long duration; public boolean running;
+ViewPropertyAnimator(View view){this.view=view;}public ViewPropertyAnimator translationX(float x){targetX=x;return this;}
+public ViewPropertyAnimator setDuration(long ms){duration=ms;return this;}public void start(){running=true;}
+public void cancel(){running=false;}public void finishForHost(){if(running){view.setTranslationX(targetX);running=false;}}
+}'''
     result['android/view/ViewGroup.java'] = '''package android.view;public class ViewGroup extends View {
 public ViewGroup(){}public ViewGroup(android.content.Context c){super(c);}public final java.util.List<View> children=new java.util.ArrayList<>();
+private boolean clipChildren=true;public boolean getClipChildren(){return clipChildren;}public void setClipChildren(boolean value){clipChildren=value;}
 public void addView(View v){v.parent=this;children.add(v);}public void addView(View v,LayoutParams p){v.layoutParams=p;addView(v);}
 public void removeAllViews(){children.clear();}public int getChildCount(){return children.size();}public View getChildAt(int i){return children.get(i);}
 public static class LayoutParams {public int width,height;public LayoutParams(int w,int h){width=w;height=h;}}
@@ -362,8 +370,9 @@ public interface OnTouchListener''')
     result['android/view/accessibility/AccessibilityNodeInfo.java'] = '''package android.view.accessibility;public class AccessibilityNodeInfo {public final java.util.List<AccessibilityAction> actions=new java.util.ArrayList<>();public void addAction(AccessibilityAction a){actions.add(a);}public static class AccessibilityAction {public final int id;public final CharSequence label;public AccessibilityAction(int id,CharSequence label){this.id=id;this.label=label;}}}'''
     result['android/view/MotionEvent.java'] = '''package android.view;public class MotionEvent {
 public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;
-public int action,index;public int[] ids;public float[] xs,ys;public MotionEvent(int a,int i,int[] p,float[] x,float[] y){action=a;index=i;ids=p;xs=x;ys=y;}
-public float getX(){return xs[0];}public float getY(){return ys[0];}public int getPointerCount(){return ids.length;}public int getActionMasked(){return action;}public int getActionIndex(){return index;}public int getPointerId(int i){return ids[i];}public int findPointerIndex(int id){for(int i=0;i<ids.length;i++)if(ids[i]==id)return i;return -1;}public float getRawX(){return xs[0];}public float getRawY(){return ys[0];}public float getRawX(int i){return xs[i];}public float getRawY(int i){return ys[i];}}'''
+public int action,index;public int[] ids;public float[] xs,ys;public float rawOffsetX;
+public MotionEvent(int a,int i,int[] p,float[] x,float[] y){action=a;index=i;ids=p;xs=x;ys=y;}
+public float getX(){return xs[0];}public float getY(){return ys[0];}public int getPointerCount(){return ids.length;}public int getActionMasked(){return action;}public int getActionIndex(){return index;}public int getPointerId(int i){return ids[i];}public int findPointerIndex(int id){for(int i=0;i<ids.length;i++)if(ids[i]==id)return i;return -1;}public float getRawX(){return getRawX(0);}public float getRawY(){return getRawY(0);}public float getRawX(int i){return xs[i]+rawOffsetX;}public float getRawY(int i){return ys[i];}}'''
     result['android/view/Window.java'] = result['android/view/Window.java'].replace('public View decor=new View();', '''public int width=-1,height=-2;public android.graphics.drawable.Drawable background=new android.graphics.drawable.ColorDrawable(0);
 public void setLayout(int w,int h){width=w;height=h;}public void setBackgroundDrawable(android.graphics.drawable.Drawable d){background=d;}
 public View decor=new View();''')

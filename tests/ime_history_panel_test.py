@@ -13,7 +13,7 @@ import kotlin_next_migration_test as mixed
 import mixed_compiler_lifecycle as lifecycle
 
 
-def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repair_red=False, repair_only=False, swipe_red_only=False):
+def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repair_red=False, repair_only=False, swipe_red_only=False, header_red_only=False):
     mixed.require(not out.exists(), 'fresh history panel evidence directory required')
     out.mkdir(parents=True)
     # Synthetic App data includes runtime-logs.json (not a runner evidence JSON document).
@@ -83,19 +83,25 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
             run(cp, 'tap-old-red', 'tap-target', diagnostic='history card explicitly commits once without replacing preview')
             mixed.owned.write_json(out / 'result.json', {'target_red': True, 'attempts': attempts, 'device': 'NOT RUN'})
             return
-        if swipe_red_only:
+        if swipe_red_only or header_red_only:
+            old_cases = [('old-history-header-red', 'history-ui', 'history must have a dedicated fixed toolbar above its list'),
+                         ('old-menu-label-red', 'history-popover', 'history menu options must be text-only and grow with their labels')] if header_red_only else [
+                            ('old-card-text-red', 'cards-text', 'history cards must show text without a checkmark'),
+                            ('old-card-motion-red', 'cards-slide-target', 'card must follow horizontal finger movement')]
+            base = 'de728439e04ce4caabd3a7d1e2fcf1dd6007a307' if header_red_only else 'd9f34dec92cd8fbfd5667b5e5ecc9e36c80eb88f'
             try:
-                old = subprocess.check_output(['git', 'show', 'd9f34dec92cd8fbfd5667b5e5ecc9e36c80eb88f:android/app/src/org/llmasr/minimal/AsrImeService.kt'], cwd=mixed.ROOT)
+                source = f'{base}:android/app/src/org/llmasr/minimal/AsrImeService.kt'
+                old = subprocess.check_output(['git', 'show', source], cwd=mixed.ROOT)
                 service.write_bytes(old)
-                mixed.owned.write_json(out / 'old-card-visual-source.json', {'sha256': hashlib.sha256(old).hexdigest()})
-                old_cp = compile_sources('old-card-visuals')
-                run(old_cp, 'old-card-text-red', 'cards-text', diagnostic='history cards must show text without a checkmark')
-                run(old_cp, 'old-card-motion-red', 'cards-slide-target', diagnostic='card must follow horizontal finger movement')
+                mixed.owned.write_json(out / 'prior-service-source.json', {'source': source, 'sha256': hashlib.sha256(old).hexdigest()})
+                old_cp = compile_sources('prior-service')
+                for label, route, diagnostic in old_cases:
+                    run(old_cp, label, route, diagnostic=diagnostic)
             finally:
                 lifecycle.guard(out)
                 mixed.require(quiescent(), 'unknown old card visual process exit retains source')
                 service.write_bytes(current)
-            mixed.owned.write_json(out / 'result.json', {'swipe_red': True, 'attempts': attempts, 'device': 'NOT RUN'})
+            mixed.owned.write_json(out / 'result.json', {'swipe_red': swipe_red_only, 'header_red': header_red_only, 'attempts': attempts, 'device': 'NOT RUN'})
             return
         if repair_red or repair_only:
             if repair_red:
@@ -261,7 +267,8 @@ if __name__ == '__main__':
     parser.add_argument('--repair-red', action='store_true', help='exact old-product compiled R1-R5 failures before accepted repair')
     parser.add_argument('--repair-only', action='store_true', help='accepted R1-R5 production path regression')
     parser.add_argument('--swipe-red-only', action='store_true', help='prior production compiles but fails text-only and follow-finger assertions')
+    parser.add_argument('--header-red-only', action='store_true', help='prior production compiles but fails the history toolbar and text-only menu assertions')
     args = parser.parse_args()
-    mixed.require(sum((args.cards_red_only, args.cards_only, args.editing_only, args.repair_red, args.repair_only, args.swipe_red_only)) <= 1, 'select at most one partial route')
+    mixed.require(sum((args.cards_red_only, args.cards_only, args.editing_only, args.repair_red, args.repair_only, args.swipe_red_only, args.header_red_only)) <= 1, 'select at most one partial route')
     signal.signal(signal.SIGTERM, mixed.owned.interrupted_by_signal)
-    suite(args.evidence_dir.resolve(), args.cards_red_only, args.cards_only, args.editing_only, args.repair_red, args.repair_only, args.swipe_red_only)
+    suite(args.evidence_dir.resolve(), args.cards_red_only, args.cards_only, args.editing_only, args.repair_red, args.repair_only, args.swipe_red_only, args.header_red_only)

@@ -249,8 +249,8 @@ public final class ImeHistoryContractTest {
                 snapshot(store);android.os.Handler.drain();
                 check(((android.widget.ScrollView)((android.widget.LinearLayout)field(f.service,"historyPanel")).parent).getVisibility()==android.view.View.VISIBLE,"open history outer scroll visible");
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
-                check(panel.children.size()==2,"eligible field history list visible");
-                android.widget.LinearLayout row=(android.widget.LinearLayout)panel.children.get(1);
+                check(panel.children.size()==1,"eligible field history list visible without an in-list controls row");
+                android.widget.LinearLayout row=(android.widget.LinearLayout)panel.children.get(0);
                 android.widget.Button select=historyButton(row.children.get(0));
                 String beforePreview=f.original.preview();
                 check(f.writes==0&&select.performClick()&&f.writes==1&&f.original.preview().equals(beforePreview),"history UI explicitly confirms record without changing preview");
@@ -276,7 +276,18 @@ public final class ImeHistoryContractTest {
         check(history.parent==panel&&history.layoutParams.height==0&&((android.widget.LinearLayout.LayoutParams)history.layoutParams).weight==1f&&history.fill,"history fills toolbar remainder without nested voice scroll");
         check(body.getVisibility()==(open?8:0)&&actions.getVisibility()==(open?8:0)&&history.getVisibility()==(open?0:8),"history exclusively replaces voice body and primary actions");
         check(tools.children.size()==5&&tools.children.get(4).getContentDescription().toString().equals("输入法设置"),"same toolbar preserves rightmost settings");
-        check(tools.children.get(3).getContentDescription().toString().equals(open?"返回语音面板，关闭文字历史":"查看最近50条文字"),"toolbar history has explicit stable return in every state");
+        android.widget.LinearLayout bar=historyHeader(f);
+        check(bar!=null&&bar.parent==panel&&bar.getVisibility()==(open?0:8)&&tools.getVisibility()==(open?8:0)&&
+            panel.children.indexOf(bar)+1==panel.children.indexOf(history),"history must have a dedicated fixed toolbar above its list");
+        check(tools.children.get(3).getContentDescription().toString().equals("查看最近50条文字"),"voice toolbar retains its original entry");
+        check(bar.children.size()==3&&"返回语音面板".contentEquals(historyBack(f).getContentDescription())&&bar.children.get(2)==historyClear(f)&&
+            "删除全部历史记录".contentEquals(historyClear(f).getContentDescription()),"header only has leading back, title and trailing delete-all");
+        android.widget.TextView title=(android.widget.TextView)bar.children.get(1);
+        check(title.getText().toString().equals("历史记录")&&title.isAccessibilityHeading()&&((android.widget.LinearLayout.LayoutParams)title.layoutParams).weight==1f,"history title fills space between actions");
+        android.widget.Button clear=historyClear(f);
+        check(clear.layoutParams.width==48&&clear.layoutParams.height==48&&clear.icon!=null&&clear.background instanceof android.graphics.drawable.RippleDrawable&&
+            ((android.graphics.drawable.RippleDrawable)clear.background).content instanceof android.graphics.drawable.GradientDrawable&&
+            ((android.graphics.drawable.GradientDrawable)((android.graphics.drawable.RippleDrawable)clear.background).content).getShape()==android.graphics.drawable.GradientDrawable.OVAL,"delete-all has a round background and 48dp target");
         if(open){
             check(((android.view.View)field(f.service,"floatingFooter")).getVisibility()==8,"history hides floating handles");
             int writes=f.writes,reads=f.service.connectionReads;
@@ -302,21 +313,26 @@ public final class ImeHistoryContractTest {
                 String before=geometry.snapshot();ImeSession expected=(ImeSession)field(f.service,"session");
                 f.button("查看最近50条文字").performClick();assertHistoryLayout(f,true);snapshot(store);android.os.Handler.drain();
                 android.widget.LinearLayout list=(android.widget.LinearLayout)field(f.service,"historyPanel");
-                check(list.children.size()==2&&((android.widget.TextView)list.children.get(1)).getText().toString().equals("暂无文字历史"),"empty history explicit");
-                f.button("返回语音面板，关闭文字历史").performClick();assertHistoryLayout(f,false);
+                check(list.children.size()==1&&((android.widget.TextView)list.children.get(0)).getText().toString().equals("暂无文字历史")&&!historyClear(f).isEnabled(),"empty history is explicit and cannot be cleared");
+                historyBack(f).performClick();assertHistoryLayout(f,false);
                 check(geometry.snapshot().equals(before)&&field(f.service,"session")==expected&&expected.valid(),"history back preserves mode dimensions and live session");
                 String longText=String.join("",Collections.nCopies(500,"合成长记录·"));store.append(longText);snapshot(store);
                 f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();
-                android.widget.LinearLayout row=(android.widget.LinearLayout)list.children.get(1);
+                android.widget.LinearLayout row=(android.widget.LinearLayout)list.children.get(0);
                 android.view.View cell=row.children.get(0);android.widget.Button card=historyButton(cell);
                 check(row.orientation==0&&card.getText().toString().equals(longText)&&cell.layoutParams.width==0&&cell.layoutParams.height==-2&&card.textSize==14f,"long history wraps equal-column untruncated readable card");
                 card.performLongClick();menuButton(f,"删除此条文字历史，无法撤销").performClick();snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty(),"history row delete persists");
-                f.button("返回语音面板，关闭文字历史").performClick();
-                store.append("clear me");snapshot(store);f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();f.button("清空文字历史").performClick();snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty(),"history clear persists");
-                f.button("返回语音面板，关闭文字历史").performClick();
+                historyBack(f).performClick();
+                store.append("clear me");snapshot(store);f.button("查看最近50条文字").performClick();
+                check(!historyClear(f).isEnabled(),"fixed clear stays disabled while loading");
+                snapshot(store);android.os.Handler.drain();
+                check(historyClear(f).isEnabled()&&historyClear(f).performClick(),"ready history allows delete-all from its fixed header");
+                check(!historyClear(f).isEnabled(),"fixed clear is disabled before asynchronous persistence finishes");
+                snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty()&&!historyClear(f).isEnabled(),"history clear persists and remains disabled when empty");
+                historyBack(f).performClick();
                 shutdown(store);f.button("查看最近50条文字").performClick();assertHistoryLayout(f,true);
-                check(list.children.size()==1&&((android.widget.TextView)list.children.get(0)).getText().toString().contains("历史繁忙"),"queue rejection not loading or empty success");
-                f.button("返回语音面板，关闭文字历史").performClick();check(expected.valid()&&f.writes==0,"error return retains original preview without input");
+                check(list.children.size()==1&&((android.widget.TextView)list.children.get(0)).getText().toString().contains("历史繁忙")&&!historyClear(f).isEnabled(),"queue rejection distinct and clear disabled");
+                historyBack(f).performClick();check(expected.valid()&&f.writes==0,"error return retains original preview without input");
             }finally{shutdown(store);}
         }
     }
@@ -324,9 +340,17 @@ public final class ImeHistoryContractTest {
         // Historical sources used a direct Button; replay those sources with the same caller.
         return (android.widget.Button)(cell instanceof android.widget.FrameLayout?((android.widget.FrameLayout)cell).getChildAt(0):cell);
     }
+    static android.widget.LinearLayout historyHeader(NextAppContractTest.ImeFixture f)throws Exception {
+        try{return (android.widget.LinearLayout)field(f.service,"historyToolbar");}catch(NoSuchFieldException oldReplay){return null;}
+    }
+    static android.widget.Button historyBack(NextAppContractTest.ImeFixture f)throws Exception {
+        android.widget.LinearLayout bar=historyHeader(f);
+        return bar==null?f.button("返回语音面板，关闭文字历史"):(android.widget.Button)bar.getChildAt(0);
+    }
+    static android.widget.Button historyClear(NextAppContractTest.ImeFixture f)throws Exception {return (android.widget.Button)field(f.service,"historyClear");}
     static android.widget.Button card(NextAppContractTest.ImeFixture f)throws Exception {
         android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
-        return historyButton(((android.widget.LinearLayout)panel.children.get(1)).children.get(0));
+        return historyButton(((android.widget.LinearLayout)panel.children.get(historyHeader(f)==null?1:0)).children.get(0));
     }
     static android.widget.Button menuButton(NextAppContractTest.ImeFixture f,String description)throws Exception {
         Object menu=field(f.service,"historyMenu");
@@ -348,7 +372,7 @@ public final class ImeHistoryContractTest {
                     String preview=f.original.preview();ImeHistory original=snapshot(store).records.get(0);int reads=f.service.connectionReads;
                     AtomicInteger writes=new AtomicInteger();f.service.connection=(t,n)->{writes.incrementAndGet();check(t.toString().equals(original.originalText),"card must commit selected record only");if(mode.equals("throw"))throw new IllegalStateException();return !mode.equals("false");};
                     // A different current connection is rejected; normal cases bind this one on reopening.
-                    if(!mode.equals("connection")){f.button("返回语音面板，关闭文字历史").performClick();openCards(f,store);c=card(f);click=(android.view.View.OnClickListener)lf.get(c);}
+                    if(!mode.equals("connection")){historyBack(f).performClick();openCards(f,store);c=card(f);click=(android.view.View.OnClickListener)lf.get(c);}
                     if(Arrays.asList("left","right","rtl","vertical","short-horizontal","small","cancel","multi").contains(mode)) {
                         if(mode.equals("rtl"))c.layoutDirection=1;
                         android.view.View.OnTouchListener touch=c.touch;check(touch!=null,"history swipe listener installed");
@@ -411,6 +435,7 @@ public final class ImeHistoryContractTest {
                 Object opened=field(f.service,"historyMenu");
                 check(opened instanceof android.widget.PopupWindow&&panel.children.equals(rows),"history actions must open a popover without shifting rows");
                 android.widget.PopupWindow popup=(android.widget.PopupWindow)opened;
+                checkTextOnlyMenu(popup);
                 check(popup.anchor==anchor&&popup.isShowing()&&popup.focusable&&popup.outsideTouchable,"popover must anchor to the selected card and allow dismissal");
                 Field listener=android.widget.Button.class.getDeclaredField("listener");listener.setAccessible(true);
                 android.widget.Button edit=menuButton(f,"编辑此条文字历史");
@@ -431,6 +456,17 @@ public final class ImeHistoryContractTest {
             }finally{android.widget.PopupWindow.failShow=false;org.llmasr.minimal.platform.ImeTextEditDraft.PROCESS.clear();shutdown(store);}
         }
     }
+    static void checkTextOnlyMenu(android.widget.PopupWindow popup) {
+        android.view.ViewGroup content=(android.view.ViewGroup)popup.getContentView();
+        android.widget.LinearLayout menu=(android.widget.LinearLayout)content.getChildAt(0);
+        check(menu.orientation==1&&menu.getChildCount()==4,"history menu actions are a vertical list of four buttons");
+        String[] labels={"复制","编辑","删除","取消"};
+        for(int i=0;i<labels.length;i++){
+            android.widget.Button b=(android.widget.Button)menu.getChildAt(i);
+            check(b.icon==null&&b.getText().toString().equals(labels[i])&&b.layoutParams.width==-1&&b.layoutParams.height==-2&&b.minimumHeight>=48,
+                "history menu options must be text-only and grow with their labels");
+        }
+    }
     static void cardsDeletePending()throws Exception {
         try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
             Path dir=f.graphRoot.resolve("pending-delete");ImeHistoryStore store=new ImeHistoryStore(()->dir.toFile());set(f.graph,"imeHistory",store);
@@ -441,7 +477,7 @@ public final class ImeHistoryContractTest {
                 c.performLongClick();menuButton(f,"删除此条文字历史，无法撤销").performClick();
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
                 android.view.View row=c.parent instanceof android.widget.FrameLayout?c.parent.parent:c.parent;
-                check(panel.children.contains(row)&&c.getText().toString().equals("stable selected"),"pending delete retains old card until async success");
+                check(panel.children.contains(row)&&c.getText().toString().equals("stable selected")&&!historyClear(f).isEnabled(),"pending delete retains old card until async success and disables clear");
                 c.performClick();check(f.writes==0,"pending mutation invalidates retained card input");
                 release.countDown();snapshot(store);android.os.Handler.drain();check(failure.get()==null&&snapshot(store).records.size()==1,"pending worker completes and deletion publishes once");
                 shutdown(store);ImeHistoryStore cold=new ImeHistoryStore(()->dir.toFile());
@@ -476,7 +512,7 @@ public final class ImeHistoryContractTest {
                     f.button("查看最近50条文字").performClick();root.measure(width,constraint);
                     check(root.getMeasuredHeight()==ordinary&&root.getMeasuredHeight()<=limit,"history uses current ordinary panel height even before async layout");
                     snapshot(store);android.os.Handler.drain();root.measure(width,constraint);
-                    check(root.getMeasuredHeight()==ordinary,"async history cannot expand dock height");f.button("返回语音面板，关闭文字历史").performClick();
+                    check(root.getMeasuredHeight()==ordinary,"async history cannot expand dock height");historyBack(f).performClick();
                 }
             }finally{android.widget.LinearLayout.measureContentForHost=false;shutdown(store);}
         }
@@ -660,8 +696,9 @@ public final class ImeHistoryContractTest {
                 for(int n=0;n<3;n++)store.append("synthetic card "+n);snapshot(store);
                 f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
-                android.widget.LinearLayout row=(android.widget.LinearLayout)panel.children.get(1);
-                if(!tap)check(panel.children.size()==3&&row.orientation==0&&row.children.size()==2&&historyButton(row.children.get(1)).getText().toString().equals("synthetic card 1"),"history cards must use two equal columns");
+                int start=historyHeader(f)==null?1:0;
+                android.widget.LinearLayout row=(android.widget.LinearLayout)panel.children.get(start);
+                if(!tap)check(panel.children.size()==start+2&&row.orientation==0&&row.children.size()==2&&historyButton(row.children.get(1)).getText().toString().equals("synthetic card 1"),"history cards must use two equal columns");
                 else {
                     String preview=f.original.preview();android.widget.Button card=historyButton(row.children.get(0));
                     card.performClick();card.performClick();
@@ -748,7 +785,7 @@ public final class ImeHistoryContractTest {
                 touch.onTouch(grip,pointer(2,3,260,250));touch.onTouch(grip,pointer(1,3,260,250));
                 check(!delegate.performAccessibilityAction(grip,i==1?0x01020002:0x01020006,null),"hidden retained grip must reject accessibility action");
                 check(geometry.snapshot().equals(before)&&geometry.getActivePointer()==-1&&prefs.writes==writes&&f.service.connectionReads==reads&&f.writes==0,"hidden callbacks cannot move resize persist or read editor");
-                f.button("返回语音面板，关闭文字历史").performClick();
+                historyBack(f).performClick();
                 check(touch.onTouch(grip,pointer(0,4,200,200)),"visible retained grip new DOWN works after history return");
                 touch.onTouch(grip,pointer(2,4,220,210));
                 // Size may be pending relayout: UP still settles active resize and persists exactly once.
@@ -853,7 +890,7 @@ public final class ImeHistoryContractTest {
                 f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();assertHistoryLayout(f,true);
                 android.widget.LinearLayout list=(android.widget.LinearLayout)field(f.service,"historyPanel");
                 check(list.children.size()==1&&((android.widget.TextView)list.children.get(0)).getText().toString().contains("读取失败"),"unavailable UI must distinguish failed reread from empty");
-                f.button("返回语音面板，关闭文字历史").performClick();check(f.original.valid()&&f.writes==0,"unavailable history return preserves session");
+                historyBack(f).performClick();check(f.original.valid()&&f.writes==0,"unavailable history return preserves session");
             } finally {shutdown(store);}
         }
     }
@@ -882,7 +919,7 @@ public final class ImeHistoryContractTest {
                 service.onStartInputView(service.info,false);service.onCreateInputView();
                 ((android.widget.Button)field(service,"historyButton")).performClick();snapshot(store);android.os.Handler.drain();
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(service,"historyPanel");
-                check(panel.children.size()==2&&historyButton(((android.widget.LinearLayout)panel.children.get(1)).children.get(0)).getText().toString().equals("synthetic publication"),"fresh process history loads compatible bytes before warmup");service.onDestroy();
+                check(panel.children.size()==1&&historyButton(((android.widget.LinearLayout)panel.children.get(0)).children.get(0)).getText().toString().equals("synthetic publication"),"fresh process history loads compatible bytes before warmup");service.onDestroy();
             }
         } finally {closeGraph(graph);}
     }

@@ -12,6 +12,10 @@ import android.graphics.Path
 import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
+import android.view.Gravity
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
@@ -83,6 +87,9 @@ class AsrImeService : InputMethodService() {
     private var inputViewGeneration = 0L
     private var language: Spinner? = null
     private var historyRoot: View? = null
+    private var voiceToolbar: View? = null
+    private var historyToolbar: View? = null
+    private var historyClear: Button? = null
     private var voiceBody: View? = null
     private var voiceActions: View? = null
     private var historyPanel: LinearLayout? = null
@@ -129,22 +136,18 @@ class AsrImeService : InputMethodService() {
                 }
                 // Measure the CURRENT ordinary voice panel under the CURRENT parent specs. Never
                 // use an async/cached layout height, display size, or the number of history rows.
-                historyScroll?.visibility = View.GONE
-                voiceBody?.visibility = View.VISIBLE; voiceActions?.visibility = View.VISIBLE
-                try {
+                setHistoryChildrenVisible(false)
+                val ordinaryHeight = try {
                     super.onMeasure(widthSpec, heightSpec)
-                    val ordinaryHeight = measuredHeight
-                    voiceBody?.visibility = View.GONE; voiceActions?.visibility = View.GONE
-                    historyScroll?.visibility = View.VISIBLE
-                    super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(ordinaryHeight, View.MeasureSpec.EXACTLY))
+                    measuredHeight
                 } finally {
-                    voiceBody?.visibility = View.GONE; voiceActions?.visibility = View.GONE
-                    historyScroll?.visibility = View.VISIBLE
+                    setHistoryChildrenVisible(true)
                 }
+                super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(ordinaryHeight, View.MeasureSpec.EXACTLY))
             }
         }; root.setOrientation(LinearLayout.VERTICAL)
         historyRoot = root
-        val tools = LinearLayout(ui); tools.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        val tools = LinearLayout(ui); tools.layoutDirection = View.LAYOUT_DIRECTION_LTR; voiceToolbar = tools
         root.addView(tools, LinearLayout.LayoutParams(-1, dp(ImePanelGeometry.HEADER_DP)))
         buildToolbar(tools)
         val body = LinearLayout(ui); body.orientation = LinearLayout.VERTICAL
@@ -174,6 +177,7 @@ class AsrImeService : InputMethodService() {
         record = button(row, "录音", "开始录音", Icon.MIC) {}
         commit = button(row, "输入", "输入预览文本", Icon.CHECK, this::commitPreview)
         enter = button(row, "回车", "插入换行", Icon.ENTER) {}
+        buildHistoryToolbar(root)
         historyPanel = LinearLayout(ui); historyPanel!!.setOrientation(LinearLayout.VERTICAL)
         historyScroll = ScrollView(ui); historyScroll!!.isFillViewport = true; historyScroll!!.addView(historyPanel)
         historyPanel!!.setPadding(pad, pad, pad, pad)
@@ -218,13 +222,46 @@ class AsrImeService : InputMethodService() {
         }
         button(tools, "", "返回上一输入法", Icon.PREVIOUS, this::returnToPreviousInputMethod)
         button(tools, "", "选择输入法", Icon.KEYBOARD) { leaveForExternalUi(this::showKeyboardPicker) }
-        historyButton = button(tools, "", "查看最近50条文字", Icon.HISTORY) { toggleHistory() }
+        historyButton = button(tools, "", "查看最近50条文字", Icon.HISTORY) {
+            if (voiceToolbar === tools && !historyOpen) toggleHistory()
+        }
         button(tools, "", "输入法设置", Icon.SETTINGS) {
             leaveForExternalUi {
                 startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_IME_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
             }
         }
+    }
+    private fun buildHistoryToolbar(root: LinearLayout) {
+        val bar = LinearLayout(root.context).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        historyToolbar = bar
+        root.addView(bar, LinearLayout.LayoutParams(-1, dp(ImePanelGeometry.HEADER_DP)))
+        val back = actionButton(bar.context, "", "返回语音面板", Icon.BACK)
+        back.setOnClickListener {
+            if (historyOpen && historyToolbar === bar) { closeHistory(); render() }
+        }
+        bar.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val title = TextView(bar.context).apply {
+            text = "历史记录"
+            setTextSize(18f); setTextColor(Color.rgb(17, 24, 39))
+            setPadding(dp(8), 0, dp(8), 0)
+            isAccessibilityHeading = true
+        }
+        bar.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        val circle = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.rgb(230, 235, 243))
+        }
+        val clear = actionButton(bar.context, "", "删除全部历史记录", Icon.DELETE_ALL).apply {
+            background = RippleDrawable(ColorStateList.valueOf(Color.rgb(191, 202, 219)), circle, null)
+            isEnabled = false
+        }
+        historyClear = clear
+        bar.addView(clear, LinearLayout.LayoutParams(dp(48), dp(48)))
     }
     private fun grip(context: Context, description: String, icon: Icon): View = View(context).apply {
         contentDescription = description; tooltipText = description; isFocusable = true
@@ -319,12 +356,12 @@ class AsrImeService : InputMethodService() {
         if (label.isEmpty()) b.setPadding(0, 0, 0, 0)
         return b
     }
-    private fun button(row: LinearLayout, label: String, description: String, icon: Icon, action: Runnable): Button {
+    private fun button(row: LinearLayout, label: String, description: String, icon: Icon?, action: Runnable): Button {
         val b = actionButton(row.context, label, description, icon)
         b.setOnClickListener { action.run() }
         row.addView(b, LinearLayout.LayoutParams(0, if (label.isEmpty()) -1 else -2, 1f)); return b
     }
-    private enum class Icon { MIC, STOP, CROSS, CHECK, SETTINGS, PREVIOUS, KEYBOARD, HISTORY, FLOAT, DOCK, ENTER, GRIP, RESIZE_LEFT, RESIZE_RIGHT }
+    private enum class Icon { MIC, STOP, CROSS, CHECK, SETTINGS, PREVIOUS, KEYBOARD, HISTORY, FLOAT, DOCK, ENTER, BACK, DELETE_ALL, GRIP, RESIZE_LEFT, RESIZE_RIGHT }
     /** Font-independent 24dp symbols; normal Button background retains pressed/disabled feedback. */
     private class ActionIcon(private val icon: Icon) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(31, 41, 55); strokeWidth = 2f; style = Paint.Style.STROKE }
@@ -345,6 +382,13 @@ class AsrImeService : InputMethodService() {
                     Icon.STOP -> canvas.drawRect(5f, 5f, 19f, 19f, paint)
                     Icon.CROSS -> { canvas.drawLine(5f, 5f, 19f, 19f, paint); canvas.drawLine(19f, 5f, 5f, 19f, paint) }
                     Icon.CHECK -> path(canvas, floatArrayOf(3f, 12f, 9f, 18f, 21f, 5f))
+                    Icon.BACK -> path(canvas, floatArrayOf(11f, 5f, 4f, 12f, 11f, 19f, 4f, 12f, 21f, 12f))
+                    Icon.DELETE_ALL -> {
+                        canvas.drawLine(4f, 6f, 20f, 6f, paint)
+                        canvas.drawLine(9f, 3f, 15f, 3f, paint)
+                        path(canvas, floatArrayOf(6f, 6f, 7f, 21f, 17f, 21f, 18f, 6f))
+                        canvas.drawLine(10f, 9f, 10f, 17f, paint); canvas.drawLine(14f, 9f, 14f, 17f, paint)
+                    }
                     Icon.DOCK -> { canvas.drawRect(2f, 8f, 22f, 21f, paint); canvas.drawLine(3f, 16f, 21f, 16f, paint) }
                     Icon.SETTINGS -> {
                         canvas.drawArc(5f, 5f, 19f, 19f, 0f, 360f, false, paint)
@@ -645,15 +689,17 @@ class AsrImeService : InputMethodService() {
             }
         }
     }
-    private fun renderHistoryLayout() {
-        val normal = if (historyOpen) View.GONE else View.VISIBLE
+    private fun setHistoryChildrenVisible(showHistory: Boolean) {
+        val normal = if (showHistory) View.GONE else View.VISIBLE
+        val history = if (showHistory) View.VISIBLE else View.GONE
+        voiceToolbar?.visibility = normal
         voiceBody?.visibility = normal; voiceActions?.visibility = normal
-        historyPanel?.visibility = if (historyOpen) View.VISIBLE else View.GONE
-        historyScroll?.visibility = if (historyOpen) View.VISIBLE else View.GONE
-        historyButton?.let {
-            semantics(it, if (historyOpen) "返回语音面板，关闭文字历史" else "查看最近50条文字")
-            setIcon(it, if (historyOpen) Icon.CROSS else Icon.HISTORY)
-        }
+        historyToolbar?.visibility = history
+        historyPanel?.visibility = history
+        historyScroll?.visibility = history
+    }
+    private fun renderHistoryLayout() {
+        setHistoryChildrenVisible(historyOpen)
         renderPanelMode()
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
@@ -675,6 +721,7 @@ class AsrImeService : InputMethodService() {
     private fun closeHistory() {
         historyOpen = false; historyEpoch++
         historyConnection = null; historyGeneration = -1L; dismissHistoryMenu(); historySnapshot = null
+        historyClear?.isEnabled = false
         historyPanel?.removeAllViews()
         renderHistoryLayout()
     }
@@ -699,6 +746,7 @@ class AsrImeService : InputMethodService() {
         if (!historyOpen || !eligible() || !isInputViewShown || controller?.busy() != false || deviceLocked()) { closeHistory(); return }
         val epoch = ++historyEpoch
         dismissHistoryMenu()
+        historyClear?.isEnabled = false
         // Keep the old cards visible but inert until a mutation has actually completed.
         if (deleteId == null) historyPanel?.removeAllViews()
         historyPanel?.addView(TextView(historyPanel!!.context).apply {
@@ -745,9 +793,12 @@ class AsrImeService : InputMethodService() {
                 else "文字历史读取失败；已保留原文件，不会覆盖为零条。")
             return
         }
-        val tools = LinearLayout(panel.context); panel.addView(tools)
-        button(tools, "清空", "清空文字历史", Icon.CROSS) { if (historyValid(expected, revision, epoch)) requestHistory("") }
-        button(tools, "关闭", "关闭文字历史", Icon.CROSS) { if (historyValid(expected, revision, epoch)) { closeHistory(); render() } }
+        historyClear?.apply {
+            isEnabled = snapshot.records.isNotEmpty()
+            setOnClickListener {
+                if (isEnabled && historyValid(expected, revision, epoch) && historyMenu == null) requestHistory("")
+            }
+        }
         if (snapshot.records.isEmpty()) panel.addView(TextView(panel.context).apply { text = "暂无文字历史" })
         var row: LinearLayout? = null
         for ((index, entry) in snapshot.records.withIndex()) {
@@ -805,29 +856,33 @@ class AsrImeService : InputMethodService() {
             if (historyMenu === popup) { historyMenu = null; renewHistoryCards() }
         }
         fun admitted() = historyMenu === popup && popup.isShowing && historyValid(expected, revision, epoch)
-        button(menu, "复制", "复制此条文字历史", Icon.CHECK) {
+        fun option(label: String, description: String, action: Runnable) {
+            button(menu, label, description, null, action).apply {
+                setTextSize(16f)
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            }
+        }
+        option("复制", "复制此条文字历史") {
             if (admitted()) {
                 dismissHistoryMenu(true)
                 try {
-                    if (deviceLocked()) return@button
+                    if (deviceLocked()) return@option
                     val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager?
                     if (clipboard == null) historyFeedback("复制失败，请重试。") else {
                         val clip = ClipData.newPlainText("文字历史", entry.originalText)
                         clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                        if (deviceLocked()) return@button
+                        if (deviceLocked()) return@option
                         clipboard.setPrimaryClip(clip)
                         historyFeedback("已复制文字。")
                     }
                 } catch (ignored: RuntimeException) { historyFeedback("复制失败，请重试。") }
             }
-        }.layoutParams = LinearLayout.LayoutParams(-1, dp(48))
-        button(menu, "编辑", "编辑此条文字历史", Icon.CHECK) {
+        }
+        option("编辑", "编辑此条文字历史") {
             if (admitted() && !deviceLocked() && permitted()) { dismissHistoryMenu(); launchEditor(entry, entry.originalText) }
-        }.layoutParams = LinearLayout.LayoutParams(-1, dp(48))
-        button(menu, "删除", "删除此条文字历史，无法撤销", Icon.CROSS) { if (admitted()) { dismissHistoryMenu(); requestHistory(entry.id) } }
-            .layoutParams = LinearLayout.LayoutParams(-1, dp(48))
-        button(menu, "取消", "取消文字操作", Icon.CROSS) { if (admitted()) dismissHistoryMenu(true) }
-            .layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+        }
+        option("删除", "删除此条文字历史，无法撤销") { if (admitted()) { dismissHistoryMenu(); requestHistory(entry.id) } }
+        option("取消", "取消文字操作") { if (admitted()) dismissHistoryMenu(true) }
         try { popup.showAsDropDown(anchor, 0, 0, android.view.Gravity.START) }
         catch (ignored: RuntimeException) { if (historyMenu === popup) dismissHistoryMenu(true) }
     }

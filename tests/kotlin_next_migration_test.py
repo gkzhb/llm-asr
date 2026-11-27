@@ -318,6 +318,7 @@ public int getWidth(){return width;}public int getHeight(){return height;}public
 public void getLocationInWindow(int[] a){if(parent!=null){parent.getLocationInWindow(a);a[0]+=left+Math.round(translationX);a[1]+=top+Math.round(translationY);}else{a[0]=windowX;a[1]=windowY;}}
 public android.content.res.Resources getResources(){return new android.content.res.Resources();}
 public android.graphics.drawable.Drawable getBackground(){return background;}public void setBackground(android.graphics.drawable.Drawable d){background=d;}
+public boolean accessibilityHeading;public void setAccessibilityHeading(boolean value){accessibilityHeading=value;}public boolean isAccessibilityHeading(){return accessibilityHeading;}
 public WindowInsets rootInsets=new WindowInsets();public WindowInsets getRootWindowInsets(){return rootInsets;}
 public void setLayoutParams(android.view.ViewGroup.LayoutParams p){layoutParams=p;}public android.view.ViewGroup.LayoutParams getLayoutParams(){return layoutParams;}
 public void setTranslationX(float f){translationX=f;}public float getTranslationX(){return translationX;}public void setTranslationY(float f){translationY=f;}public float getTranslationY(){return translationY;}
@@ -394,7 +395,13 @@ public interface OnTouchListener''')
     result['android/graphics/Rect.java'] = '''package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(){}public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public int width(){return right-left;}public int height(){return bottom-top;}public boolean intersect(int l,int t,int r,int b){left=Math.max(left,l);top=Math.max(top,t);right=Math.min(right,r);bottom=Math.min(bottom,b);return right>left&&bottom>top;}}'''
     result['android/graphics/Region.java'] = '''package android.graphics;public class Region {public Rect rect;public void setEmpty(){rect=null;}public boolean set(Rect r){rect=new Rect(r.left,r.top,r.right,r.bottom);return true;}public boolean contains(int x,int y){return rect!=null&&x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom;}}'''
     result['android/graphics/drawable/ColorDrawable.java'] = '''package android.graphics.drawable;public class ColorDrawable extends Drawable {public ColorDrawable(int c){}public void draw(android.graphics.Canvas c){}public void setAlpha(int a){}public void setColorFilter(android.graphics.ColorFilter f){}public int getOpacity(){return -3;}}'''
-    result['android/view/Gravity.java'] = 'package android.view;public class Gravity {public static final int CENTER=17,TOP=48,LEFT=3,RIGHT=5,START=0x00800003;}'
+    result['android/content/res/ColorStateList.java'] = 'package android.content.res;public class ColorStateList {public static ColorStateList valueOf(int color){return new ColorStateList();}}'
+    result['android/graphics/drawable/GradientDrawable.java'] = '''package android.graphics.drawable;public class GradientDrawable extends ColorDrawable {
+public static final int OVAL=1;private int shape;public GradientDrawable(){super(0);}public void setColor(int c){}
+public void setShape(int s){shape=s;}public int getShape(){return shape;}}'''
+    result['android/graphics/drawable/RippleDrawable.java'] = '''package android.graphics.drawable;public class RippleDrawable extends ColorDrawable {
+public final Drawable content;public RippleDrawable(android.content.res.ColorStateList color,Drawable content,Drawable mask){super(0);this.content=content;}}'''
+    result['android/view/Gravity.java'] = 'package android.view;public class Gravity {public static final int CENTER=17,CENTER_VERTICAL=16,TOP=48,LEFT=3,RIGHT=5,START=0x00800003;}'
     result['android/view/accessibility/AccessibilityNodeInfo.java'] = '''package android.view.accessibility;public class AccessibilityNodeInfo {public final java.util.List<AccessibilityAction> actions=new java.util.ArrayList<>();public void addAction(AccessibilityAction a){actions.add(a);}public static class AccessibilityAction {public final int id;public final CharSequence label;public AccessibilityAction(int id,CharSequence label){this.id=id;this.label=label;}}}'''
     result['android/view/MotionEvent.java'] = '''package android.view;public class MotionEvent {
 public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;

@@ -54,7 +54,7 @@ with zipfile.ZipFile(apk,'w') as z:
         **{'assets/'+name:data for name,data in licenses.items()}}.items():z.writestr(name,data)
 (reports/'native-link-provenance.json').write_text(json.dumps({'output_sha256':hashlib.sha256(native).hexdigest()}))
 (reports/'permissions.txt').write_text("uses-permission: name='android.permission.RECORD_AUDIO'\n")
-(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='20' versionName='0.20-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
+(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='21' versionName='0.21-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
 (reports/'signature.txt').write_text('Verifies (synthetic fixture, not signature evidence)\n')
 (reports/'manifest-tree.txt').write_text('''  E: application
     E: uses-native-library
@@ -71,6 +71,8 @@ with zipfile.ZipFile(apk,'w') as z:
       A: android:exported=false
     E: activity
       A: android:name="org.llmasr.minimal.ImeTextEditActivity"
+      A: android:theme(0x01010000)=@0x0103023d
+      A: android:taskAffinity(0x01010012)=""
       A: android:exported=false
       A: android:excludeFromRecents=true
       A: android:windowSoftInputMode="adjustResize"
@@ -99,8 +101,8 @@ bind();run('bound-fixture',True)
 # Keep report binding valid: each stale version field must fail the actual
 # version oracle independently, not a detached-report or unrelated ZIP check.
 badging=reports/'badging.txt';current_badging=badging.read_text()
-for label, current, stale in [('version-code', "versionCode='20'", "versionCode='19'"),
-                               ('version-name', "versionName='0.20-debug'", "versionName='0.19-debug'")]:
+for label, current, stale in [('version-code', "versionCode='21'", "versionCode='20'"),
+                               ('version-name', "versionName='0.21-debug'", "versionName='0.20-debug'")]:
     assert current_badging.count(current)==1,'unique version fixture'
     badging.write_text(current_badging.replace(current,stale));bind()
     run(label,False,'AssertionError: '+current)
@@ -122,7 +124,9 @@ for key, good, bad in [('exported', 'false', 'true'), ('excludeFromRecents', 'tr
     spoofed = prefix + own.replace(marker, 'A: android:' + key + '=' + bad + '\n      A: evil-android:' + key + '=' + good, 1)
     library_tree.write_text(spoofed);bind();run('editor-namespace-' + key,False,'Private editor')
     library_tree.write_text(editor_tree);bind()
-run('editor-policy-restored',True)
+library_tree.write_text(editor_tree.replace('@0x0103023d','@0x01030241'));bind();run('editor-fullscreen-theme',False,'Private editor modal theme mismatch')
+library_tree.write_text(editor_tree.replace('android:taskAffinity(0x01010012)=""','android:taskAffinity(0x01010012)="org.llmasr.minimal"'));bind();run('editor-shared-task',False,'Private editor task affinity must be empty')
+library_tree.write_text(editor_tree);bind();run('editor-policy-restored',True)
 original=apk.read_bytes()
 # Missing runtime must fail even when report binding is recomputed for that APK.
 with zipfile.ZipFile(apk) as z: entries = {n:z.read(n) for n in z.namelist()}

@@ -27,6 +27,8 @@ class EditorPolicyTests(unittest.TestCase):
                  '    E: activity\n      A: android:name="org.llmasr.minimal.LogsActivity"\n'
                  '    E: activity\n'
                  '      A: android:name="org.llmasr.minimal.ImeTextEditActivity"\n'
+                 '      A: android:theme(0x01010000)=@0x0103023d\n'
+                 '      A: android:taskAffinity(0x01010012)=""\n'
                  '      A: android:exported=false\n'
                  '      A: android:excludeFromRecents=true\n      A: android:windowSoftInputMode="adjustResize"\n      A: android:enableOnBackInvokedCallback=true\n')
         module.check_private_editor(valid)
@@ -48,6 +50,8 @@ class EditorPolicyTests(unittest.TestCase):
                     module.check_private_editor(malicious)
         for bad in ['', valid + valid, valid.replace('exported=false', 'exported=true'),
                     valid + '      A: android:noHistory=true\n',
+                    valid.replace('@0x0103023d', '@0x01030241'),
+                    valid.replace('taskAffinity(0x01010012)=""', 'taskAffinity(0x01010012)="org.llmasr.minimal"'),
                     valid.replace('      A: android:exported', '        A: android:exported'),
                     valid + '      E: intent-filter\n', valid + '      A: android:process=":edit"\n',
                     valid + '      A: android:allowTaskReparenting=true\n', valid + '      A: android:launchMode="singleTask"\n',

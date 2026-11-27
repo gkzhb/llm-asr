@@ -3,6 +3,7 @@ package org.llmasr.minimal
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Canvas
@@ -91,7 +92,7 @@ class AsrImeService : InputMethodService() {
     private var historyEpoch = 0L
     private var historyGeneration = -1L
     private var historyConnection: InputConnection? = null
-    private var historyMenu: View? = null
+    private var historyMenu: PopupWindow? = null
     private var previewEdit: Button? = null
     private var draftLoad: Button? = null
     private var draftDiscard: Button? = null
@@ -392,10 +393,33 @@ class AsrImeService : InputMethodService() {
         if (alive && visible && controller != null && info != null) session = controller!!.begin(info.inputType, info.imeOptions, key(info))
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
-    open override fun onStartInput(info: EditorInfo?, restarting: Boolean) { super.onStartInput(info, restarting); renewSession(); render() }
+    open override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(info, restarting); renewSession(); render(); handoffLocalEditor(info)
+    }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
-        super.onStartInputView(info, restarting); visible = true; renewSession(); panelWindow?.retryFloating(); render()
+        super.onStartInputView(info, restarting); visible = true; renewSession(); panelWindow?.retryFloating(); render(); handoffLocalEditor(info)
+    }
+    private fun handoffLocalEditor(info: EditorInfo?) {
+        if (!alive || info == null || !ImeTextEditDraft.PROCESS.ownsEditor(info)) return
+        // Defer until the framework finishes binding; a newer editor invalidates the capability.
+        historyMain.post {
+            if (!alive || currentInputEditorInfo !== info || !ImeTextEditDraft.PROCESS.ownsEditor(info) || deviceLocked()) return@post
+            try {
+                val manager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager? ?: return@post
+                val keyboard = manager.enabledInputMethodList.asSequence()
+                    .filter { it.packageName != packageName }
+                    .sortedByDescending { it.serviceInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
+                    .mapNotNull { ime ->
+                        manager.getEnabledInputMethodSubtypeList(ime, true).firstOrNull {
+                            it.mode.equals("keyboard", ignoreCase = true) && !it.isAuxiliary
+                        }?.let { ime.id to it }
+                    }
+                    .firstOrNull() ?: return@post // The modal keeps a system picker as a fallback.
+                if (!alive || currentInputEditorInfo !== info || deviceLocked() || !ImeTextEditDraft.PROCESS.claimKeyboardHandoff(info)) return@post
+                switchInputMethod(keyboard.first, keyboard.second)
+            } catch (ignored: RuntimeException) { /* OEM policy may reject switching; keep the picker. */ }
+        }
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open override fun onWindowShown() { super.onWindowShown(); panelWindow?.retryFloating(); render() }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
@@ -650,7 +674,7 @@ class AsrImeService : InputMethodService() {
     private var backFromHistory = false
     private fun closeHistory() {
         historyOpen = false; historyEpoch++
-        historyConnection = null; historyGeneration = -1L; historyMenu = null; historySnapshot = null
+        historyConnection = null; historyGeneration = -1L; dismissHistoryMenu(); historySnapshot = null
         historyPanel?.removeAllViews()
         renderHistoryLayout()
     }
@@ -674,7 +698,7 @@ class AsrImeService : InputMethodService() {
         val revision = expected.revision()
         if (!historyOpen || !eligible() || !isInputViewShown || controller?.busy() != false || deviceLocked()) { closeHistory(); return }
         val epoch = ++historyEpoch
-        historyMenu = null
+        dismissHistoryMenu()
         // Keep the old cards visible but inert until a mutation has actually completed.
         if (deleteId == null) historyPanel?.removeAllViews()
         historyPanel?.addView(TextView(historyPanel!!.context).apply {
@@ -754,22 +778,33 @@ class AsrImeService : InputMethodService() {
         historyFeedback(if (received) "已输入此条文字。" else "目标未确认接收，未自动重试；请检查输入框。")
     }
     private fun dismissHistoryMenu(renew: Boolean = false) {
-        historyMenu?.let { historyPanel?.removeView(it) }; historyMenu = null
-        if (renew) {
-            val expected = session ?: return
-            val revision = expected.revision(); val oldEpoch = historyEpoch
-            val snapshot = historySnapshot ?: return
-            if (historyValid(expected, revision, oldEpoch)) showHistory(snapshot, expected, revision, ++historyEpoch)
-        }
+        val popup = historyMenu ?: return
+        historyMenu = null
+        popup.dismiss()
+        if (renew) renewHistoryCards()
     }
-    private fun historyMenu(entry: ImeHistory, expected: ImeSession, revision: Long, epoch: Long) {
-        if (!historyValid(expected, revision, epoch)) return
-        dismissHistoryMenu()
-        val panel = historyPanel ?: return
-        val menu = LinearLayout(panel.context); menu.orientation = LinearLayout.VERTICAL
-        historyMenu = menu; panel.addView(menu, 0)
-        menu.addView(TextView(panel.context).apply { text = "文字操作 · 删除无法撤销" })
-        fun admitted() = historyMenu === menu && historyValid(expected, revision, epoch)
+    private fun renewHistoryCards() {
+        val expected = session ?: return
+        val revision = expected.revision(); val oldEpoch = historyEpoch
+        val snapshot = historySnapshot ?: return
+        if (historyValid(expected, revision, oldEpoch)) showHistory(snapshot, expected, revision, ++historyEpoch)
+    }
+    private fun historyMenu(anchor: Button, entry: ImeHistory, expected: ImeSession, revision: Long, epoch: Long) {
+        if (!historyValid(expected, revision, epoch) || !anchor.isAttachedToWindow || historyMenu != null) return
+        val menu = LinearLayout(anchor.context).apply { orientation = LinearLayout.VERTICAL }
+        val content = ScrollView(anchor.context).apply { addView(menu) }
+        val width = minOf((historyPanel?.width ?: dp(208)).coerceAtLeast(anchor.width), dp(208))
+        val popup = PopupWindow(content, width, -2, true).apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.WHITE))
+            isOutsideTouchable = true
+            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
+            elevation = dp(8).toFloat()
+        }
+        historyMenu = popup
+        popup.setOnDismissListener {
+            if (historyMenu === popup) { historyMenu = null; renewHistoryCards() }
+        }
+        fun admitted() = historyMenu === popup && popup.isShowing && historyValid(expected, revision, epoch)
         button(menu, "复制", "复制此条文字历史", Icon.CHECK) {
             if (admitted()) {
                 dismissHistoryMenu(true)
@@ -793,6 +828,8 @@ class AsrImeService : InputMethodService() {
             .layoutParams = LinearLayout.LayoutParams(-1, dp(48))
         button(menu, "取消", "取消文字操作", Icon.CROSS) { if (admitted()) dismissHistoryMenu(true) }
             .layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+        try { popup.showAsDropDown(anchor, 0, 0, android.view.Gravity.START) }
+        catch (ignored: RuntimeException) { if (historyMenu === popup) dismissHistoryMenu(true) }
     }
     private fun historyCard(row: LinearLayout, entry: ImeHistory, number: Int, expected: ImeSession, revision: Long, epoch: Long) {
         var clickAllowed = true
@@ -811,7 +848,7 @@ class AsrImeService : InputMethodService() {
             if (clickAllowed && admitted()) { clickAllowed = false; confirmHistory(entry, expected, revision, epoch) }
         }
         card.setOnLongClickListener {
-            if (!admitted()) false else { clickAllowed = false; pointer = -1; direction = -1; settleCard(); historyMenu(entry, expected, revision, epoch); true }
+            if (!admitted()) false else { clickAllowed = false; pointer = -1; direction = -1; settleCard(); historyMenu(card, entry, expected, revision, epoch); true }
         }
         card.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(view: View, info: AccessibilityNodeInfo) {
@@ -821,7 +858,7 @@ class AsrImeService : InputMethodService() {
             override fun performAccessibilityAction(view: View, action: Int, args: android.os.Bundle?): Boolean {
                 if (action != HISTORY_ACTIONS) return super.performAccessibilityAction(view, action, args)
                 if (!admitted()) return false
-                clickAllowed = false; pointer = -1; direction = -1; settleCard(); historyMenu(entry, expected, revision, epoch); return true
+                clickAllowed = false; pointer = -1; direction = -1; settleCard(); historyMenu(card, entry, expected, revision, epoch); return true
             }
         }
         val slop = ViewConfiguration.get(card.context).scaledTouchSlop.toFloat()

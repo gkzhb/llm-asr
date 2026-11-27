@@ -310,7 +310,7 @@ public final class ImeHistoryContractTest {
                 android.widget.LinearLayout row=(android.widget.LinearLayout)list.children.get(1);
                 android.view.View cell=row.children.get(0);android.widget.Button card=historyButton(cell);
                 check(row.orientation==0&&card.getText().toString().equals(longText)&&cell.layoutParams.width==0&&cell.layoutParams.height==-2&&card.textSize==14f,"long history wraps equal-column untruncated readable card");
-                card.performLongClick();f.button("删除此条文字历史，无法撤销").performClick();snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty(),"history row delete persists");
+                card.performLongClick();menuButton(f,"删除此条文字历史，无法撤销").performClick();snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty(),"history row delete persists");
                 f.button("返回语音面板，关闭文字历史").performClick();
                 store.append("clear me");snapshot(store);f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();f.button("清空文字历史").performClick();snapshot(store);android.os.Handler.drain();check(snapshot(store).records.isEmpty(),"history clear persists");
                 f.button("返回语音面板，关闭文字历史").performClick();
@@ -327,6 +327,12 @@ public final class ImeHistoryContractTest {
     static android.widget.Button card(NextAppContractTest.ImeFixture f)throws Exception {
         android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
         return historyButton(((android.widget.LinearLayout)panel.children.get(1)).children.get(0));
+    }
+    static android.widget.Button menuButton(NextAppContractTest.ImeFixture f,String description)throws Exception {
+        Object menu=field(f.service,"historyMenu");
+        // Older contract replays still use the inline view.
+        if (!(menu instanceof android.widget.PopupWindow)) return f.button(description);
+        return NextAppContractTest.findButton((android.view.ViewGroup)((android.widget.PopupWindow)menu).getContentView(),description);
     }
     static void openCards(NextAppContractTest.ImeFixture f,ImeHistoryStore store)throws Exception {
         f.button("查看最近50条文字").performClick();snapshot(store);android.os.Handler.drain();
@@ -368,12 +374,12 @@ public final class ImeHistoryContractTest {
                         } else check(c.performLongClick(),"native long-click consumed");
                         click.onClick(c);check(writes.get()==0,"long click menu must not trigger card commit");
                         if(mode.startsWith("copy")) {
-                            f.button("复制此条文字历史").performClick();
+                            menuButton(f,"复制此条文字历史").performClick();
                             check(android.content.ClipboardManager.writes==(mode.equals("copy-fail")?0:1),"copy only explicit write and safe failure");
                             if(!mode.equals("copy-fail"))check(android.content.ClipboardManager.last.text.toString().equals(original.originalText)&&android.content.ClipboardManager.last.description.extras.sensitive,"clipboard write marked sensitive with selected text");
-                        } else if(mode.equals("menu-cancel"))f.button("取消文字操作").performClick();
+                        } else if(mode.equals("menu-cancel"))menuButton(f,"取消文字操作").performClick();
                         else if(mode.equals("back")) {check(f.service.onKeyDown(4,new android.view.KeyEvent()),"Back consumes open menu");check(f.service.onKeyUp(4,new android.view.KeyEvent()),"Back UP consumed");check((boolean)field(f.service,"historyOpen"),"first Back returns to cards");f.service.onKeyDown(4,new android.view.KeyEvent());f.service.onKeyUp(4,new android.view.KeyEvent());check(!(boolean)field(f.service,"historyOpen"),"second Back restores voice");}
-                        else {android.widget.Button delete=f.button("删除此条文字历史，无法撤销");android.view.View.OnClickListener retained=(android.view.View.OnClickListener)lf.get(delete);delete.performClick();retained.onClick(delete);snapshot(store);android.os.Handler.drain();check(snapshot(store).records.size()==2,"menu delete admitted once");}
+                        else {android.widget.Button delete=menuButton(f,"删除此条文字历史，无法撤销");android.view.View.OnClickListener retained=(android.view.View.OnClickListener)lf.get(delete);delete.performClick();retained.onClick(delete);snapshot(store);android.os.Handler.drain();check(snapshot(store).records.size()==2,"menu delete admitted once");}
                         check(writes.get()==0&&android.content.ClipboardManager.writes<2,"menu operations never input or duplicate copy");android.content.ClipboardManager.fail=false;
                     } else {
                         if(mode.equals("stale-session"))f.service.onStartInputView(f.service.info,false);
@@ -392,6 +398,38 @@ public final class ImeHistoryContractTest {
         }
         cardsHeight();cardsDeleteFailure();cardsDeletePending();
         for(String mode:Arrays.asList("text","short","cancel","multi","restart","vertical","delete-left","delete-right"))cardsSlideVisual(mode);
+        historyPopover();
+    }
+    static void historyPopover()throws Exception {
+        try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
+            ImeHistoryStore store=new ImeHistoryStore(()->f.graphRoot.resolve("popover-history").toFile());set(f.graph,"imeHistory",store);
+            try {
+                store.append("menu selection");snapshot(store);openCards(f,store);
+                android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
+                java.util.List<android.view.View> rows=new ArrayList<>(panel.children);
+                android.widget.Button anchor=card(f);anchor.performLongClick();
+                Object opened=field(f.service,"historyMenu");
+                check(opened instanceof android.widget.PopupWindow&&panel.children.equals(rows),"history actions must open a popover without shifting rows");
+                android.widget.PopupWindow popup=(android.widget.PopupWindow)opened;
+                check(popup.anchor==anchor&&popup.isShowing()&&popup.focusable&&popup.outsideTouchable,"popover must anchor to the selected card and allow dismissal");
+                Field listener=android.widget.Button.class.getDeclaredField("listener");listener.setAccessible(true);
+                android.widget.Button edit=menuButton(f,"编辑此条文字历史");
+                android.view.View.OnClickListener oldEdit=(android.view.View.OnClickListener)listener.get(edit);
+                android.widget.PopupWindow.OnDismissListener oldDismiss=popup.dismissListenerForHost();
+                popup.dismiss();
+                check(field(f.service,"historyMenu")==null&&!popup.isShowing()&&card(f)!=anchor,"outside dismiss renews actionable cards");
+                card(f).performLongClick();Object next=field(f.service,"historyMenu");oldDismiss.onDismiss();oldEdit.onClick(edit);
+                check(field(f.service,"historyMenu")==next&&f.service.activityCalls==0&&f.writes==0,"late popup callbacks cannot act on or close the new menu");
+                menuButton(f,"编辑此条文字历史").performClick();
+                check(field(f.service,"historyMenu")==null&&f.service.activityCalls==1&&f.writes==0,"popover edit launches once without committing input");
+                f.service.onStartInputView(f.service.info,false);openCards(f,store);
+                android.widget.PopupWindow.failShow=true;card(f).performLongClick();android.widget.PopupWindow.failShow=false;
+                check(field(f.service,"historyMenu")==null,"failed window attach must not leave a menu owner");
+                card(f).performLongClick();android.widget.PopupWindow closing=(android.widget.PopupWindow)field(f.service,"historyMenu");
+                f.service.onWindowHidden();
+                check(!closing.isShowing()&&field(f.service,"historyMenu")==null&&panel.children.isEmpty(),"hiding IME dismisses the popover and drops history");
+            }finally{android.widget.PopupWindow.failShow=false;org.llmasr.minimal.platform.ImeTextEditDraft.PROCESS.clear();shutdown(store);}
+        }
     }
     static void cardsDeletePending()throws Exception {
         try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
@@ -400,7 +438,7 @@ public final class ImeHistoryContractTest {
             try {
                 store.append("stable first");store.append("stable selected");snapshot(store);openCards(f,store);android.widget.Button c=card(f);String id=snapshot(store).records.get(0).id;
                 ((ThreadPoolExecutor)field(store,"io")).execute(()->{entered.countDown();try{await(release);}catch(Throwable t){failure.set(t);}});await(entered);
-                c.performLongClick();f.button("删除此条文字历史，无法撤销").performClick();
+                c.performLongClick();menuButton(f,"删除此条文字历史，无法撤销").performClick();
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
                 android.view.View row=c.parent instanceof android.widget.FrameLayout?c.parent.parent:c.parent;
                 check(panel.children.contains(row)&&c.getText().toString().equals("stable selected"),"pending delete retains old card until async success");
@@ -418,7 +456,7 @@ public final class ImeHistoryContractTest {
             ImeHistoryStore store=new ImeHistoryStore(()->dir.toFile(),new ImeHistoryStore.FileAccess(){public String identity(Path p)throws IOException{return actual.identity(p);}public void replace(Path a,Path b)throws IOException{throw new IOException("controlled failure");}});set(f.graph,"imeHistory",store);
             try {
                 byte[] before=Files.readAllBytes(dir.resolve("ime-history-v1.bin"));openCards(f,store);card(f).performLongClick();
-                f.button("删除此条文字历史，无法撤销").performClick();snapshot(store);android.os.Handler.drain();
+                menuButton(f,"删除此条文字历史，无法撤销").performClick();snapshot(store);android.os.Handler.drain();
                 android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");
                 check(panel.children.size()==1&&((android.widget.TextView)panel.children.get(0)).getText().toString().contains("保存失败"),"delete failure cannot present deleted success");
                 check(Arrays.equals(before,Files.readAllBytes(dir.resolve("ime-history-v1.bin")))&&f.writes==0,"failed delete preserves authority and never inputs");
@@ -443,7 +481,7 @@ public final class ImeHistoryContractTest {
             }finally{android.widget.LinearLayout.measureContentForHost=false;shutdown(store);}
         }
     }
-    static void editingPolicy()throws Exception { editingStore();editingDraft();editingActivity(); }
+    static void editingPolicy()throws Exception { editingStore();editingDraft();editingActivity(); editorKeyboard(); }
     static void editingStore()throws Exception {
         Path root=Files.createTempDirectory("ime-edit-store-");ImeHistoryStore store=new ImeHistoryStore(()->root.toFile());
         try {
@@ -496,6 +534,36 @@ public final class ImeHistoryContractTest {
     static void lifecycle(Object o,String name)throws Exception {Class<?> c=o.getClass();while(c!=null){try{Method m=c.getDeclaredMethod(name);m.setAccessible(true);m.invoke(o);return;}catch(NoSuchMethodException absent){c=c.getSuperclass();}}throw new AssertionError("missing lifecycle "+name);}
     static ImeTextEditActivity localEditor()throws Exception {
         org.llmasr.minimal.platform.ImeTextEditDraft.PROCESS.begin("review local",false,null);ImeTextEditActivity a=new ImeTextEditActivity();Method m=ImeTextEditActivity.class.getDeclaredMethod("onCreate",android.os.Bundle.class);m.setAccessible(true);m.invoke(a,new Object[]{null});lifecycle(a,"onResume");android.os.Handler.pending.remove((Runnable)field(a,"timeout"));return a;
+    }
+    static void editorKeyboard()throws Exception {
+        org.llmasr.minimal.platform.ImeTextEditDraft drafts=org.llmasr.minimal.platform.ImeTextEditDraft.PROCESS;
+        android.view.inputmethod.InputMethodSubtype typing=new android.view.inputmethod.InputMethodSubtype("keyboard",false);
+        android.view.inputmethod.InputMethodSubtype voice=new android.view.inputmethod.InputMethodSubtype("voice",true);
+        try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
+            ImeTextEditActivity a=localEditor();android.widget.EditText edit=(android.widget.EditText)field(a,"editor");
+            check(edit.focusRequests==1&&edit.selection==edit.length(),"modal editor must autofocus with the cursor at the end");
+            check((a.getWindow().addedFlags&8192)!=0,"modal editor retains secure window");
+            a.onWindowFocusChanged(false);check(a.keyboardManager.shows==0,"keyboard cannot show before window focus");
+            a.onWindowFocusChanged(true);a.onWindowFocusChanged(false);android.os.Handler.drain();
+            check(a.keyboardManager.shows==0,"losing focus revokes queued keyboard request");
+            a.onWindowFocusChanged(true);a.onWindowFocusChanged(true);android.os.Handler.drain();
+            check(a.keyboardManager.restarts==1&&a.keyboardManager.shows==1&&a.keyboardManager.shown==edit&&a.keyboardManager.restarted==edit,"focused modal requests soft keyboard once for its own editor");
+            android.view.inputmethod.EditorInfo info=new android.view.inputmethod.EditorInfo();edit.onCreateInputConnection(info);
+            f.service.manager.enabled.add(new android.view.inputmethod.InputMethodInfo("self","org.llmasr.minimal",1,typing));
+            f.service.manager.enabled.add(new android.view.inputmethod.InputMethodInfo("voice","other.voice",1,voice));
+            f.service.info=info;f.service.onStartInput(info,false);android.os.Handler.drain();
+            check(f.service.keyboardSwitches==0,"no enabled typing keyboard keeps picker fallback");
+            f.service.manager.enabled.add(new android.view.inputmethod.InputMethodInfo("user","other.user",0,typing));
+            f.service.manager.enabled.add(new android.view.inputmethod.InputMethodInfo("system","other.system",1,voice,typing));
+            f.service.onStartInput(info,true);f.service.info=new android.view.inputmethod.EditorInfo();android.os.Handler.drain();
+            check(f.service.keyboardSwitches==0,"deferred switch cannot affect a newer editor");
+            f.service.info=info;f.service.onStartInput(info,true);f.service.onStartInputView(info,true);android.os.Handler.drain();
+            check(f.service.keyboardSwitches==1&&"system".equals(f.service.keyboardId)&&f.service.keyboardSubtype==typing,"owned editor switches once to enabled system typing keyboard");
+            android.view.inputmethod.EditorInfo restart=new android.view.inputmethod.EditorInfo();edit.onCreateInputConnection(restart);
+            f.service.info=restart;f.service.onStartInput(restart,true);android.os.Handler.drain();
+            check(f.service.keyboardSwitches==1&&field(f.service,"session")==null&&f.writes==0,"restart cannot re-switch or authorize host input");
+            lifecycle(a,"onDestroy");
+        }finally{drafts.clear();android.os.Handler.pending.clear();}
     }
     static void freshEditorBoundary(String boundary)throws Exception {
         org.llmasr.minimal.platform.ImeTextEditDraft drafts=org.llmasr.minimal.platform.ImeTextEditDraft.PROCESS;
@@ -550,7 +618,7 @@ public final class ImeHistoryContractTest {
                     store.append("review selected");snapshot(store);openCards(f,store);android.widget.Button c=card(f);Field lf=android.widget.Button.class.getDeclaredField("listener");lf.setAccessible(true);android.view.View.OnClickListener old=(android.view.View.OnClickListener)lf.get(c);
                     if(mode.equals("r2")){
                         byte[] before=Files.readAllBytes(f.graphRoot.resolve("review-policy/ime-history-v1.bin"));android.app.KeyguardManager.locked=true;old.onClick(c);check(f.writes==0,"R2 locked retained history click must not input");
-                        android.app.KeyguardManager.locked=false;c.performLongClick();android.widget.Button copy=f.button("复制此条文字历史"),delete=f.button("删除此条文字历史，无法撤销"),edit=f.button("编辑此条文字历史");
+                        android.app.KeyguardManager.locked=false;c.performLongClick();android.widget.Button copy=menuButton(f,"复制此条文字历史"),delete=menuButton(f,"删除此条文字历史，无法撤销"),edit=menuButton(f,"编辑此条文字历史");
                         int copied=android.content.ClipboardManager.writes;android.app.KeyguardManager.locked=true;
                         for(android.widget.Button b:Arrays.asList(copy,delete,edit))((android.view.View.OnClickListener)lf.get(b)).onClick(b);
                         snapshot(store);check(android.content.ClipboardManager.writes==copied&&Arrays.equals(before,Files.readAllBytes(f.graphRoot.resolve("review-policy/ime-history-v1.bin")))&&f.writes==0,"locked menu actions cannot copy mutate or launch edit");
@@ -558,7 +626,7 @@ public final class ImeHistoryContractTest {
                         android.app.KeyguardManager.locked=false;f.service.onStartInputView(f.service.info,false);f.button("查看最近50条文字").performClick();snapshot(store);android.app.KeyguardManager.locked=true;android.os.Handler.drain();android.widget.LinearLayout panel=(android.widget.LinearLayout)field(f.service,"historyPanel");check(panel.children.size()==1&&((android.widget.TextView)panel.children.get(0)).getText().toString().contains("正在加载"),"locked async callback cannot publish history body");
                         android.app.KeyguardManager.locked=false;f.service.onStartInputView(f.service.info,false);int reads=f.service.connectionReads;android.app.KeyguardManager.locked=true;f.button("查看最近50条文字").performClick();check(!(boolean)field(f.service,"historyOpen")&&f.service.connectionReads==reads,"locked history entry rejects before connection read");
                     }
-                    else {c.performLongClick();f.button("取消文字操作").performClick();old.onClick(c);check(f.writes==0,"menu cancellation must reject old retained click");android.widget.Button fresh=card(f);fresh.performClick();check(f.writes==1,"R5 new non-touch click after menu cancel must work");
+                    else {c.performLongClick();menuButton(f,"取消文字操作").performClick();old.onClick(c);check(f.writes==0,"menu cancellation must reject old retained click");android.widget.Button fresh=card(f);fresh.performClick();check(f.writes==1,"R5 new non-touch click after menu cancel must work");
                         if(c.touch!=null){c.touch.onTouch(c,pointer(1,4,100,100));old.onClick(c);}check(f.writes==1,"old gesture tail cannot input after new non-touch authorization");}
                 }finally{android.app.KeyguardManager.locked=false;shutdown(store);}
             }
@@ -828,7 +896,7 @@ public final class ImeHistoryContractTest {
         }
         if(args.length==2&&args[0].startsWith("restart-")){restartProcess(args[0],Paths.get(args[1]));System.out.println("PASS IME history cold process "+args[0]);return;}
 
-        switch(args.length==0?"all":args[0]){case "cards-text":cardsSlideVisual("text");break;case "cards-slide-target":cardsSlideVisual("short");break;case "parallel":parallel();break;case "publication":publication();break;case "history":history();boundedIo();break;case "orphans":orphanRecovery();break;case "history-ui":serviceHistory();historyStates();break;case "r1":case "r2":case "r3":case "r4":case "r5":reviewTarget(args[0]);break;case "review-repair":for(String r:Arrays.asList("r1","r2","r3","r4","r5"))reviewTarget(r);break;case "editing-store":editingStore();break;case "editing-draft":editingDraft();break;case "editing-policy":editingPolicy();break;case "cards-height":cardsHeight();break;case "cards-policy":cardsPolicy();break;case "cards-target":cardsTarget(false);break;case "tap-target":cardsTarget(true);break;case "layout-target":layoutTarget();break;case "panel-restart":serviceHistory();historyStates();failureStages();androidPortBoundaries();hiddenGrips();metadataErrors();break;case "repair-mutants":repairMutants();break;case "terminal-faults":captureTerminalFaults();break;default:history();orphanRecovery();boundedIo();parallel();publication();actualBackendParallel();captureTerminalFaults();serviceHistory();historyStates();}
+        switch(args.length==0?"all":args[0]){case "history-popover":historyPopover();break;case "editor-keyboard":editorKeyboard();break;case "cards-text":cardsSlideVisual("text");break;case "cards-slide-target":cardsSlideVisual("short");break;case "parallel":parallel();break;case "publication":publication();break;case "history":history();boundedIo();break;case "orphans":orphanRecovery();break;case "history-ui":serviceHistory();historyStates();break;case "r1":case "r2":case "r3":case "r4":case "r5":reviewTarget(args[0]);break;case "review-repair":for(String r:Arrays.asList("r1","r2","r3","r4","r5"))reviewTarget(r);break;case "editing-store":editingStore();break;case "editing-draft":editingDraft();break;case "editing-policy":editingPolicy();break;case "editing-and-cards":editingPolicy();cardsPolicy();break;case "cards-height":cardsHeight();break;case "cards-policy":cardsPolicy();break;case "cards-target":cardsTarget(false);break;case "tap-target":cardsTarget(true);break;case "layout-target":layoutTarget();break;case "panel-restart":serviceHistory();historyStates();failureStages();androidPortBoundaries();hiddenGrips();metadataErrors();break;case "repair-mutants":repairMutants();break;case "terminal-faults":captureTerminalFaults();break;default:history();orphanRecovery();boundedIo();parallel();publication();actualBackendParallel();captureTerminalFaults();serviceHistory();historyStates();}
         System.out.println("PASS IME history and actual parallel capture production contracts (host only)");
     }
 }

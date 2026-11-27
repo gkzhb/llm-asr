@@ -35,6 +35,12 @@ public final class ImeTextEditDraft {
             view.getContext().getPackageName().equals(info.packageName) && info.extras != null &&
             info.extras.getBinder(EDITOR_CAPABILITY) == editorCapability;
     }
+    /** The active ASR service may request a keyboard handoff only for this live local editor, once. */
+    public synchronized boolean claimKeyboardHandoff(android.view.inputmethod.EditorInfo info) {
+        if (!ownsEditor(info) || current == null || current.saving || current.keyboardHandoff) return false;
+        current.keyboardHandoff = true;
+        return true;
+    }
     private long deadline;
     private android.content.Context watched;
     private android.content.BroadcastReceiver screenOff;
@@ -62,7 +68,7 @@ public final class ImeTextEditDraft {
         public final boolean history;
         private final Save save;
         private Object owner;
-        private boolean saving;
+        private boolean saving, keyboardHandoff;
         private Ticket(String text, boolean history, Save save) { this.text = text; this.history = history; this.save = save; }
     }
     public ImeTextEditDraft(LongSupplier clock) { this.clock = clock; }

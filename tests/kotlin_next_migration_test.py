@@ -103,9 +103,22 @@ public int permission; public int checkSelfPermission(String name){return permis
     'android/view/inputmethod/EditorInfo.java': 'package android.view.inputmethod; public class EditorInfo {public String packageName="fixture",fieldName="field";public int fieldId=1,inputType=1,imeOptions=0;}',
     'android/view/inputmethod/InputConnection.java': 'package android.view.inputmethod; public interface InputConnection {boolean commitText(CharSequence text,int n);}',
     'android/view/inputmethod/InputMethodManager.java': '''package android.view.inputmethod; public class InputMethodManager {
-public int calls;public RuntimeException failure;public Runnable event=()->{};
+public int calls,restarts,shows;public static final int SHOW_IMPLICIT=1;public android.view.View restarted,shown;
+public RuntimeException failure;public Runnable event=()->{};
+public java.util.List<InputMethodInfo> enabled=new java.util.ArrayList<>();
+public java.util.List<InputMethodInfo> getEnabledInputMethodList(){return enabled;}
+public java.util.List<InputMethodSubtype> getEnabledInputMethodSubtypeList(InputMethodInfo info,boolean implicit){return info.subtypes;}
+public void restartInput(android.view.View v){restarts++;restarted=v;}
+public boolean showSoftInput(android.view.View v,int flag){shows++;shown=v;return true;}
 public void showInputMethodPicker(){calls++;event.run();if(failure!=null)throw failure;}}
 ''',
+    'android/view/inputmethod/InputMethodInfo.java': '''package android.view.inputmethod; public class InputMethodInfo {
+public final java.util.List<InputMethodSubtype> subtypes; private final String id,pkg; private final android.content.pm.ServiceInfo service=new android.content.pm.ServiceInfo();
+public InputMethodInfo(String id,String pkg,int flags,InputMethodSubtype... subtypes){this.id=id;this.pkg=pkg;this.subtypes=java.util.Arrays.asList(subtypes);service.applicationInfo.flags=flags;}
+public String getId(){return id;}public String getPackageName(){return pkg;}public android.content.pm.ServiceInfo getServiceInfo(){return service;}}''',
+    'android/view/inputmethod/InputMethodSubtype.java': '''package android.view.inputmethod;public class InputMethodSubtype {private final String mode;private final boolean auxiliary;public InputMethodSubtype(String m,boolean a){mode=m;auxiliary=a;}public String getMode(){return mode;}public boolean isAuxiliary(){return auxiliary;}}''',
+    'android/content/pm/ServiceInfo.java': 'package android.content.pm;public class ServiceInfo {public ApplicationInfo applicationInfo=new ApplicationInfo();}',
+    'android/content/pm/ApplicationInfo.java': 'package android.content.pm;public class ApplicationInfo {public static final int FLAG_SYSTEM=1;public int flags;}',
     'android/widget/Toast.java': '''package android.widget; public class Toast {
 public static final int LENGTH_SHORT=0;public static String text="";public static int shows;
 public static RuntimeException failure;public static Error fatal;
@@ -130,6 +143,8 @@ public RuntimeException hideFailure,previousFailure,serviceFailure;public boolea
 public Runnable event=()->{};public final android.view.inputmethod.InputMethodManager manager=new android.view.inputmethod.InputMethodManager();
 public android.view.inputmethod.EditorInfo info=new android.view.inputmethod.EditorInfo();public android.view.inputmethod.InputConnection connection;
 public void requestHideSelf(int f){hides++;event.run();if(hideFatal!=null)throw hideFatal;if(hideFailure!=null)throw hideFailure;if(hideChangesShown)shown=false;if(visibilityModel){showRequested=false;shown=false;previousVisible=false;modelEvents.add("hide:clear-show-intent");}}
+public int keyboardSwitches;public String keyboardId;public android.view.inputmethod.InputMethodSubtype keyboardSubtype;
+public final void switchInputMethod(String id,android.view.inputmethod.InputMethodSubtype subtype){keyboardSwitches++;keyboardId=id;keyboardSubtype=subtype;}
 public final boolean switchToPreviousInputMethod(){previousCalls++;event.run();if(previousFatal!=null)throw previousFatal;if(previousFailure!=null)throw previousFailure;if(visibilityModel){modelEvents.add("previous:"+previousResult);if(previousResult){acceptedRequests++;selectedIme="previous";previousVisible=showRequested;shown=false;}}return previousResult;}
 public Object getSystemService(String n){if(serviceFailure!=null)throw serviceFailure;if(n.equals(KEYGUARD_SERVICE))return new android.app.KeyguardManager();if(n.equals(CLIPBOARD_SERVICE))return new android.content.ClipboardManager();return noManager?null:manager;}
 public android.view.inputmethod.EditorInfo getCurrentInputEditorInfo(){return info;}
@@ -206,7 +221,9 @@ public static void tick(){if(pending.size()!=1)throw new AssertionError("one pen
 public static void drain(){for(Runnable r:pending.toArray(new Runnable[0]))if(pending.remove(r))r.run();}}
 '''
     result['android/app/Activity.java'] = '''package android.app; public class Activity extends android.content.Context {
-public android.view.Window getWindow(){return new android.view.Window();}
+private final android.view.Window window=new android.view.Window();public android.view.Window getWindow(){return window;}
+public final android.view.inputmethod.InputMethodManager keyboardManager=new android.view.inputmethod.InputMethodManager();
+@Override public Object getSystemService(String n){return INPUT_METHOD_SERVICE.equals(n)?keyboardManager:super.getSystemService(n);}
 public android.window.OnBackInvokedDispatcher getOnBackInvokedDispatcher(){return new android.window.OnBackInvokedDispatcher();}
 public boolean isTaskRoot(){return false;}public void setContentView(android.view.View v){} public void finish(){}public boolean isFinishing(){return false;}public boolean isDestroyed(){return false;}
 protected void onCreate(android.os.Bundle b){} protected void onResume(){}protected void onPause(){}protected void onDestroy(){}
@@ -346,6 +363,17 @@ child.left=right?width-child.width:0;child.top=(g&112)==80?height-child.height:0
 }
 public static class LayoutParams extends android.view.ViewGroup.LayoutParams {public int gravity=-1;public LayoutParams(int w,int h){super(w,h);}public LayoutParams(int w,int h,int g){super(w,h);gravity=g;}}}'''
     result['android/widget/TextView.java'] = result['android/widget/TextView.java'].replace('public void setTextIsSelectable', 'public int gravity;public void setGravity(int n){gravity=n;}public int getGravity(){return gravity;}public void setTextIsSelectable')
+    result['android/widget/PopupWindow.java'] = '''package android.widget; public class PopupWindow {
+public static final int INPUT_METHOD_NOT_NEEDED=2;private final android.view.View content;public final boolean focusable;
+private boolean showing;private OnDismissListener listener;public android.view.View anchor;public boolean outsideTouchable;public int inputMethodMode;public float elevation;public static boolean failShow;
+public PopupWindow(android.view.View v,int width,int height,boolean focusable){content=v;this.focusable=focusable;}
+public android.view.View getContentView(){return content;}public boolean isShowing(){return showing;}
+public void setBackgroundDrawable(android.graphics.drawable.Drawable d){}public void setOutsideTouchable(boolean b){outsideTouchable=b;}public boolean isOutsideTouchable(){return outsideTouchable;}
+public void setInputMethodMode(int m){inputMethodMode=m;}public int getInputMethodMode(){return inputMethodMode;}public void setElevation(float v){elevation=v;}public float getElevation(){return elevation;}
+public void showAsDropDown(android.view.View v,int x,int y,int gravity){if(failShow)throw new IllegalStateException("host invalid token");anchor=v;showing=true;}
+public interface OnDismissListener{void onDismiss();}public void setOnDismissListener(OnDismissListener l){listener=l;}public OnDismissListener dismissListenerForHost(){return listener;}
+public void dismiss(){if(showing){showing=false;if(listener!=null)listener.onDismiss();}}
+}'''
     # Native history cards: observable touch/menu/clipboard APIs only, never system routing.
     result['android/view/View.java'] = result['android/view/View.java'].replace('public interface OnTouchListener', '''
 public boolean pressed;public void setPressed(boolean b){pressed=b;}public boolean isPressed(){return pressed;}
@@ -392,17 +420,17 @@ public boolean onKeyDown(int c,android.view.KeyEvent e){return false;}public boo
     result['android/os/Binder.java'] = 'package android.os;public class Binder implements IBinder {}'
     result['android/os/Bundle.java'] = 'package android.os;public class Bundle {private final java.util.Map<String,IBinder> binders=new java.util.HashMap<>();public void putBinder(String k,IBinder v){binders.put(k,v);}public IBinder getBinder(String k){return binders.get(k);}}'
     result['android/view/inputmethod/EditorInfo.java'] = result['android/view/inputmethod/EditorInfo.java'].replace('public String packageName', 'public android.os.Bundle extras;public String packageName')
-    result['android/view/View.java'] = result['android/view/View.java'].replace('public boolean pressed;', 'public boolean focused=true,windowFocused=true;public boolean isFocused(){return focused;}public boolean hasWindowFocus(){return windowFocused;}public boolean pressed;')
+    result['android/view/View.java'] = result['android/view/View.java'].replace('public boolean pressed;', 'public boolean focused=true,windowFocused=true;public int focusRequests;public boolean requestFocus(){focusRequests++;focused=true;return true;}public boolean isFocused(){return focused;}public boolean hasWindowFocus(){return windowFocused;}public boolean pressed;')
     result['android/content/Context.java'] = result['android/content/Context.java'].replace('public static final int MODE_PRIVATE=0;', 'public String getPackageName(){return "org.llmasr.minimal";}public static final int MODE_PRIVATE=0;')
     result['android/app/Activity.java'] = result['android/app/Activity.java'].replace('protected void onPause(){}', 'public void onWindowFocusChanged(boolean f){}protected void onStop(){}protected void onPause(){}')
     result['android/app/KeyguardManager.java'] = 'package android.app;public class KeyguardManager {public static boolean locked;public boolean isDeviceLocked(){return locked;}}'
     result['android/os/SystemClock.java'] = 'package android.os;public class SystemClock {public static long elapsedRealtime(){return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());}}'
-    result['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setFreezesText(boolean b){}public void setInputType(int n){}public int options;public void setImeOptions(int n){options=n;}public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo info){info.imeOptions=options;info.inputType=1;info.packageName="org.llmasr.minimal";return(t,n)->true;}public void setImportantForAutofill(int n){}public void setMinLines(int n){}public void setEnabled(boolean b){}}'
+    result['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setFreezesText(boolean b){}public void setInputType(int n){}public int options,selection=-1;public int length(){return getText().length();}public void setSelection(int n){selection=n;}public void setImeOptions(int n){options=n;}public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo info){info.imeOptions=options;info.inputType=1;info.packageName="org.llmasr.minimal";return(t,n)->true;}public void setImportantForAutofill(int n){}public void setMinLines(int n){}public void setEnabled(boolean b){}}'
     result['android/text/InputType.java'] = 'package android.text;public class InputType {public static final int TYPE_CLASS_TEXT=1,TYPE_TEXT_FLAG_MULTI_LINE=131072,TYPE_TEXT_FLAG_NO_SUGGESTIONS=524288;}'
     result['android/view/inputmethod/EditorInfo.java'] = result['android/view/inputmethod/EditorInfo.java'].replace('public String packageName', 'public static final int IME_FLAG_NO_PERSONALIZED_LEARNING=16777216,IME_FLAG_NO_EXTRACT_UI=268435456;public String packageName')
     result['android/view/View.java'] = result['android/view/View.java'].replace('public boolean pressed;', 'public static final int IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS=8;public void setSaveEnabled(boolean b){}public boolean pressed;')
     result['android/app/Activity.java'] = result['android/app/Activity.java'].replace('protected void onCreate(android.os.Bundle b){}', 'protected void onSaveInstanceState(android.os.Bundle b){}protected void onCreate(android.os.Bundle b){}')
-    result['android/view/Window.java'] = result['android/view/Window.java'].replace('public int width=-1', 'public void addFlags(int f){}public int width=-1')
+    result['android/view/Window.java'] = result['android/view/Window.java'].replace('public int width=-1', 'public int addedFlags;public void addFlags(int f){addedFlags|=f;}public int width=-1')
     result['android/view/WindowManager.java'] = result['android/view/WindowManager.java'].replace('public static final int', 'public static final int FLAG_SECURE=8192;public static final int', 1)
     return result
 

@@ -57,7 +57,7 @@ public void setContentView(android.view.View v){content=v;}public android.view.W
     # Retain the shared layout API required by inherited ViewGroup/FrameLayout/IME fakes.
     # Picker-specific flag calls extend Window without replacing that compatible base.
     window = s['android/view/Window.java']
-    require(window.count('public class Window {') == 1 and window.count('public void addFlags(int f){}') == 1,
+    require(window.count('public class Window {') == 1 and window.count('public void addFlags(int f)') == 1,
             'picker retains shared Window flag API exactly once')
     require('void clearFlags(' not in window, 'picker clearFlags extension must not duplicate shared API')
     s['android/view/Window.java'] = window.replace('public class Window {', 'public class Window {public void clearFlags(int n){}', 1)

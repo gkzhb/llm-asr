@@ -131,13 +131,17 @@ def check_private_editor(tree):
         raise ValueError('Private editor unexpected Activity alias component')
     def parse_attribute(line):
         # A complete direct aapt2 attribute, never a substring/value borrowed from another namespace.
-        match = re.fullmatch(r'\s*A: (?:android:|http://schemas\.android\.com/apk/res/android:)([A-Za-z][A-Za-z0-9]*)(?:\(0x[0-9a-fA-F]{8}\))?=("[^"\r\n]*"|true|false|0x[0-9a-fA-F]+|-?[0-9]+)(?: \(Raw: "([^"\r\n]*)"\))?\s*', line)
+        match = re.fullmatch(r'\s*A: (?:android:|http://schemas\.android\.com/apk/res/android:)([A-Za-z][A-Za-z0-9]*)(?:\(0x[0-9a-fA-F]{8}\))?=("[^"\r\n]*"|true|false|@?0x[0-9a-fA-F]+|-?[0-9]+)(?: \(Raw: "([^"\r\n]*)"\))?\s*', line)
         if match is None:
             raise ValueError('Private editor unparsed/foreign attribute')
         key, token, raw = match.groups()
-        value = token[1:-1] if token.startswith('"') else token == 'true' if token in ('true', 'false') else int(token, 0) if token.startswith('0x') else int(token, 10)
+        value = token[1:-1] if token.startswith('"') else token == 'true' if token in ('true', 'false') else int(token.removeprefix('@'), 0) if token.startswith(('0x', '@0x')) else int(token, 10)
+        if token.startswith('@') and key != 'theme':
+            raise ValueError('Private editor unexpected resource reference')
         if raw is not None:
-            if isinstance(value, str):
+            if token.startswith('@') and key == 'theme':
+                agrees = raw in (token, '@android:style/Theme.Material.Light.Dialog.NoActionBar.MinWidth')
+            elif isinstance(value, str):
                 agrees = raw == value
             elif type(value) is bool:
                 agrees = raw == str(value).lower()
@@ -178,9 +182,14 @@ def check_private_editor(tree):
         identities.append(name)
         if name != 'org.llmasr.minimal.ImeTextEditActivity':
             continue
-        allowed = {'name', 'exported', 'excludeFromRecents', 'windowSoftInputMode', 'enableOnBackInvokedCallback'}
+        allowed = {'name', 'exported', 'excludeFromRecents', 'windowSoftInputMode', 'enableOnBackInvokedCallback', 'theme', 'taskAffinity'}
         if set(attributes) != allowed:
             raise ValueError('Private editor exact attributes mismatch')
+        # android.R.style.Theme_Material_Light_Dialog_NoActionBar_MinWidth in SDK 35.
+        if attributes['theme'] != 0x0103023d:
+            raise ValueError('Private editor modal theme mismatch')
+        if attributes['taskAffinity'] != '':
+            raise ValueError('Private editor task affinity must be empty')
         if attributes['windowSoftInputMode'] not in ('adjustResize', 16):
             raise ValueError('Private editor resize policy mismatch')
         found.append(attributes)
@@ -190,8 +199,8 @@ def check_private_editor(tree):
             valid = value is expected or type(value) is int and value in ((1, 0xffffffff) if expected else (0,))
             if not valid:
                 raise ValueError('Private editor policy mismatch: ' + key)
-        if any('E: intent-filter' in s or 'android:process' in s or 'android:taskAffinity' in s or 'android:permission' in s for s in body):
-            raise ValueError('Private editor has external/filter/process/task policy')
+        if any('E: intent-filter' in s or 'android:process' in s or 'android:permission' in s for s in body):
+            raise ValueError('Private editor has external/filter/process policy')
     if len(found) != 1 or len(identities) != 4 or set(identities) != expected_names:
         raise ValueError('Private editor exact four Activity identities mismatch')
 
@@ -303,7 +312,7 @@ def verify(apk_dir, report_dir, native_build):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.20-debug', 'version_code': 20,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.21-debug', 'version_code': 21,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

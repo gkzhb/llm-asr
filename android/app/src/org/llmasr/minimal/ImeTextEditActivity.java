@@ -28,10 +28,11 @@ public final class ImeTextEditActivity extends Activity {
     private EditText editor;
     private TextView status;
     private Button save, exit;
-    private boolean visible, picker, finished, completed;
+    private boolean visible, picker, finished, completed, keyboardRequested;
     private long pickerDeadline;
     private final Runnable timeout = () -> { drafts.expire(); if (!drafts.active(ticket, this)) cancel(); };
     private final Runnable clearPickerTransition = () -> { picker = false; if (!visible && !finished) cancel(); };
+    private final Runnable requestKeyboard = this::showKeyboard;
     private boolean locked() {
         try {
             KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
@@ -48,7 +49,10 @@ public final class ImeTextEditActivity extends Activity {
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         panel.setPadding(pad, pad, pad, pad);
         status = new TextView(this);
-        status.setText("本地文字编辑：您选择的第三方文字键盘可以读取这里的正常文本；已请求不个性化学习，但不保证第三方遵守。取消不会保存。超时、旋转、锁屏或离开会丢弃未保存编辑。返回语音输入法需手动选择，不会自动输入宿主。");
+        status.setText(ticket.history ? "编辑历史文字" : "编辑语音草稿");
+        TextView privacy = new TextView(this);
+        privacy.setText("文字键盘可读取此处文本；已请求不个性化学习。取消不会保存，也不会自动输入原应用。");
+        panel.addView(privacy);
         panel.addView(status);
         editor = new EditText(this) {
             @Override public android.view.inputmethod.InputConnection onCreateInputConnection(EditorInfo info) {
@@ -74,8 +78,27 @@ public final class ImeTextEditActivity extends Activity {
         save = action(panel, ticket.history ? "保存历史修改" : "保存为待接纳草稿", this::save);
         exit = action(panel, "取消并返回", this::cancel);
         ScrollView scroll = new ScrollView(this); scroll.setSaveEnabled(false); scroll.addView(panel);
-        setContentView(scroll); ActivityWindow.configure(this, scroll);
+        setContentView(scroll);
+        editor.requestFocus();
+        editor.setSelection(editor.length());
         main.postDelayed(timeout, ImeTextEditDraft.LIFETIME_MS);
+    }
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        main.removeCallbacks(requestKeyboard);
+        if (focused && !keyboardRequested && editor != null) main.post(requestKeyboard);
+    }
+    private void showKeyboard() {
+        if (keyboardRequested || !admitted() || !editor.isAttachedToWindow() || !editor.hasWindowFocus() || !editor.isFocused()) return;
+        keyboardRequested = true;
+        try {
+            InputMethodManager manager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (manager != null) {
+                // Ensure the served EditorInfo is stamped with a focused, attached local editor.
+                manager.restartInput(editor);
+                manager.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+            }
+        } catch (RuntimeException failure) { status.setText("无法自动打开文字键盘；请用下方按钮选择。"); }
     }
     private Button action(LinearLayout panel, String label, Runnable action) {
         Button button = new Button(this); button.setText(label); button.setContentDescription(label);
@@ -127,7 +150,8 @@ public final class ImeTextEditActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state) { /* Never serialize draft/editor text. Recreation cancels. */ }
     @Override protected void onDestroy() {
-        main.removeCallbacks(timeout); main.removeCallbacks(clearPickerTransition); if (!completed) drafts.cancel(ticket, this);
+        main.removeCallbacks(timeout); main.removeCallbacks(clearPickerTransition); main.removeCallbacks(requestKeyboard);
+        if (!completed) drafts.cancel(ticket, this);
         if (editor != null) editor.setText(""); super.onDestroy();
     }
 }

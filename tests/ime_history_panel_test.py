@@ -120,14 +120,15 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
             return
         if editing_only:
             cp = compile_sources('editor-current')
-            run(cp, 'editor-policy-green', 'editing-policy')
-            run(cp, 'editor-cards-green', 'cards-policy')
+            run(cp, 'editor-policy-green', 'editing-and-cards')
             cold = fixtures / 'editor-cold'; cold.mkdir()
             run(cp, 'editor-cold-write', 'editor-cold-write', str(cold))
             run(cp, 'editor-cold-read', 'editor-cold-read', str(cold))
             mutations = [
                 ('ImeHistoryStore', 'current.originalText.equals(original.originalText)', 'true', 'editing-store', 'stale old-value edit refused without rewrite'),
                 ('ImeTextEditDraft', 'ticket.owner == owner && !ticket.saving', 'true', 'editing-draft', 'draft claim requires exact single Activity owner'),
+                ('ImeTextEditActivity', 'editor.requestFocus();', '/* omit initial focus */', 'editor-keyboard', 'modal editor must autofocus with the cursor at the end'),
+                ('AsrImeService', 'popup.showAsDropDown(anchor, 0, 0, android.view.Gravity.START)', 'historyPanel?.addView(menu, 0)', 'history-popover', 'history actions must open a popover without shifting rows'),
             ]
             saved = {}
             try:

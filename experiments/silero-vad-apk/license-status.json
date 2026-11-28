@@ -1,0 +1,63 @@
+{
+  "abi": "arm64-v8a",
+  "assets": {
+    "assets/FLATBUFFERS-LICENSE.txt": {
+      "bytes": 11342,
+      "sha256": "7ec9661a8afafab1eee3523d6f1a193eff76314a5ab10b4ce96aefd87621b0c3"
+    },
+    "assets/HALF-LICENSE.txt": {
+      "bytes": 1100,
+      "sha256": "1269110471a5506d5cc9c115c57b855206f69a90cc57bbbf27860907067ed946"
+    },
+    "assets/MNN-LICENSE.txt": {
+      "bytes": 11346,
+      "sha256": "a830d59c4f98d110e0540d0581efada06192ba6e798434307d1794b07a290302"
+    },
+    "assets/NDK-HEADER-SUPPLEMENT.txt": {
+      "bytes": 6000,
+      "sha256": "7ed42c0a6c1e98317e906b52bd08b80dffd877942bf1dfd9fa0a4f9f445729f0"
+    },
+    "assets/NDK-JNI-HEADER-NOTICE.txt": {
+      "bytes": 690,
+      "sha256": "75d0c1e8da1e500f3362ef4b73a09b5d066c487394dcd7f41ea1e6df42af7b6e"
+    },
+    "assets/NDK-SYSROOT-NOTICE.txt": {
+      "bytes": 494921,
+      "sha256": "2905ac5c59628352af990c748a8f4c3675a04f36eca7914612e3068661d2c6a6"
+    },
+    "assets/NDK-TOOLCHAIN-NOTICE.txt": {
+      "bytes": 799639,
+      "sha256": "789714a9076571c580cf531bdcebec776a4d889c12c3c1108adafc6e4338710a"
+    },
+    "assets/NOTICE.txt": {
+      "bytes": 4561,
+      "sha256": "f5e08c155de1667e36809c48a905fefad32144aceab9ddf9f674c5885b132b7f"
+    },
+    "assets/SILERO-LICENSE.txt": {
+      "bytes": 1075,
+      "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
+    },
+    "assets/TENSORFLOW-LICENSE.txt": {
+      "bytes": 11416,
+      "sha256": "9dc6ae3884ee868d517aa040c43b68cf08a9481cb8540a672b4703dccd592747"
+    }
+  },
+  "decision": "SCOPED_PRIVATE_TRIAL_EXACT_BYTES",
+  "elf_sha256": "3483667169a68a890ffc2d1b6b4c8bb3860df4f65539c2c0d0a29fee178ad559",
+  "historical_notice_manifest_sha256": "b7026bed74a12709811641c72ed481bc86f71185be45376c62dc7f3c7c2efdd8",
+  "jni_attribution_sha256": "6428837a33177da6df78cd2c7c076ee07ae41919de7748263aaacceea0b0cfa2",
+  "jni_build_receipt_sha256": "ea125558493ebe954a15c4ca37c9517f889bb64e8356212fe83248257ae3d1f8",
+  "jni_sha256": "54f4c58bbd3af335ec3d3aa131a4331a689ddbfa3aff717383dfde6ea2f7096d",
+  "link_map_sha256": "a3411aa3c65731758613e8be5f3c48959376f167d6a1265d786d93f55cc2e9fe",
+  "min_sdk": 29,
+  "model_sha256": "a2bb05b566c4a3e1690d0d629b062a4625a0b02e05ad1838e669ef885454d01f",
+  "ndk_report_sha256": "a61a09eed33425ad359d4c45f82a30b14963b5093f192a609ddbf1f4c0527cb3",
+  "package": "org.llmasr.vadexperiment",
+  "public_redistribution": false,
+  "retention_sha256": "3f606fc83d81ae0da6fcee56879df01d5fdc574fedd65f998648a0bfffeba7fa",
+  "review_sha256": "e3606384f0c4b0056d9a3d14a164b09f075e9e8c9c943b3ace0e0c6821fc4ee3",
+  "schema": 2,
+  "scope": "requester-private-phone-self-test-only",
+  "version_code": 1,
+  "version_name": "0.1-experiment"
+}

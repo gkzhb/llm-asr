@@ -1,0 +1,54 @@
+Silero VAD experiment -- notice for the requester's private phone self-test only
+
+Package org.llmasr.vadexperiment, version 1 / 0.1-experiment, arm64-v8a.
+Do not publish or redistribute this private trial. This is not the production app.
+This index is project-written. The nine companion texts are original pinned files
+or labeled exact comment excerpts. The same bytes are provided as APK assets and
+as readable side-by-side text files for the tester (no in-app viewer required).
+CPU DSO SHA-256: 3483667169a68a890ffc2d1b6b4c8bb3860df4f65539c2c0d0a29fee178ad559
+JNI DSO SHA-256: 54f4c58bbd3af335ec3d3aa131a4331a689ddbfa3aff717383dfde6ea2f7096d
+Silero model SHA-256: a2bb05b566c4a3e1690d0d629b062a4625a0b02e05ad1838e669ef885454d01f
+
+MNN (Alibaba and contributors), pinned revision a03b005cf6f888ebf092e4753840f935827f9c36,
+Apache-2.0, local modifications below. Retained third-party code includes Google FlatBuffers
+(Apache-2.0), TensorFlow Authors (Apache-2.0), and Christian Rau half.hpp (MIT).
+The bundled model is the locally converted Silero VAD v6.3 asset (Silero Team, MIT).
+
+Modified MNN: CPU-only private CMake profile; omit CV/ImageProcess and OpenCL/vendor inputs
+from this experiment, with ordinary Resize registration moved outside the ImageProcess guard.
+No intentional geometry removal, VAD algorithm or threshold change; the private profile
+sits on the prepared project patch stack (overlap is with retained compile inputs, not
+proof every patch emits payload bytes):
+- mnn-p0.patch (c0ea13850febb20ee8f4d01d4028461fd49daf4b8730a84de0f5e38876d7f363): no retained TU/header overlap
+- mnn-whisper-periodic-hann.patch (b1642f6bc52372e1d800d763e47888c746e1a3e3575c75f11177f337f5acaa4f): no retained TU/header overlap
+- mnn-asr-boundary-positions.patch (bd643768d175ef9f2a46099bdcecc46216d8fdb9f1a0e6662dd6825ad827fe84): no retained TU/header overlap
+- mnn-asr-request-cleanup.patch (72475042f052e07d91542afa5bdfd69d264bb99b9ffa6893b4d963426af16808): no retained TU/header overlap
+- mnn-asr-primary-runtime.patch (ef2bfa6ca9b2b85a97fbb028959f34bd12d146fe0a59f714fe40dfc9cae3f322): no retained TU/header overlap
+- mnn-asr-opencl-isolation.patch (b552362c63edad6e67925221f4cf7685c418a676e515fc756cb835d9ab43807b): source/backend/cpu/CPUBackend.hpp, source/core/Backend.hpp
+- cpu-no-cv.patch (4256e9af770f9e32addacf71d6d45f8713f247c943e9b7f11e92780eb490707a): source/backend/cpu/CPUOPRegister.cpp, source/backend/cpu/compute/CommonOptFunction.cpp, source/backend/cpu/compute/CommonOptFunction.h, source/shape/ShapeRegister.cpp, source/shape/ShapeResize.cpp
+
+Both DSOs retain the r28c API29 startup crtbegin_so.o. NDK-SYSROOT-NOTICE.txt is the complete
+r28c binary sysroot notice supplied with that exact tool distribution; no claim is made
+that a separate bionic release source manifest was obtained. NDK-HEADER-SUPPLEMENT.txt
+contains the four previously unmatched exact header notices (math.h Sun notice is already
+present in sysroot/NOTICE). The new r28c jni.h file-level AOSP notice is included separately.
+
+CPU DSO only: LLVM libunwind, Android LLVM revision 97a699bf4812a18fb657c2779f5296a4ab2694d2,
+retained UnwindLevel1.c.o, UnwindRegistersRestore.S.o, UnwindRegistersSave.S.o and libunwind.cpp.o.
+Modern component SPDX is Apache-2.0 WITH LLVM-exception; use the exact terms at lines
+1848–2068 of NDK-TOOLCHAIN-NOTICE.txt. Separately, historical University of Illinois/NCSA
+and MIT materials (including the 2009–2019 and 2009–2014 copyright and CREDITS.TXT
+references) are indexed at lines 2687–2727 and 2731–2749, using text splitlines numbering.
+These pointers identify matching text in the tool bundle, not a verbatim libunwind LICENSE.TXT,
+not another component's dual-license declaration, and not a blanket exception claim.
+The CPU DSO also had actual libc++, libc++abi and compiler-rt retained members.
+The JNI DSO has no nonzero retained libunwind or compiler-rt archive member in its link map.
+
+The reviewed r28c sysroot notice condition is met by carrying its exact complete
+text. The binary-only CPU UAPI conclusion is limited to the pinned CPU DSO above.
+The pinned thin JNI contains the S_ISREG simple mask-and-compare and the fcntl ABI
+constants for the file-status checks. The scoped review found no independent
+bundled notice obligation for that predicate or these ABI values. Linux 7.2 was a
+comparator only; its SPDX is not substituted for the NDK-generated headers.
+The JNI bridge retains no additional compiler-rt or libunwind archive member.
+A changed payload or use beyond this private test requires a new review.

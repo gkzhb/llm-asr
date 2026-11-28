@@ -1,0 +1,19 @@
+{
+  "AndroidManifest.xml": "c18578ffe1f7445ff250ca0791434fad6069b06570ebe39ccb9e75f46c57947e",
+  "FixedModel.java": "33fb7660668761105f5d2225ca2bce78b24c3cfe722de3256ecf5d3ef00aaa7c",
+  "FixedModelTest.java": "53e5d099de25a457c5b109c9ad8a6c29fab8a0f866be52547bf18c61f685d636",
+  "NOTICE.txt": "f5e08c155de1667e36809c48a905fefad32144aceab9ddf9f674c5885b132b7f",
+  "ProbeActivity.java": "2e522c8b766278b3afea3ffb25ee13eee17b7d48828882bfb48cf22355727829",
+  "ProbeResult.java": "dbddfce4f77f8cfdee417617113a193b3267794dc6bd1f4e78dddb43ac71524d",
+  "ProbeResultTest.java": "df5cc241e073aa284bb205524764133b8fcaad26e06296527d7cce813e04ab64",
+  "TRIAL-REVIEW.md": "e3606384f0c4b0056d9a3d14a164b09f075e9e8c9c943b3ace0e0c6821fc4ee3",
+  "admission.py": "5a649b4006525bbe1a21715d1cf9b4e1fc752c6ba6e6aba95bfbec0ec0e2599a",
+  "build.py": "2557cccfa034b13ad0a3047858bb228431e8391d57273d6112156e5075c15af1",
+  "check_package.py": "30256265f74981b025e9f9f34ffddc9f24a5e8b4b17141412ffb474f1ae76b90",
+  "input-pins.json": "ff6c209e78b520178d8450f3d12a254c4f2b2e767b7b17e418cb4bbff7ea5b78",
+  "license-status.json": "d82a0c611a5b8a86a5cc18621629ba4d7b1dce784ffa39a6c1bc3be85fe9bdbd",
+  "package_steps.py": "f46839d93bbc9a6f3e65e8c4f65a731f1f17ed59ebfa4e1f20dd0829ccde0d0a",
+  "probe_jni.c": "108126e9640421f316d8d04526532838e53f0e871cf237628d18fcb486ce28be",
+  "runner.py": "d7d0710a7ba2c71dd56393230d888a2033040d06b2d28fa25d0131b9887b145f",
+  "sign_ephemeral.py": "b9dd0b9eb28e32101e28cbc396bc61074c75c409b0022ff45b5b1bdb7c72bef8"
+}

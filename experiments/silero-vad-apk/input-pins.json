@@ -1,0 +1,267 @@
+{
+  "files": {
+    "FLATBUFFERS-LICENSE.txt": {
+      "bytes": 11342,
+      "sha256": "7ec9661a8afafab1eee3523d6f1a193eff76314a5ab10b4ce96aefd87621b0c3"
+    },
+    "HALF-LICENSE.txt": {
+      "bytes": 1100,
+      "sha256": "1269110471a5506d5cc9c115c57b855206f69a90cc57bbbf27860907067ed946"
+    },
+    "MNN-LICENSE.txt": {
+      "bytes": 11346,
+      "sha256": "a830d59c4f98d110e0540d0581efada06192ba6e798434307d1794b07a290302"
+    },
+    "NDK-HEADER-SUPPLEMENT.txt": {
+      "bytes": 6000,
+      "sha256": "7ed42c0a6c1e98317e906b52bd08b80dffd877942bf1dfd9fa0a4f9f445729f0"
+    },
+    "NDK-JNI-HEADER-NOTICE.txt": {
+      "bytes": 690,
+      "sha256": "75d0c1e8da1e500f3362ef4b73a09b5d066c487394dcd7f41ea1e6df42af7b6e"
+    },
+    "NDK-SYSROOT-NOTICE.txt": {
+      "bytes": 494921,
+      "sha256": "2905ac5c59628352af990c748a8f4c3675a04f36eca7914612e3068661d2c6a6"
+    },
+    "NDK-TOOLCHAIN-NOTICE.txt": {
+      "bytes": 799639,
+      "sha256": "789714a9076571c580cf531bdcebec776a4d889c12c3c1108adafc6e4338710a"
+    },
+    "SILERO-LICENSE.txt": {
+      "bytes": 1075,
+      "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
+    },
+    "TENSORFLOW-LICENSE.txt": {
+      "bytes": 11416,
+      "sha256": "9dc6ae3884ee868d517aa040c43b68cf08a9481cb8540a672b4703dccd592747"
+    },
+    "cpu_attribution_receipt": {
+      "bytes": 8761,
+      "sha256": "3ab5dd80892eafc3afc98ee97128b15d206365ab7aaadefc10faef1a0a48ee8f"
+    },
+    "cpu_link_map": {
+      "bytes": 3466829,
+      "sha256": "a3411aa3c65731758613e8be5f3c48959376f167d6a1265d786d93f55cc2e9fe"
+    },
+    "cpu_native_receipt": {
+      "bytes": 24856,
+      "sha256": "265fe4767c663242013da88020564ba53e413f9b77b4219294cd25f660ffc70d"
+    },
+    "cpu_ndk_notice_report": {
+      "bytes": 13780,
+      "sha256": "a61a09eed33425ad359d4c45f82a30b14963b5093f192a609ddbf1f4c0527cb3"
+    },
+    "cpu_retention": {
+      "bytes": 1750547,
+      "sha256": "3f606fc83d81ae0da6fcee56879df01d5fdc574fedd65f998648a0bfffeba7fa"
+    },
+    "elf": {
+      "bytes": 49754432,
+      "sha256": "3483667169a68a890ffc2d1b6b4c8bb3860df4f65539c2c0d0a29fee178ad559"
+    },
+    "historical_notice_manifest": {
+      "bytes": 11215,
+      "sha256": "b7026bed74a12709811641c72ed481bc86f71185be45376c62dc7f3c7c2efdd8"
+    },
+    "jni_attribution": {
+      "bytes": 35283,
+      "sha256": "6428837a33177da6df78cd2c7c076ee07ae41919de7748263aaacceea0b0cfa2"
+    },
+    "jni_build_receipt": {
+      "bytes": 48037,
+      "sha256": "ea125558493ebe954a15c4ca37c9517f889bb64e8356212fe83248257ae3d1f8"
+    },
+    "model": {
+      "bytes": 1255144,
+      "sha256": "a2bb05b566c4a3e1690d0d629b062a4625a0b02e05ad1838e669ef885454d01f"
+    },
+    "model_source": {
+      "bytes": 1723831,
+      "sha256": "2e17e17271017362d0cadf3f30a84e301eaaff8c371857c3b1960621f90b21a5"
+    },
+    "v22_result": {
+      "bytes": 1683,
+      "sha256": "815091280421e717370ee9f89c0cca3254a69f00a90346ceb15659e794c465a5"
+    }
+  },
+  "git": {
+    "files": {
+      "git": {
+        "path": "/nix/store/i2m3w4ly2w6grrmk1j59rb7zp09bssia-git-2.56.0/bin/git",
+        "resolved": "/nix/store/i2m3w4ly2w6grrmk1j59rb7zp09bssia-git-2.56.0/bin/git",
+        "sha256": "7ba59ea48ccc01cb41a2290cd7d7d384cded616a65de07697f57580ffb845cdb"
+      },
+      "ld-linux-x86-64.so.2": {
+        "path": "/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib64/ld-linux-x86-64.so.2",
+        "resolved": "/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2",
+        "sha256": "2a38e07f7b5cdf8cf47bc1e1d4a92557a1c839f3af6ff663b1d3a4dcd4e9ac15"
+      },
+      "libc.so.6": {
+        "path": "/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/libc.so.6",
+        "resolved": "/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/libc.so.6",
+        "sha256": "6ea4647d784b827b8a6b208210ae02cef3ce9143975844804caa6b5c40acf8c3"
+      },
+      "libdl.so.2": {
+        "path": "/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/libdl.so.2",
+        "resolved": "/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/libdl.so.2",
+        "sha256": "f6eaa1d6c0f19b5f65268a04ffd34bb1c13f2deed0081b7c6235cc7e1d91db83"
+      },
+      "libgcc_s.so.1": {
+        "path": "/nix/store/myhwfdgqm39yms5clinafii9i1nmq43h-gcc-16.2.0-lib/lib/libgcc_s.so.1",
+        "resolved": "/nix/store/qk6cz4ba571znqrsyhma192y8h50yi05-gcc-16.2.0-libgcc/lib/libgcc_s.so.1",
+        "sha256": "e80a9d87e1a0b8249700f459767b257b01969c79bee3c8fb15e35e1e9c4da055"
+      },
+      "libpcre2-8.so.0": {
+        "path": "/nix/store/m9y00qgmfbzvlffgbx0hi5hc38dps46q-pcre2-10.49/lib/libpcre2-8.so.0",
+        "resolved": "/nix/store/m9y00qgmfbzvlffgbx0hi5hc38dps46q-pcre2-10.49/lib/libpcre2-8.so.0.16.1",
+        "sha256": "d73f9a91a821d8feae78ab5da3c173b720c2733913da4f7906691f7abe3615ad"
+      },
+      "libpthread.so.0": {
+        "path": "/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/libpthread.so.0",
+        "resolved": "/nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/libpthread.so.0",
+        "sha256": "6b61516eb026f935175884fa49acff0107b3d7c309bb70c153b4b7254da13f4f"
+      },
+      "libz-ng.so.2": {
+        "path": "/nix/store/3mc4ncapda9b1abkkwaj2b2jls5v3nqw-zlib-ng-2.3.3/lib/libz-ng.so.2",
+        "resolved": "/nix/store/3mc4ncapda9b1abkkwaj2b2jls5v3nqw-zlib-ng-2.3.3/lib/libz-ng.so.2.3.3",
+        "sha256": "a1141f2db2eb3072ebea224703185e094cb24e8a3367f91018950cdb80e1e862"
+      }
+    },
+    "version": "git version 2.56.0"
+  },
+  "nix_closure_sha256": "db7daf02850b501fdf937e61ef2fbfd1cb0dc45e70ef2a7900645408763cb040",
+  "schema": 1,
+  "tools": {
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/NOTICE": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/NOTICE",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/NOTICE",
+      "sha256": "faf0dc52cf6ce9ab09a04b0c074a378dd2565ee1ed9bc1179d83793bcdba012e"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/source.properties": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/source.properties",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/source.properties",
+      "sha256": "c00aa236fdb205e9be9edd9e2169763e48aca52735efff4e16f34205d49783b5"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++",
+      "sha256": "38eb002ec2af098c20be190e8dfd6f46551856f138599dbc7fcc5eae1225cd4e"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-19",
+      "sha256": "39fc3518f5c02762d9722f84dc4d60cdb61270e54fc69bcb83ed151c90258532"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/lld",
+      "sha256": "1243af93dd42b1c880c9d28e927d5de39240a29987ab6b4bb9b2a98088529325"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_so.o": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_so.o",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_so.o",
+      "sha256": "64f38ca7f2ad98fc5861700fdb1f87ca92047d2abc5d3ab7b29c9c3a46156001"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_so.o": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_so.o",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/crtend_so.o",
+      "sha256": "60ac71634f21a7b2ba70e0c60deaaeee2058f4aa06b7000dc63677771a87c3b6"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/libc++.a": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/libc++.a",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/libc++.a",
+      "sha256": "b57fd21d04be2aee1ef23d5a916acfd60f51236fb5c14de430e72e39900444eb"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a",
+      "sha256": "111648eb99781b8a734f3557aa1bd1efbd875af6b35b545eae1d89d75cd41b2a"
+    },
+    "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a",
+      "sha256": "da34de171d83e7e9fb0d7b99ce9b0ac88ce5368dd3b581efe13971ef6152edbe"
+    },
+    "aapt2": {
+      "path": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/aapt2",
+      "resolved": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/aapt2",
+      "sha256": "70cd2d97c18ea25fc3ad1e6bc2c7e2e86c7c9076cf2549b3609f304b182cc246"
+    },
+    "aarch64-linux-android29-clang": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang",
+      "sha256": "0678be7aea4309bd67abac346522c38b392dd0bee9d7dbc42250c27a14b5ad61"
+    },
+    "android.jar": {
+      "path": "/nix/store/hac3cfg5nx1hzzfbyln5pi54xv0rk5nf-android-sdk-platforms-35/libexec/android-sdk/platforms/android-35/android.jar",
+      "resolved": "/nix/store/hac3cfg5nx1hzzfbyln5pi54xv0rk5nf-android-sdk-platforms-35/libexec/android-sdk/platforms/android-35/android.jar",
+      "sha256": "4566663c3876e022b4fa4ced8c8697c4ab1688267f090114fd92d027b32e619b"
+    },
+    "apksigner.jar": {
+      "path": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/lib/apksigner.jar",
+      "resolved": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/lib/apksigner.jar",
+      "sha256": "00ef9948f843fe395d2440ae3ef41405b8040a6d5d46493bd1902ac0ee6deae7"
+    },
+    "bwrap": {
+      "path": "/nix/store/m50dfhnbbqpvj79i444kcdd2zsfwr4hk-bubblewrap-0.13.1/bin/bwrap",
+      "resolved": "/nix/store/m50dfhnbbqpvj79i444kcdd2zsfwr4hk-bubblewrap-0.13.1/bin/bwrap",
+      "sha256": "b45d70ccbdae62bb863c8ad5b6d3d60c2d01dbfe88ca7517edc7ce5ad86497d3"
+    },
+    "d8.jar": {
+      "path": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/lib/d8.jar",
+      "resolved": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/lib/d8.jar",
+      "sha256": "305622ad00535684534eb8f742cbf5e628a9abc09d8ea4d39d1babb95bf0cee5"
+    },
+    "dexdump": {
+      "path": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/dexdump",
+      "resolved": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/dexdump",
+      "sha256": "c55c4889958a0a801035fdac55220e6f5f8e5c051ad91206c396e4f231a64f2f"
+    },
+    "dirname": {
+      "path": "/nix/store/xjl7p8dvyk2j53kqf7f43kdj4ypbxz7g-coreutils-9.11/bin/dirname",
+      "resolved": "/nix/store/xjl7p8dvyk2j53kqf7f43kdj4ypbxz7g-coreutils-9.11/bin/coreutils",
+      "sha256": "97eaff73bca0e77e805bdd0ba2d6c07b0bff1b864bc4848950b0728988ca9728"
+    },
+    "java": {
+      "path": "/nix/store/4dqvcqjnhj6n29r6sh5wwrz58540gbfn-openjdk-17.0.20.1+1/bin/java",
+      "resolved": "/nix/store/4dqvcqjnhj6n29r6sh5wwrz58540gbfn-openjdk-17.0.20.1+1/lib/openjdk/bin/java",
+      "sha256": "b1ee79d941a1e822a48ed151dc4c603ec33eb96a225268fcbc15a838afa0e8aa"
+    },
+    "javac": {
+      "path": "/nix/store/4dqvcqjnhj6n29r6sh5wwrz58540gbfn-openjdk-17.0.20.1+1/bin/javac",
+      "resolved": "/nix/store/4dqvcqjnhj6n29r6sh5wwrz58540gbfn-openjdk-17.0.20.1+1/lib/openjdk/bin/javac",
+      "sha256": "7fcf568cd388ec6430220f70083c08b4591a8a046f2906ca10356503aaa5ed14"
+    },
+    "keytool": {
+      "path": "/nix/store/4dqvcqjnhj6n29r6sh5wwrz58540gbfn-openjdk-17.0.20.1+1/bin/keytool",
+      "resolved": "/nix/store/4dqvcqjnhj6n29r6sh5wwrz58540gbfn-openjdk-17.0.20.1+1/lib/openjdk/bin/keytool",
+      "sha256": "a0a1d7317850db4c7b96d6cc1b951011724184159e9fd2ee758b4a8a6494c612"
+    },
+    "llvm-nm": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm",
+      "sha256": "186150b1d6308e2bacb28fd4e48216d6cf622059c827dbde12903f3105fc17e7"
+    },
+    "llvm-readelf": {
+      "path": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf",
+      "resolved": "/nix/store/nvmmpi6zg0qrz6hqxp33prhnbx3pm2jr-android-sdk-ndk-28.2.13676358/libexec/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readobj",
+      "sha256": "773606b7a23263021e1b19b266c4d363a73e5bec0279c9cf60e39b4a0b4ac7f9"
+    },
+    "nix-store": {
+      "path": "/nix/store/6nq4al4f7kbf8fs238h4vy38gnyl3g31-nix-2.35.6/bin/nix-store",
+      "resolved": "/nix/store/6nq4al4f7kbf8fs238h4vy38gnyl3g31-nix-2.35.6/bin/nix",
+      "sha256": "5d115c961e6a35479b7a3122c752ae238c9d1ba2f8e6d291dcc85879d0d29ddc"
+    },
+    "python3.12": {
+      "path": "/nix/store/bszqvgwpxb1gq1xpx8s6qv92wgb9dqli-python3-3.12.14/bin/python3.12",
+      "resolved": "/nix/store/bszqvgwpxb1gq1xpx8s6qv92wgb9dqli-python3-3.12.14/bin/python3.12",
+      "sha256": "685ff4dd9edb367c3308c178af624e7f681604cf0152d5ae424bb4fba07972b6"
+    },
+    "zipalign": {
+      "path": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/zipalign",
+      "resolved": "/nix/store/6i3nv35s75qizrn5cgbfyi0y7z9jzg6g-android-sdk-build-tools-35.0.0/libexec/android-sdk/build-tools/35.0.0/zipalign",
+      "sha256": "cab08208e28ebf26e37c91a1f9ef4a871c175c8dabd55c78b0074f4d3a47a03a"
+    }
+  }
+}

@@ -38,14 +38,16 @@ with tempfile.TemporaryDirectory(prefix='verify-entry-') as temporary:
                  '-I', '--init-script=evil', '-Pandroid.aapt2FromMavenOverride=evil',
                  '--dry-run', '--continue', '--max-workers=99', 'help', ':core:test',
                  '--write-ver', '--offline=true'):
-        for entry, prefix in (('verify-local.sh', ('fast',)), ('verify-local.sh', ('android-test-build',)), ('verify-gradle.sh', ())):
+        for entry, prefix in (('verify-local.sh', ('fast',)), ('verify-local.sh', ('apk',)),
+                              ('verify-local.sh', ('android-test-build',)), ('verify-gradle.sh', ())):
             result = run(entry, *prefix, flag)
             require(result.returncode == 2 and 'unsupported verification argument' in result.stderr,
                     f'{entry} failed target refusal: {flag}: {result.stderr}')
             require(not arguments.exists(), f'Gradle invoked for rejected argument: {flag}')
     require(run('verify-local.sh', 'unknown').returncode == 2, 'unknown layer accepted')
     for layer, task in (('fast', 'verifyFast'), ('full', 'verifyDebug'),
-                        ('lint', 'verifyLint'), ('format', 'verifyFormat'), ('graph-fast', 'verifyFast'),
+                        ('apk', ':app:verifyDebugPackage'), ('lint', 'verifyLint'),
+                        ('format', 'verifyFormat'), ('graph-fast', 'verifyFast'),
                         ('android-test-build', 'verifyAndroidTestBuild')):
         result = run('verify-local.sh', layer, '--offline', '--rerun-tasks',
                      extra={'MOCK_OUTPUT': ':verifyFast SKIPPED'} if layer == 'graph-fast' else None)
@@ -55,6 +57,10 @@ with tempfile.TemporaryDirectory(prefix='verify-entry-') as temporary:
                 actual[actual.index('--dependency-verification') + 1] == 'strict', 'strict/task contract changed')
         require('--offline' in actual and '--rerun-tasks' in actual, 'allowed flags lost')
         require(('--dry-run' in actual) == (layer == 'graph-fast'), 'graph contract changed')
+    require(run('verify-local.sh', 'apk', '--offline').returncode == 0, 'scoped APK failed')
+    actual = arguments.read_text().splitlines()
+    require(actual[0] == ':app:verifyDebugPackage' and '--offline' in actual and
+            '--rerun-tasks' not in actual and 'clean' not in actual, 'APK forced unnecessary rebuild')
     require(run('verify-gradle.sh', 'clean', '--offline').returncode == 0, 'legacy full flags rejected')
     require(arguments.read_text().splitlines()[:2] == ['clean', 'verifyDebug'], 'legacy full gate changed')
     result = run('verify-local.sh', 'fast', extra={'MOCK_OUTPUT': 'WARNING: D8 metadata'})
@@ -63,6 +69,11 @@ with tempfile.TemporaryDirectory(prefix='verify-entry-') as temporary:
     require(result.returncode == 1 and 'forbidden heavy task' in result.stderr, 'native fast graph accepted')
     result = run('verify-local.sh', 'fast', extra={'MOCK_EXIT': '7'})
     require(result.returncode == 7, 'Gradle failure hidden by tee')
+    result = run('verify-local.sh', 'apk', '--offline', extra={'MOCK_EXIT': '7'})
+    require(result.returncode == 7, 'APK task failure hidden by tee')
+    result = run('verify-local.sh', 'apk', '--offline', extra={'MOCK_OUTPUT': 'WARNING: D8 metadata'})
+    require(result.returncode == 1 and 'DEX diagnostics require review' in result.stderr,
+            'APK layer DEX warning accepted')
     result = run('verify-local.sh', 'android-test-build', '--offline', extra={'MOCK_EXIT': '7'})
     require(result.returncode == 7, 'Android test layer failure hidden by tee')
     result = run('verify-local.sh', 'android-test-build', extra={'MOCK_OUTPUT': 'WARNING: D8 metadata'})
@@ -97,6 +108,10 @@ for token in ('verifyHost', 'verifyBuildInputs', 'verifyNativeInputs', 'verifyAp
               ':core:test', ':asr-runtime:testDebugUnitTest', ':app:verifyDebugPackage',
               'verifyFormat', 'verifyLocalGuards', 'verifyLint', 'verifyDependencyEvidence', 'verifyLintEvidence'):
     require(token in full, f'full gate lost: {token}')
+app_build = (ROOT / 'android/app/build.gradle.kts').read_text()
+package_check = app_build.split('tasks.register<Exec>("verifyDebugPackage") {', 1)[1].split('// Fail closed', 1)[0]
+for token in ('dependsOn("assembleDebug")', 'scripts/verify-gradle-apk.py', 'verification/debug'):
+    require(token in package_check, 'APK layer lost actual product build/receipt: ' + token)
 require(':app:lintDebug' in build and ':asr-runtime:lintDebug' in build, 'AGP lint wiring lost')
 require('verifyAndroidTestBuild' in full and 'verifyAndroidTestFixtureEvidence' in full,
         'full lost Android test build/behavior evidence')

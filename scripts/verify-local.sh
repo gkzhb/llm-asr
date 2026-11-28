@@ -8,6 +8,7 @@ if [ "$#" -gt 0 ]; then shift; fi
 case "$mode" in
   fast) task=verifyFast;;
   full) task=verifyDebug;;
+  apk) task=:app:verifyDebugPackage;;
   lint) task=verifyLint;;
   format) task=verifyFormat;;
   graph-fast) task=verifyFast;;

@@ -216,6 +216,8 @@ bash scripts/nix-env.sh apk --cache-only bash scripts/verify-local.sh fast --off
 bash scripts/nix-env.sh apk --cache-only bash scripts/verify-local.sh graph-fast --offline
 bash scripts/nix-env.sh apk --cache-only bash scripts/verify-local.sh lint --offline --rerun-tasks
 bash scripts/nix-env.sh apk --cache-only bash scripts/verify-local.sh format --offline
+# 小改动需要试装：先完成本轮定向回归，再构建并核对单个产品包。
+bash scripts/nix-env.sh apk --cache-only bash scripts/verify-local.sh apk --offline
 # 完整入口，旧脚本保持 full 语义，不默认变成 fast：
 bash scripts/nix-env.sh apk --cache-only bash scripts/verify-gradle.sh --offline --rerun-tasks
 # 完整真实 checksum 变异检查（与主缓存/metadata隔离）：
@@ -224,16 +226,19 @@ bash scripts/nix-env.sh apk --cache-only bash tests/gradle_dependency_verificati
 
 `nix-env.sh apk --cache-only` 显式给 Nix `--offline`、禁止更新/写flake锁、空 substituters/builders、`--max-jobs 0`；缓存不齐即拒绝，不自行下载或构建宿主工具。旧 `nix-env.sh apk ...` 的联网准备语义保留，但**本轮不获授权使用它补缓存**。离线缓存通过不等于全新机器/hermetic。
 
+日常按改动显式选层，默认不加 `clean` 或 `--rerun-tasks`；只在需要验证强制重跑或排查缓存时使用。无参数调用保留旧 `full` 行为。单包 `apk` 与现有 full 共用产品构建和验包 task，在同样的签名/离线约束下产出 App APK 与 `android/app/build/verification/debug/` 下的当前报告；仅验证不影响共享契约的局部修复时使用，不替代本轮定向测试，也不触发安装。整个阶段的输出应隔离，不覆盖现有交付物。
+
 `verify-local.sh` 只接受明确 layer 和 `--offline` / `--rerun-tasks` / `clean`；拒绝任意其他任务、属性、init script、缩写、写锁/metadata、strict覆盖、排除任务或并发覆盖参数。不通过扩参绕过 gate。日志与 exit 位于 ignored `.work/verify-local/<layer>-<id>/`。管道一次保存Gradle/tee全部状态；Gradle非零优先保留，否则tee非零保留，日志捕获失败不可称成功。DEX扫描完整读取，0命中拒绝/1未命中允许/其他读取执行error拒绝，保留原失败码。`graph-fast` 仅 dry-run 任务图，不算测试通过。完整解析每条 `:module:task SKIPPED` 行，恰一次根verifyFast、无重复/畸形任务；拒绝Lint/checksum/host/JNI/native/CMake/NDK/APK/安装/设备等重型families及未审module/root任务。core/runtime也只允许已有真实35任务登记的精确path，未知如core:downloadArtifact拒绝；审批点是 `APPROVED_PATHS`，变化需真实图与语义窄审，不自动扩容。前导space/tab的task候选直接拒为畸形，不忽略/strip接受。两个确切runtime library JAR staging任务不是APK/AAB，单独允许；真实主图确认 `:asr-runtime:packageDebugResources` 为JUnit必需资源stage，亦仅此模块/确切任务允许（不允许app的同名任务或packageDebug/APK）。所有图中任务都检查，包括间接依赖；禁止借任务名子串或空图凑green。`clean` 不应在只查看图时被误认为已执行。
 
 | 层 | Gradle任务/实际内容 | 明确不证明 |
 |---|---|---|
 | fast | `verifyFast`：core34/runtime1 JUnit，Java/Kotlin ABI、全部原 main body/latch、PartRecovery生产mutant、两个实际 module classpath 编译负例；source架构/隐私接线负例；入口/格式checker目标负例 | 不运行完整 host 复编、模型3mutants/ActivityWindow行为3mutants、JNI/native/APK或Android运行；不包含Lint |
+| apk | `:app:verifyDebugPackage`：实际 AGP 产品构建、原生/资产准备、DEX、APK 资产/权限/签名与当前输入证据 | 不是仅 lint 或 compile；不运行完整 host/变异矩阵、独立 Lint、测试 APK 或设备验证 |
 | lint | `verifyLint`：原生 AGP `:app:lintDebug`、`:asr-runtime:lintDebug` | app的preBuild→prepareInputs→buildNativeArtifact原链保留，故不是保证轻量/无native的fast任务；缺缓存/生产遗留问题必须报阻塞 |
 | format | `verifyFormat`：显式维护文本列表的UTF-8/LF/终止换行/行尾空白/首部tab检查，只读 | 不是全仓Java/Kotlin语义格式化，不扫描历史readelf/原始报告 |
 | full | `verifyDebug`：所有原host/ABI/latch/mutants/JNI/native/35JUnit/模块/APK checker/签名/strict输入身份，再加source架构/入口/格式、Lint及隔离真实checksum负例 | host/ELF静态检查不等于设备、麦克风、SAF/IME/JNI或4KiB/16KiB运行验收 |
 
-完整 `verifyDebug` 的原依赖没有删除。坏依赖checksum脚本已作为 `verifyDependencyEvidence` 接入full；亦可单独运行诊断，执行strict offline help原正例→唯一AGP jar SHA变异→恢复正例。变异目标component/artifact/SHA节点须各恰1，其他metadata语义不变；当次HTML目标tbody行必须expected全零而actual等原SHA，并实核cache artifact SHA，不用页面通用帮助文字或缺缓存作红，仍须实际目标checksum diagnostic，不把工具/网络失败当红。快速不是最终产品交付门槛。各重型命令串行，保留单worker/1536MiB Gradle JVM、512MiB JUnit fork、Kotlin in-process。
+完整 `verifyDebug` 的原依赖没有删除。坏依赖checksum脚本已作为 `verifyDependencyEvidence` 接入full；亦可单独运行诊断，执行strict offline help原正例→唯一AGP jar SHA变异→恢复正例。变异目标component/artifact/SHA节点须各恰1，其他metadata语义不变；当次HTML目标tbody行必须expected全零而actual等原SHA，并实核cache artifact SHA，不用页面通用帮助文字或缺缓存作红，仍须实际目标checksum diagnostic，不把工具/网络失败当红。仅 `fast` 不可交付 APK。回归层的选择按[改动影响](../.agents/skills/llm-asr-delivery/SKILL.md#按改动范围选择验证)，不用每次 clean 或强制重跑不受影响的层；交付必须有当前签名包与输入匹配的证据。各重型命令串行，保留单worker/1536MiB Gradle JVM、512MiB JUnit fork、Kotlin in-process。
 
 ## Lint与格式政策
 

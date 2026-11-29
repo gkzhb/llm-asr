@@ -56,6 +56,9 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     private val modelManagement: ModelManagementController
     private val pickerTickets = ModelPickerTickets()
     private val imeBackend: ImeBackend
+    private var recordingObserver: AsrOperation.RecordingObserver? = null
+    fun startObservedRecording(language: String?): Boolean = asrOperation!!.startRecording(language,
+        recordingObserver ?: AsrOperation.RecordingObserver { _, _ -> AppState.RecordingObservation.INDETERMINATE })
     // Lazy supplier: constructing the graph performs no history filesystem access.
     private var imeHistoryDirectory: (() -> java.io.File)? = null
     private var imeHistory = org.llmasr.minimal.ime.ImeHistoryStore(
@@ -187,6 +190,14 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                 })
                 val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access)
                 val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, inference)
+                val sileroAsset = JniNativeTranscription.SileroAsset(opCtx::openAsset)
+                built.recordingObserver = AsrOperation.RecordingObserver { pcm, control ->
+                    when (bridge.observeSilero(sileroAsset, pcm, control)) {
+                        1 -> AppState.RecordingObservation.SPEECH
+                        2 -> AppState.RecordingObservation.NO_SPEECH
+                        else -> AppState.RecordingObservation.INDETERMINATE
+                    }
+                }
                 built.imeHistoryDirectory = { java.io.File(app.noBackupFilesDir, "ime-private") }
                 app.registerComponentCallbacks(object : ComponentCallbacks2 {
                     override fun onConfigurationChanged(configuration: Configuration) {}

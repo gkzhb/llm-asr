@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Run under scripts/nix-env.sh apk. No Gradle, Maven, network or model conversion.
+# Historical manual build only. v23 requires the current AGP staging/review gates.
 set -euo pipefail
 : "${ANDROID_HOME:?Use scripts/nix-env.sh apk}"
 : "${ANDROID_NDK_ROOT:?Use scripts/nix-env.sh apk}"
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+if [ -f scripts/app_package_assets.py ]; then
+  echo "BLOCKED: Silero App packages require the verified AGP route; historical manual signing is disabled" >&2
+  exit 2
+fi
 build="$root/.work/build/minimal-apk"
 source_dir="$root/.work/sources/MNN-a03b005cf6f888ebf092e4753840f935827f9c36"
 bt="$ANDROID_HOME/build-tools/35.0.0"

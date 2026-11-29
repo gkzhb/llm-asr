@@ -8,6 +8,8 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import app_package_assets as package_assets
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -16,9 +18,16 @@ def digest(path):
 
 
 def validate(root, native_path):
+    baseline, _ = validated_inputs(root, native_path)
+    return baseline
+
+
+def validated_inputs(root, native_path):
     baseline = json.loads((root / 'gradle/baseline-inputs.json').read_text())
     if baseline.get('schema') != 1:
         raise ValueError('Unknown baseline schema')
+    package_assets.validate_notice_pins(root, baseline)
+    silero_bytes = package_assets.read_model(root, baseline)
     for folder in ('android/app/src', 'android/app/assets', 'native/apk', 'patches'):
         expected_files = {relative for relative in baseline['files']
                           if relative.startswith(folder + '/')}
@@ -30,18 +39,17 @@ def validate(root, native_path):
         path = root / relative
         if path.is_symlink() or not path.is_file() or digest(path) != expected:
             raise ValueError('Frozen product input mismatch: ' + relative)
-    for path, expected in [(native_path, baseline['native']['sha256']),
-                           (root / baseline['sample']['path'], baseline['sample']['sha256'])]:
-        if any(p.is_symlink() for p in [path, *path.parents]) or not path.is_file() or digest(path) != expected:
-            raise ValueError('Explicit artifact hash mismatch: ' + str(path))
+    if (any(p.is_symlink() for p in [native_path, *native_path.parents]) or not native_path.is_file()
+            or digest(native_path) != baseline['native']['sha256']):
+        raise ValueError('Explicit artifact hash mismatch: ' + str(native_path))
     # Reuse the existing fail-closed model config verifier; it never loads weights.
     subprocess.run(['python3', str(root / 'scripts/prepare-model-configs.py'), '--check'],
                    cwd=root, check=True)
-    return baseline
+    return baseline, silero_bytes
 
 
 def stage(root, output, native_path):
-    baseline = validate(root, native_path)
+    baseline, silero_bytes = validated_inputs(root, native_path)
     # The output is a generated Gradle directory; never copy arbitrary .work trees.
     if output.is_symlink():
         raise ValueError('Generated output must not be a symlink')
@@ -56,7 +64,7 @@ def stage(root, output, native_path):
     assets.mkdir(exist_ok=True)
     native.mkdir(parents=True, exist_ok=True)
     expected_assets = {path.name for path in (root / 'android/app/assets').iterdir() if path.is_file()}
-    expected_assets.update(['model-manifest.json', 'sample.wav'])
+    expected_assets.update(['model-manifest.json', package_assets.MODEL])
     if any(path.name not in expected_assets or not path.is_file() for path in assets.iterdir()):
         raise ValueError('Unexpected stale generated asset')
     if any(path.name != 'libqwen_asr_jni.so' or not path.is_file() for path in native.iterdir()):
@@ -65,7 +73,7 @@ def stage(root, output, native_path):
         if path.is_file():
             shutil.copyfile(path, assets / path.name)
     shutil.copyfile(root / 'reports/p0/mnn-model-manifest.json', assets / 'model-manifest.json')
-    shutil.copyfile(root / baseline['sample']['path'], assets / 'sample.wav')
+    (assets / package_assets.MODEL).write_bytes(silero_bytes)
     shutil.copyfile(native_path, native / 'libqwen_asr_jni.so')
     # AGP8 requires namespace in DSL, not source manifest package. Keep source
     # manifest frozen for legacy checks; remove only redundant generated attributes.

@@ -29,7 +29,7 @@ CPU_FACTORY = 'std::unique_ptr<Llm> fresh(LLM_ASR_ENGINE_FACTORY(c));'
 PREFIX = 'Java_org_llmasr_minimal_asr_JniNativeTranscription_'
 # Independently approved canonical current source identity, NOT computed from the
 # input at runtime. Historical fixture remains a separate provenance identity.
-CURRENT_JNI = '85cfa896bd6097bd81451395eba50b8ccc40c3de4e618c1372bbdbf2f3b004bc'
+CURRENT_JNI = '0f73b08b77166030b805e756db32d6d53cb6da1e90aaf06b794913dbf2a88146'
 HISTORICAL_JNI = '707460652058aad84ee47f8f545525664de7987972e4d708780976a4d93da3de'
 
 
@@ -157,8 +157,8 @@ def check_jni_semantics(source):
     code = executable(source)
     exports = re.findall(r'JNIEXPORT\s+\w+\s+JNICALL\s+' + PREFIX + r'(\w+)\s*\([^;{}]*\)\s*\{', code)
     expected = {'prepareNative', 'prepareBackendNative', 'enginePoisonedNative', 'executionReportNative',
-                'releaseNative', 'transcribe', 'transcribeWithListener'}
-    require(len(exports) == 7 and set(exports) == expected, 'JNI seven actual method definitions')
+                'releaseNative', 'transcribe', 'transcribeWithListener', 'observeSileroNative'}
+    require(len(exports) == len(expected) and set(exports) == expected, 'JNI eight actual method definitions')
     transcribe = body(source, PREFIX + 'transcribeWithListener(JNIEnv* env')
     local = executable(transcribe)
     require(local.count('const double load=0;') == 1, 'JNI resident load starts at zero')
@@ -348,7 +348,7 @@ def semantic_negatives(cpp):
         rejected('semantics-report-' + label, check_jni_semantics, cpp.replace(scope, changed), 'JNI report fail-closed publication order')
     signature = PREFIX + 'enginePoisonedNative(JNIEnv*,jclass)'
     rejected('semantics-export-missing', check_jni_semantics, cpp.replace(signature, signature.replace('enginePoisonedNative', 'wrongNative')),
-             'JNI seven actual method definitions')
+             'JNI eight actual method definitions')
     forward = 'extern "C" JNIEXPORT jbyteArray JNICALL\n' + PREFIX + 'transcribeWithListener(JNIEnv*,jclass,jstring,jstring,jstring,jstring,jobject);'
     require(forward in cpp, 'JNI forward declaration fixture')
     check_jni_semantics(cpp + '\n' + forward)

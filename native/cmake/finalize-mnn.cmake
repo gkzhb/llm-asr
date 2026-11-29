@@ -28,6 +28,9 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/artifact/libqwen_asr_jni.so"
            "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-link-provenance.json"
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-link.map"
+               "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-link.rsp"
+               "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-link-driver.txt"
     COMMAND "${Python3_EXECUTABLE}" "${QWEN_LINK_SCRIPT}"
         --objects "${CMAKE_CURRENT_BINARY_DIR}/qwen-objects.txt"
         --compiler "${QWEN_COMPILER}" --source "${QWEN_JNI_SOURCE}"
@@ -35,6 +38,7 @@ add_custom_command(
         --output "${CMAKE_CURRENT_BINARY_DIR}/artifact/libqwen_asr_jni.so"
     DEPENDS ${qwen_objects} "${QWEN_LINK_SCRIPT}" "${QWEN_JNI_SOURCE}" "${QWEN_JNI_HEADER}"
             "${CMAKE_CURRENT_LIST_DIR}/../apk/model_graph_policy.h"
+            "${CMAKE_CURRENT_LIST_DIR}/../apk/silero_observation.h"
             "${CMAKE_CURRENT_LIST_DIR}/../object-inventory.json"
             "${CMAKE_CURRENT_LIST_DIR}/../../scripts/native_object_inventory.py"
     VERBATIM)

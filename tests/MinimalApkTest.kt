@@ -14,22 +14,25 @@ class MinimalApkTest {
             try { WaveInput.canonicalize(ByteArrayInputStream(data), out) } catch (e: IOException) { failed = true }
             require(failed)
         }
-        private fun wave(samples: Int): ByteArray {
+        private fun wave(samples: Int, pattern: Boolean = false): ByteArray {
             val out = ByteArrayOutputStream()
             out.write("RIFF".toByteArray(charset("US-ASCII"))); le(out, 36 + samples * 2, 4)
             out.write("WAVEfmt ".toByteArray(charset("US-ASCII")))
             le(out, 16, 4); le(out, 1, 2); le(out, 1, 2); le(out, 16000, 4); le(out, 32000, 4); le(out, 2, 2); le(out, 16, 2)
             out.write("data".toByteArray(charset("US-ASCII"))); le(out, samples * 2, 4)
-            out.write(ByteArray(samples * 2)); return out.toByteArray()
+            if (pattern) for (i in 0 until samples) le(out, (i * 37 - 13000).toShort().toInt(), 2)
+            else out.write(ByteArray(samples * 2))
+            return out.toByteArray()
         }
         private fun le(out: OutputStream, value: Int, count: Int) { for (i in 0 until count) out.write((value ushr (8 * i)) and 255) }
         @JvmStatic @Throws(Exception::class)
         fun main(args: Array<String>?) {
-            val good = Files.readAllBytes(Paths.get(args!![0]))
+            require(args.isNullOrEmpty())
+            val good = wave(67263, pattern = true)
             val out = File.createTempFile("wav-test-", ".wav")
             try {
                 require(Math.abs(WaveInput.canonicalize(ByteArrayInputStream(good), out) - 4.2039375) < 1e-9)
-                val canonical = Files.readAllBytes(out.toPath()); require(canonical.size == 44 + 67263 * 2)
+                val canonical = Files.readAllBytes(out.toPath()); require(canonical.contentEquals(good))
                 require(WaveInput.canonicalize(ByteArrayInputStream(canonical), out) == 4.2039375)
                 require(WaveInput.canonicalize(ByteArrayInputStream(wave(1600)), out) == 0.1)
                 require(WaveInput.canonicalize(ByteArrayInputStream(wave(480000)), out) == 30.0)

@@ -13,6 +13,7 @@ bool complete(OwnedGraph& graph) noexcept {
 #include <jni.h>
 #include "llm/llm.hpp"
 #include "model_graph_policy.h"
+#include "silero_observation.h"
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -21,6 +22,7 @@ bool complete(OwnedGraph& graph) noexcept {
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 #ifndef LLM_ASR_ENGINE_FACTORY
 #define LLM_ASR_ENGINE_FACTORY MNN::Transformer::Llm::createLLM
 #endif
@@ -319,5 +321,38 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv
         return out;
     } catch (...) { throwFailure(env,engine_poisoned.load()?POISON_FAILURE:"Native inference failed; select CPU or prepare again"); }
     return nullptr;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_org_llmasr_minimal_asr_JniNativeTranscription_observeSileroNative(JNIEnv* env, jclass, jbyteArray model,
+                                                                    jbyteArray pcm, jobject control) {
+    using namespace llm_asr_vad;
+    if (!model || !pcm || !control || env->ExceptionCheck()) return indeterminate;
+    try {
+        const jsize size = env->GetArrayLength(model), bytes = env->GetArrayLength(pcm);
+        if (size != model_size || !valid_pcm(bytes)) return indeterminate;
+        jclass type = env->GetObjectClass(control);
+        if (!type || env->ExceptionCheck()) return indeterminate;
+        jmethodID method = env->GetMethodID(type, "cancelled", "()Z");
+        if (!method || env->ExceptionCheck()) return indeterminate;
+        auto cancelled = [&] {
+            if (env->ExceptionCheck()) return true;
+            const bool result = env->CallBooleanMethod(control, method) == JNI_TRUE;
+            return result || env->ExceptionCheck();
+        };
+        if (cancelled()) return indeterminate;
+        // No pinned JNI arrays across synchronous inference. Only bounded copies.
+        std::vector<uint8_t> model_bytes(size), audio(bytes);
+        env->GetByteArrayRegion(model, 0, size, reinterpret_cast<jbyte*>(model_bytes.data()));
+        if (env->ExceptionCheck()) return indeterminate;
+        env->GetByteArrayRegion(pcm, 0, bytes, reinterpret_cast<jbyte*>(audio.data()));
+        if (env->ExceptionCheck()) return indeterminate;
+        NativeEntry entry;
+        if (!entry.entered) return indeterminate;
+        std::lock_guard<std::mutex> lock(engine_mutex);
+        healthy();
+        return observe(model_bytes.data(), model_bytes.size(), audio.data(), audio.size(), cancelled);
+    } catch (...) {
+        return indeterminate;
+    }
 }
 #endif

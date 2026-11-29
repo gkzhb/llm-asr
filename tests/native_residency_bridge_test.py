@@ -9,7 +9,7 @@ source=Path(os.environ.get('JNI_MNN_SOURCE',ROOT/'.work/lz8-native/sources/mnn')
 frozen=Path(os.environ.get('MNN_CLEANUP_HOST_BUILD',ROOT/'.work/lz8-native/host-build')).resolve()
 # Bind every consumed bridge/header/library input, not only a controller summary.
 import hashlib
-input_paths=[ROOT/'native/apk/asr_jni.cpp',ROOT/'native/apk/model_graph_policy.h',ROOT/'tests/native_residency_bridge_probe.cpp',Path(__file__),source/'transformers/llm/engine/include/llm/llm.hpp',source/'transformers/llm/engine/src/llmconfig.hpp',frozen/'mnn/libllm.so',frozen/'mnn/libMNN.so',frozen/'mnn/express/libMNN_Express.so']
+input_paths=[ROOT/'native/apk/asr_jni.cpp',ROOT/'native/apk/model_graph_policy.h',ROOT/'native/apk/silero_observation.h',ROOT/'tests/native_residency_bridge_probe.cpp',Path(__file__),source/'transformers/llm/engine/include/llm/llm.hpp',source/'transformers/llm/engine/src/llmconfig.hpp',frozen/'mnn/libllm.so',frozen/'mnn/libMNN.so',frozen/'mnn/express/libMNN_Express.so']
 input_paths+=sorted((source/'schema/current').glob('*.h'))+sorted((source/'3rd_party/flatbuffers/include/flatbuffers').glob('*.h'))
 (out/'inputs.json').write_text(json.dumps({str(x.relative_to(ROOT)):hashlib.sha256(x.read_bytes()).hexdigest()for x in input_paths},indent=2)+'\n')
 require=lambda v,m:None if v else (_ for _ in ()).throw(RuntimeError(m))

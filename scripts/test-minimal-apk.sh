@@ -218,7 +218,7 @@ timeout 1200 python3 -B tests/native_gpu_resident_test.py --bounded-source "$res
 timeout 1200 python3 -O tests/native_gpu_resident_test.py --bounded-source "$resident_source/mnn" --evidence-dir "$backend_evidence/resident-optimized"
 timeout 60 python3 -B tests/native_backend_closure_test.py --evidence-dir "$backend_evidence/closure-ordinary"
 timeout 60 python3 -O tests/native_backend_closure_test.py --evidence-dir "$backend_evidence/closure-optimized"
-run MinimalApkTest bench/audio/zh-original.wav
+run MinimalApkTest
 run RecordingRaceTest
 run ResultFilesTest
 run NativeResponseTest

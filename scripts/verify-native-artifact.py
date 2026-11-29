@@ -73,8 +73,20 @@ def verify(build, prepared):
     report = json.loads(provenance.read_text())
     baseline = json.loads((ROOT / 'gradle/baseline-inputs.json').read_text())
     actual = s.sha(artifact)
-    if actual != baseline['native']['sha256'] or report['output_sha256'] != actual:
-        raise ValueError('Native identity mismatch')
+    if report['output_sha256'] != actual:
+        raise ValueError('Native output/provenance identity mismatch')
+    link_evidence = {}
+    for name in ('native-link.rsp', 'native-link.map', 'native-link-driver.txt'):
+        path = artifact.parent / name
+        s.safe_path(path)
+        if not path.is_file() or path.stat().st_size == 0:
+            raise ValueError('Missing native link evidence: ' + name)
+        link_evidence[name] = s.sha(path)
+    if report.get('link_evidence') != link_evidence:
+        raise ValueError('Native link evidence drift')
+    if actual != baseline['native']['sha256']:
+        raise ValueError('Native identity mismatch: expected ' + baseline['native']['sha256'] +
+                         '; actual ' + actual + '; keep detached link evidence at ' + str(artifact.parent))
     objects = [Path(p) for p in (build / 'qwen-objects.txt').read_text().splitlines()]
     closure_spec = importlib.util.spec_from_file_location('native_object_inventory', ROOT / 'scripts/native_object_inventory.py')
     inventory = importlib.util.module_from_spec(closure_spec)
@@ -93,6 +105,8 @@ def verify(build, prepared):
         raise ValueError('JNI source drift')
     if report.get('graph_policy_sha256') != s.sha(ROOT / 'native/apk/model_graph_policy.h'):
         raise ValueError('Native graph policy header drift')
+    if report.get('silero_observation_sha256') != s.sha(ROOT / 'native/apk/silero_observation.h'):
+        raise ValueError('Native Silero observation header drift')
     mnn = prepared / 'mnn'
     graph_headers = {str(p.relative_to(mnn)): s.sha(p) for p in sorted(list((mnn / 'schema/current').glob('*.h')) + list((mnn / '3rd_party/flatbuffers/include/flatbuffers').glob('*.h')))}
     if not graph_headers or report.get('graph_schema_headers') != graph_headers:

@@ -52,7 +52,9 @@ class ForegroundRecorder {
                             if (now - lastUi >= 100) { progress!!.update(pcm.samples() / PcmWave.RATE.toDouble()); lastUi = now }
                         }
                         if (control.cancelled()) throw CancellationException("录音已取消，音频已丢弃")
-                        return pcm.finish()
+                        val wav = pcm.finish()
+                        control.captureEnded(pcm.samples() == PcmWave.MAX_SAMPLES)
+                        return wav
                     } finally {
                         try {
                             if (recorder != null) {

@@ -40,16 +40,24 @@ def link(args):
              '-o', str(args.output), str(bridge)] + [str(p) for p in objects] + [
                  '-pthread', '-llog', '-ldl', '-lm', '-landroid', '-latomic', '-s']
     response = args.output.parent / 'native-link.rsp'
+    link_map = args.output.parent / 'native-link.map'
+    flags.append('-Wl,-Map,' + str(link_map))
     response.write_text('\n'.join(shlex.quote(f) for f in flags) + '\n')
-    subprocess.run([str(args.compiler), '@' + str(response)], check=True)
+    command = [str(args.compiler), '@' + str(response)]
+    with (args.output.parent / 'native-link-driver.txt').open('w') as plan:
+        subprocess.run(command[:1] + ['-###', command[1]], stdout=plan, stderr=subprocess.STDOUT, check=True)
+    subprocess.run(command, check=True)
     report = {'schema': 1, 'strategy': 'CMake explicit OBJECT targets + JNI; one DSO/static libc++',
               'object_count': len(objects), 'closure': closure,
               'objects': {str(p.relative_to(build)): sources.sha(p) for p in objects},
               'graph_policy_sha256': sources.sha(args.source.parent / 'model_graph_policy.h'),
+              'silero_observation_sha256': sources.sha(args.source.parent / 'silero_observation.h'),
               'graph_schema_headers': {str(p.relative_to(args.mnn_source)): sources.sha(p) for p in sorted(list((args.mnn_source / 'schema/current').glob('*.h')) + list((args.mnn_source / '3rd_party/flatbuffers/include/flatbuffers').glob('*.h')))},
               'jni_source_sha256': sources.sha(args.source),
               'jni_header_sha256': sources.sha(args.header),
               'compiler_sha256': sources.sha(args.compiler),
+              'link_evidence': {path.name: sources.sha(path) for path in
+                                (response, link_map, args.output.parent / 'native-link-driver.txt')},
               'output_sha256': sources.sha(args.output),
               'limitations': ['No device execution; static native identity is not runtime acceptance']}
     (args.output.parent / 'native-link-provenance.json').write_text(json.dumps(report, indent=2) + '\n')

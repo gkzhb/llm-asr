@@ -68,9 +68,10 @@ val verifyBuildInputs by tasks.registering(Exec::class) {
     group = "verification"
     dependsOn(":app:buildNativeArtifact")
     environment("NATIVE_TEST_ARTIFACT", file("android/app/build/native-debug/artifact/libqwen_asr_jni.so").absolutePath)
-    inputs.files("scripts/prepare-gradle-inputs.py", "tests/gradle_inputs_test.py",
-        "gradle/baseline-inputs.json")
-    commandLine("python3", "tests/gradle_inputs_test.py")
+    inputs.files("scripts/prepare-gradle-inputs.py", "scripts/app_package_assets.py",
+        "tests/gradle_inputs_test.py", "gradle/baseline-inputs.json")
+    commandLine("bash", "-euo", "pipefail", "-c",
+        "python3 tests/gradle_inputs_test.py && python3 -O tests/gradle_inputs_test.py")
 }
 val verifyApkChecker by tasks.registering(Exec::class) {
     group = "verification"

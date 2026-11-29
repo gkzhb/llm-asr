@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 import zipfile
 import argparse
+from app_package_assets import check_silero_archive
+
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1],
                     help='artifact root (offline fixture support; all security checks remain enabled)')
@@ -40,9 +42,9 @@ with zipfile.ZipFile(ROOT/'dist/qwen-asr-minimal-debug.apk') as z:
     require_contract(not any(n.endswith('.jar') for n in names), 'Build/runtime jars must not be bundled as raw ZIP entries')
     for asset in ('KOTLIN-LICENSE.txt', 'KOTLIN-NOTICES.txt'):
         require_contract(z.read('assets/' + asset) == (ROOT/'android/app/assets'/asset).read_bytes(), 'manifest/package contract assertion')
-    require_contract(not any(n.endswith(('.weight','.mnn','.o','.rsp')) for n in names), 'manifest/package contract assertion')
+    check_silero_archive(z)
+    require_contract(not any(n.lower().rstrip('/').endswith(('.weight','.o','.rsp')) for n in names), 'manifest/package contract assertion')
     require_contract(z.read('assets/model-manifest.json')==(ROOT/'reports/p0/mnn-model-manifest.json').read_bytes(), 'manifest/package contract assertion')
-    require_contract(hashlib.sha256(z.read('assets/sample.wav')).hexdigest()=='46dbc998c9d1d48111267c40741dd3200f2e5bcf4075f8c4c97f4451160dce50', 'manifest/package contract assertion')
     require_contract(hashlib.sha256(z.read(libs[0])).hexdigest()==json.loads((report/'native-link-provenance.json').read_text())['output_sha256'], 'manifest/package contract assertion')
     require_contract(z.testzip() is None, 'manifest/package contract assertion')
     # Phase 13: res/xml/method.xml for the IME subtype must be present.
@@ -50,7 +52,7 @@ with zipfile.ZipFile(ROOT/'dist/qwen-asr-minimal-debug.apk') as z:
 permissions=(report/'permissions.txt').read_text()
 require_contract(re.findall(r"uses-permission[^\n]*name='([^']+)'",permissions)==['android.permission.RECORD_AUDIO'], permissions)
 badging=(report/'badging.txt').read_text()
-for text in ["package: name='org.llmasr.minimal'", "versionCode='22'", "versionName='0.22-debug'", "minSdkVersion:'29'", "targetSdkVersion:'35'", "native-code: 'arm64-v8a'"]:
+for text in ["package: name='org.llmasr.minimal'", "versionCode='23'", "versionName='0.23-debug'", "minSdkVersion:'29'", "targetSdkVersion:'35'", "native-code: 'arm64-v8a'"]:
     require_contract(text in badging, text)
 # IME service must show up as a 'provides-component: ime' entry in badging,
 # and the manifest tree must contain the AsrImeService node with the
@@ -102,4 +104,4 @@ require_contract('E: intent-filter' not in page and 'android:process' not in pag
 require_contract('E: intent-filter' not in log_page and 'android:process' not in log_page, 'manifest/package contract assertion')
 method = (report/'ime-method-tree.txt').read_text()
 require_contract('E: input-method' in method and 'E: subtype' in method and 'voice' in method, 'manifest/package contract assertion')
-print('PASS signed APK archive, one combined arm64 DSO, exact assets, RECORD_AUDIO-only permission, API29/35, IME service declared (0.22-debug)')
+print('PASS signed APK archive, one combined arm64 DSO, exact assets, RECORD_AUDIO-only permission, API29/35, IME service declared (0.23-debug)')

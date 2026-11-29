@@ -654,8 +654,8 @@ public final class KotlinMigrationTest {
             && type.getDeclaredConstructor().getModifiers() == Modifier.PUBLIC,
             "K2J RecordingControl constructor ABI");
         String[] names = {"start", "stop", "cancel", "captureReleased", "tryCommitInference",
-            "started", "stopped", "cancelled", "released", "committed"};
-        require(type.getDeclaredMethods().length == names.length, "K2J RecordingControl method inventory");
+            "started", "stopped", "cancelled", "released", "committed", "manuallyStopped"};
+        require(type.getDeclaredMethods().length == names.length + 1, "K2J RecordingControl method inventory");
         for (String name : names) {
             java.lang.reflect.Method method = type.getDeclaredMethod(name,
                 name.equals("start") ? new Class<?>[]{Runnable.class} : new Class<?>[0]);
@@ -664,8 +664,13 @@ public final class KotlinMigrationTest {
                 && method.getReturnType() == (name.equals("stop") || name.equals("captureReleased") ? void.class : boolean.class)
                 && method.getExceptionTypes().length == 0, "K2J RecordingControl method ABI: " + name);
         }
-        require(type.getDeclaredFields().length == 5, "K2J RecordingControl state inventory");
-        for (String name : new String[]{"stopped", "cancelled", "started", "released", "committed"}) {
+        java.lang.reflect.Method ended = type.getDeclaredMethod("captureEnded", boolean.class);
+        require(ended.getModifiers() == (Modifier.FINAL | Modifier.SYNCHRONIZED)
+            && ended.getReturnType() == void.class && ended.getExceptionTypes().length == 0,
+            "K2J RecordingControl capture-ended ABI");
+        String[] state = {"stopped", "cancelled", "started", "released", "committed", "manualStop"};
+        require(type.getDeclaredFields().length == state.length, "K2J RecordingControl state inventory");
+        for (String name : state) {
             java.lang.reflect.Field field = type.getDeclaredField(name);
             require(field.getModifiers() == Modifier.PRIVATE && field.getType() == boolean.class,
                 "K2J RecordingControl ordinary private state: " + name);
@@ -740,6 +745,20 @@ public final class KotlinMigrationTest {
         require(nested.start(() -> { nestedAccepted[0] = nested.start(() -> {}); }), "K2J nested outer start");
         require(nestedAccepted[0] && !nested.start(null), "K2J started assignment follows reentrant backend");
     }
+    private static void k2jManualStop() throws Exception {
+        java.lang.reflect.Method ended = RecordingControl.class.getDeclaredMethod("captureEnded", boolean.class);
+        ended.setAccessible(true);
+        for (int mode = 0; mode < 4; mode++) {
+            RecordingControl control = new RecordingControl();
+            require(control.start(() -> {}), "K2J manual-stop fixture start");
+            if (mode != 3) control.stop();
+            if (mode == 2) require(control.cancel(), "K2J manual-stop fixture cancel");
+            ended.invoke(control, mode == 1 || mode == 3);
+            require(!control.manuallyStopped(), "K2J manual-stop fact waits for hardware release");
+            control.captureReleased();
+            require(control.manuallyStopped() == (mode == 0), "K2J exact manual-stop vs limit/cancel fact");
+        }
+    }
     private static void k2jRequestContext() throws Exception {
         Class<?> type = RequestContext.class;
         require(type.getModifiers() == (Modifier.PUBLIC | Modifier.FINAL) && type.getSuperclass() == Object.class
@@ -791,7 +810,7 @@ public final class KotlinMigrationTest {
     }
     private static void k2jContracts() throws Exception {
         if (System.getProperty("k2j.owner.dir") != null) k2jOwners();
-        k2jRecordingShape(); k2jBackendFailure(); k2jRecordingStates(); k2jRequestContext();
+        k2jRecordingShape(); k2jBackendFailure(); k2jRecordingStates(); k2jManualStop(); k2jRequestContext();
         System.out.println("PASS K2J selected production ABI/null/monitor/state/identity");
     }
     public static void main(String[] args) throws Exception {

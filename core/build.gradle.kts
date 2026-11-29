@@ -90,8 +90,7 @@ val verifyModuleBoundary by tasks.registering(Exec::class) {
         "--module", "core", "--classpath", sourceSets.main.get().runtimeClasspath.asPath)
 }
 tasks.test {
-    // Legacy bodies read the public sample and compile the real source mutant.
-    inputs.file(rootProject.file("bench/audio/zh-original.wav"))
+    // WAV fixtures are synthetic in memory; other bodies compile real source mutants.
     inputs.files(rootProject.fileTree("android/app/src"))
     dependsOn(verifyModuleBoundary)
     useJUnit()

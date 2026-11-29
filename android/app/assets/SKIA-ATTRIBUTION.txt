@@ -1,0 +1,12 @@
+Skia-derived code retained in libqwen_asr_jni.so (MNN adaptation)
+
+Matrix_CV.cpp, Matrix.h, Rect.h: Copyright 2006 The Android Open Source Project.
+Matrix.h and Rect.h: Copyright © 2018, Alibaba Group Holding Limited; modified by jiangxiaotang on 2018/09/19.
+SkNx.h and SkNx_neon.h: Copyright 2015 Google Inc.; modified by MNN on 2018/09/19.
+
+These files adapt Skia matrix/rectangle and SIMD code in pinned MNN
+(a03b005cf6f888ebf092e4753840f935827f9c36), including MNN types/namespaces,
+API and helper changes, assertion/type adaptations, and MNN NEON selection.
+The full applicable BSD-style terms and disclaimer, including the original
+2011 Google Inc. copyright and non-endorsement term, are in SKIA-LICENSE.txt.
+This index does not assert unmodified vendoring or imply endorsement.

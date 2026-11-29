@@ -6,7 +6,7 @@ class CoreRegressionJUnitTest {
     @Test(timeout = 45000) @Throws(Exception::class)
     fun kotlinJavaAbi() { KotlinMigrationTest.main(none) }
     @Test(timeout = 45000) @Throws(Exception::class)
-    fun waveAndRecordingProtocol() { MinimalApkTest.main(arrayOf("bench/audio/zh-original.wav")) }
+    fun waveAndRecordingProtocol() { MinimalApkTest.main(emptyArray()) }
     @Test(timeout = 45000) @Throws(Exception::class)
     fun recordingRaces() { RecordingRaceTest.main(none) }
     @Test(timeout = 45000) @Throws(Exception::class)

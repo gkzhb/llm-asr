@@ -100,7 +100,7 @@ fault6 SAF/Provider blocked IO、stop-before-delete 及 runner/Binder/grant/系�
 | 原tests入口/参数 | JUnit方法 | 保留契约 |
 |---|---|---|
 | KotlinMigrationTest | kotlinJavaAbi | Kotlin/Java ABI、SAM/default/空值/listener identity |
-| MinimalApkTest（公开sample.wav） | waveAndRecordingProtocol | 波形正负边界、PCM、stop/cancel |
+| MinimalApkTest（内存合成 PCM WAV） | waveAndRecordingProtocol | 波形正负边界、PCM、stop/cancel |
 | RecordingRaceTest | recordingRaces | 确定性录音竞态 |
 | ResultFilesTest | resultFiles | 文件边界/清理 |
 | NativeResponseTest | nativeResponseProtocol | 严格生产协议解析/负例 |

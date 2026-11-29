@@ -75,6 +75,9 @@ dependencies {
     implementation(project(":asr-runtime"))
     testImplementation("junit:junit:4.13.2")
 }
+tasks.matching { it.name.startsWith("validateSigning") || it.name in setOf("packageDebug", "packageDebugAndroidTest") }.configureEach {
+    dependsOn(":app:prepareInputs")
+}
 tasks.configureEach {
     if (name.contains("Release")) {
         doFirst { error("Release test hosts are outside P1-B 2A") }

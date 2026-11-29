@@ -9,10 +9,15 @@ import subprocess
 import tempfile
 import zipfile
 import struct
+import os
+import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 REPORTS=('permissions.txt','badging.txt','signature.txt','manifest-tree.txt','ime-method-tree.txt','native-link-provenance.json')
-work=Path(tempfile.mkdtemp(prefix='apk-binding-',dir=ROOT/'.work/model-review-fixes'))
+sys.path.insert(0, str(ROOT / 'scripts'))
+import app_package_assets as assets
+
+work=Path(tempfile.mkdtemp(prefix='apk-binding-',dir=os.environ.get('APP_APK_TEST_TMP', ROOT/'.work/model-review-fixes')))
 (work/'dist').mkdir();(work/'reports/apk').mkdir(parents=True);(work/'reports/p0').mkdir(parents=True)
 # Self-contained checker inputs: the host suite must also work before the first APK build.
 # No production runtime/security clause is weakened to accommodate these fake reports.
@@ -21,7 +26,9 @@ manifest=(ROOT/'reports/p0/mnn-model-manifest.json').read_bytes()
 apk=work/'dist/qwen-asr-minimal-debug.apk'; reports=work/'reports/apk'
 native=b'synthetic native fixture; never executed'
 (work/'android/app/assets').mkdir(parents=True)
-licenses = {name:(ROOT/'android/app/assets'/name).read_bytes() for name in ('KOTLIN-LICENSE.txt', 'KOTLIN-NOTICES.txt')}
+licenses = {name:(ROOT/'android/app/assets'/name).read_bytes() for name in ('KOTLIN-LICENSE.txt', 'KOTLIN-NOTICES.txt', assets.MIT)}
+model = assets.read_model(ROOT, assets.load_baseline(ROOT))
+
 for name, data in licenses.items(): (work/'android/app/assets'/name).write_bytes(data)
 # Minimal synthetic class/string/type tables exercise ownership, not executable DEX.
 def fixture_dex(include_runtime=True, only_runtime=False):
@@ -49,12 +56,12 @@ dex = fixture_dex()
 with zipfile.ZipFile(apk,'w') as z:
     for name,data in {'classes.dex':dex,'AndroidManifest.xml':b'fixture',
         'res/xml/method.xml':b'fixture','assets/model-manifest.json':manifest,
-        'assets/sample.wav':(ROOT/'bench/audio/zh-original.wav').read_bytes(),
+        'assets/'+assets.MODEL:model,
         'lib/arm64-v8a/libqwen_asr_jni.so':native,
         **{'assets/'+name:data for name,data in licenses.items()}}.items():z.writestr(name,data)
 (reports/'native-link-provenance.json').write_text(json.dumps({'output_sha256':hashlib.sha256(native).hexdigest()}))
 (reports/'permissions.txt').write_text("uses-permission: name='android.permission.RECORD_AUDIO'\n")
-(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='22' versionName='0.22-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
+(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='23' versionName='0.23-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
 (reports/'signature.txt').write_text('Verifies (synthetic fixture, not signature evidence)\n')
 (reports/'manifest-tree.txt').write_text('''  E: application
     E: uses-native-library
@@ -101,8 +108,8 @@ bind();run('bound-fixture',True)
 # Keep report binding valid: each stale version field must fail the actual
 # version oracle independently, not a detached-report or unrelated ZIP check.
 badging=reports/'badging.txt';current_badging=badging.read_text()
-for label, current, stale in [('version-code', "versionCode='22'", "versionCode='21'"),
-                               ('version-name', "versionName='0.22-debug'", "versionName='0.21-debug'")]:
+for label, current, stale in [('version-code', "versionCode='23'", "versionCode='22'"),
+                               ('version-name', "versionName='0.23-debug'", "versionName='0.22-debug'")]:
     assert current_badging.count(current)==1,'unique version fixture'
     badging.write_text(current_badging.replace(current,stale));bind()
     run(label,False,'AssertionError: '+current)
@@ -130,6 +137,21 @@ library_tree.write_text(editor_tree);bind();run('editor-policy-restored',True)
 original=apk.read_bytes()
 # Missing runtime must fail even when report binding is recomputed for that APK.
 with zipfile.ZipFile(apk) as z: entries = {n:z.read(n) for n in z.namelist()}
+model_name = 'assets/' + assets.MODEL
+mit_name = 'assets/' + assets.MIT
+for label, variant, diagnostic in (
+    ('silero-missing', {k:v for k,v in entries.items() if k != model_name}, 'APK Silero model inventory mismatch'),
+    ('silero-wrong-size', entries | {model_name: model[:-1]}, 'APK Silero model size/SHA-256 mismatch'),
+    ('silero-wrong-hash', entries | {model_name: bytes([model[0] ^ 1]) + model[1:]}, 'APK Silero model size/SHA-256 mismatch'),
+    ('silero-extra', entries | {'assets/other.mnn': b'fixture'}, 'APK Silero model inventory mismatch'),
+    ('silero-mit', entries | {mit_name: licenses[assets.MIT][:-1]}, 'APK Silero MIT notice mismatch'),
+    ('raw-weight', entries | {'assets/other.weight': b'fixture'}, 'manifest/package contract assertion'),
+    ('old-sample', entries | {'assets/sample.wav': b'non-PCM sentinel'}, 'APK bundled sample.wav is forbidden'),
+):
+    with zipfile.ZipFile(apk, 'w') as z:
+        for name, data in variant.items(): z.writestr(name, data)
+    bind(); run(label, False, diagnostic)
+apk.write_bytes(original); bind(); run('silero-restored', True)
 with zipfile.ZipFile(apk, 'w') as z:
     for name, data in entries.items():
         z.writestr(name, fixture_dex(False) if name == 'classes.dex' else data)
@@ -157,4 +179,4 @@ for name in REPORTS:
     path=reports/name;original_report=path.read_bytes();path.write_bytes(original_report+b'\nmodified detached report\n')
     run('modified-'+name,False,'APK report hash mismatch');path.write_bytes(original_report)
 (reports/'apk-report-binding.json').unlink();run('missing-binding',False)
-print('PASS archive/report binding rejects stale and every modified report; logs',work.relative_to(ROOT))
+print('PASS archive/report binding rejects stale and every modified report; logs',work)

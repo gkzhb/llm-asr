@@ -9,6 +9,13 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class AppState {
     fun interface Listener { fun onChange() }
+    enum class RecordingObservation { SPEECH, NO_SPEECH, INDETERMINATE }
+    private val observation = AtomicReference<RecordingObservation?>(null)
+    fun recordingObservation(): RecordingObservation? = observation.get()
+    /** Publishes or clears the App's observation; listeners are notified only on a change. */
+    fun setRecordingObservation(value: RecordingObservation?) {
+        if (observation.getAndSet(value) != value) notifyChange()
+    }
     private val resultState = ResultState()
     private val lastStatus = AtomicReference("模型尚未校验，请打开模型管理检查或导入。")
     private val listeners = CopyOnWriteArrayList<WeakReference<Listener>>()

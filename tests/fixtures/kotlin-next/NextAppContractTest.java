@@ -804,6 +804,29 @@ public final class NextAppContractTest {
             } finally {android.content.res.AssetManager.stream=null;delete(dir);}
         }
     }
+    static void trialSampleAbsent()throws Exception {
+        Path dir=Files.createTempDirectory("trial-no-sample-");
+        List<Runnable> jobs=new ArrayList<>(); TaskCoordinator owner=new TaskCoordinator(jobs::add);
+        int[] calls={0};
+        OperationContext ctx=new OperationContext(){
+            public File filesDir(){return dir.toFile();}
+            public File cacheDir(){return dir.toFile();}
+            public InputStream openAsset(String n)throws IOException{
+                check(n.equals("sample.wav"),"only original internal example path");
+                calls[0]++; throw new java.io.FileNotFoundException("fixture-path-private");
+            }
+            public android.content.ContentResolver contentResolver(){throw new AssertionError("must not fall back to file selection");}
+        };
+        AppState state=new AppState(); AppReportWriter reports=new AppReportWriter(ctx);
+        AsrOperation op=new AsrOperation(ctx,owner,null,state,null,null,reports,preparedAccess(dir));
+        try {
+            check(op.startSample("auto")&&owner.isBusy()&&calls[0]==0,"absent sample is worker-only");
+            jobs.remove(0).run();
+            check(calls[0]==1&&!owner.isBusy()&&jobs.isEmpty(),"sample failure drains existing owner");
+            check(reports.failures==1&&reports.cause instanceof IOException&&!reports.cause.getMessage().contains("fixture-path-private")
+                &&state.lastStatus().contains("未包含示例音频")&&state.lastText().isEmpty(),"missing sample is a safe explicit failure, not ASR");
+        } finally {check(!owner.isBusy()&&jobs.isEmpty(),"worker terminal before cleanup");delete(dir);}
+    }
     static void operationSuppression(boolean wave)throws Exception {
         for(int mode=0;mode<4;mode++) {
             IOException primary=mode<2?new IOException("read-sentinel"):null,closing=mode==0?primary:mode==3?null:new IOException("close-sentinel");
@@ -942,6 +965,7 @@ public final class NextAppContractTest {
         if (mode.equals("all") || mode.equals("notification")) controller(true);
         if (mode.equals("all") || mode.equals("graph")) graph();
         if (mode.equals("all") || mode.equals("operation")) operation();
+        if (mode.equals("all") || mode.equals("trial-no-sample")) trialSampleAbsent();
         if (mode.equals("all") || mode.equals("preinput")) preInputAdmission();
         if (mode.equals("all") || mode.equals("resident-owner")) residentOwnerRelease();
         if (mode.equals("all") || mode.equals("variant-paths")) variantSelectedPaths();

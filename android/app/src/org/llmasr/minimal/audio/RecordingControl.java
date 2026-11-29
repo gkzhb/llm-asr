@@ -13,6 +13,7 @@ public final class RecordingControl {
     private boolean cancelled;
     private boolean started;
     private boolean released;
+    private boolean manualStop;
     private boolean committed;
 
     public final synchronized boolean start(@Nullable Runnable startBackend) {
@@ -33,7 +34,12 @@ public final class RecordingControl {
         stopped = true;
         return true;
     }
+    /** Recorder calls only after a successful loop exit; the sample cap takes precedence. */
+    final synchronized void captureEnded(boolean reachedSampleLimit) {
+        manualStop = stopped && !cancelled && !reachedSampleLimit;
+    }
     public final synchronized void captureReleased() { released = true; }
+    public final synchronized boolean manuallyStopped() { return released && manualStop; }
     public final synchronized boolean tryCommitInference() {
         if (cancelled || !released || !started || committed) return false;
         committed = true;

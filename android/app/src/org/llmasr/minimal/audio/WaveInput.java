@@ -21,6 +21,28 @@ public final class WaveInput {
             bytes.write(buffer,0,n);
         }
         byte[] b=bytes.toByteArray();
+        Pcm pcm = parse(b);
+        int data = pcm.offset, size = pcm.size;
+        try (OutputStream out=new FileOutputStream(output)) {
+            out.write("RIFF".getBytes(StandardCharsets.US_ASCII)); le(out,36+size,4);
+            out.write("WAVEfmt ".getBytes(StandardCharsets.US_ASCII)); le(out,16,4);
+            le(out,1,2); le(out,1,2); le(out,16000,4); le(out,32000,4); le(out,2,2); le(out,16,2);
+            out.write("data".getBytes(StandardCharsets.US_ASCII)); le(out,size,4); out.write(b,data,size);
+        }
+        return size/32000.0;
+    }
+
+    /** A bounded, detached PCM copy; the observer never receives the ASR WAV. */
+    public static byte[] pcmForObservation(byte[] wav) throws IOException {
+        Pcm pcm = parse(wav);
+        return java.util.Arrays.copyOfRange(wav, pcm.offset, pcm.offset + pcm.size);
+    }
+    private static final class Pcm {
+        final int offset, size;
+        Pcm(int offset, int size) { this.offset = offset; this.size = size; }
+    }
+    private static Pcm parse(byte[] b) throws IOException {
+        if (b.length > MAX_INPUT) throw new IOException("WAV 文件超过 2 MiB 上限");
         if (b.length<44 || !tag(b,0).equals("RIFF") || !tag(b,8).equals("WAVE") || u32(b,4)!=b.length-8)
             throw new IOException("无效 RIFF/WAVE 文件");
         boolean fmt=false; int data=-1, size=0;
@@ -41,12 +63,6 @@ public final class WaveInput {
         }
         if (p!=b.length || !fmt || data<0 || size<3200 || size>960000 || (size&1)!=0)
             throw new IOException("音频必须为 0.1–30 秒且 WAV 结构完整");
-        try (OutputStream out=new FileOutputStream(output)) {
-            out.write("RIFF".getBytes(StandardCharsets.US_ASCII)); le(out,36+size,4);
-            out.write("WAVEfmt ".getBytes(StandardCharsets.US_ASCII)); le(out,16,4);
-            le(out,1,2); le(out,1,2); le(out,16000,4); le(out,32000,4); le(out,2,2); le(out,16,2);
-            out.write("data".getBytes(StandardCharsets.US_ASCII)); le(out,size,4); out.write(b,data,size);
-        }
-        return size/32000.0;
+        return new Pcm(data, size);
     }
 }

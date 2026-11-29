@@ -1,0 +1,7 @@
+# These five verbatim copyright/notice inputs have their source SHA-256 pinned.
+# Keep byte-preserving checkout and exempt upstream whitespace only on these paths.
+android/app/assets/HALF-LICENSE.txt -text -whitespace
+android/app/assets/NDK-HEADER-SUPPLEMENT.txt -text -whitespace
+android/app/assets/NDK-TOOLCHAIN-NOTICE.txt -text -whitespace
+android/app/assets/OPENCL-KHRONOS-NOTICES.txt -text -whitespace
+android/app/assets/STB-NOTICES.txt -text -whitespace

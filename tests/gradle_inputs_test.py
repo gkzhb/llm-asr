@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,9 @@ from unittest.mock import patch
 from manifest_permission_test import check_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import app_package_assets as assets
+
 spec = importlib.util.spec_from_file_location('gradle_inputs', ROOT / 'scripts/prepare-gradle-inputs.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -23,16 +27,30 @@ class InputTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.baseline = json.loads((ROOT / 'gradle/baseline-inputs.json').read_text())
-        files = set(self.baseline['files']) | {self.baseline['sample']['path']}
+        files = set(self.baseline['files']) | {assets.MODEL_PATH}
         files.add('gradle/baseline-inputs.json')
         self.native = self.root / 'current-native/libqwen_asr_jni.so'
         self.native.parent.mkdir()
-        shutil.copyfile(Path(os.environ.get('NATIVE_TEST_ARTIFACT',
-                        ROOT / self.baseline['native']['path'])), self.native)
+        actual = os.environ.get('NATIVE_TEST_ARTIFACT')
+        if actual:
+            shutil.copyfile(Path(actual), self.native)
+        else:
+            # Unit-only staging fixture. Actual Gradle supplies a rebuilt DSO and
+            # never exercises this fixture-only ELF identity substitution.
+            native = b'authored non-ELF staging fixture'
+            self.native.write_bytes(native)
+            pin = assets.sha(native)
+            self.baseline['native']['sha256'] = pin
+            self.baseline['native_notices']['elf_sha256'] = pin
+            port = patch.object(assets, 'REVIEWED_PHONE_ELF', pin)
+            port.start()
+            self.addCleanup(port.stop)
         for relative in files:
             destination = self.root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / relative, destination)
+        if not actual:
+            (self.root / 'gradle/baseline-inputs.json').write_text(json.dumps(self.baseline))
         # Separate config verifier already has real filesystem/CLI coverage;
         # here mock only that subprocess, not production baseline/staging logic.
         self.subprocess = patch.object(module.subprocess, 'run')
@@ -46,6 +64,8 @@ class InputTests(unittest.TestCase):
         module.stage(self.root, output, self.native)
         self.assertEqual(module.digest(output / 'jniLibs/arm64-v8a/libqwen_asr_jni.so'),
                          self.baseline['native']['sha256'])
+        self.assertEqual((output / 'assets' / assets.MODEL).read_bytes(), assets.read_model(self.root, self.baseline))
+        self.assertFalse((output / 'assets/sample.wav').exists())
         manifest = module.ET.parse(output / 'AndroidManifest.xml').getroot()
         self.assertNotIn('package', manifest.attrib)
         self.assertIsNone(manifest.find('uses-sdk'))
@@ -199,6 +219,62 @@ class InputTests(unittest.TestCase):
             module.stage(self.root, self.root / 'output', self.native)
         self.assertFalse((self.root / 'output').exists())
 
+    def test_silero_prepack_rejections(self):
+        path = self.root / assets.MODEL_PATH
+        fixed = path.read_bytes()
+        for kind, changed, diagnostic in (
+                ('missing', None, 'Missing or unsafe fixed Silero asset'),
+                ('truncated', fixed[:-1], 'Fixed Silero asset size mismatch'),
+                ('corrupt', bytes([fixed[0] ^ 1]) + fixed[1:], 'Fixed Silero asset SHA-256 mismatch')):
+            with self.subTest(kind=kind):
+                if changed is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(changed)
+                output = self.root / ('silero-reject-' + kind)
+                try:
+                    with self.assertRaisesRegex(ValueError, diagnostic):
+                        module.stage(self.root, output, self.native)
+                    self.assertFalse(output.exists())
+                    self.command.assert_not_called()
+                finally:
+                    path.write_bytes(fixed)
+        path.unlink()
+        path.symlink_to(ROOT / assets.MODEL_PATH)
+        with self.assertRaisesRegex(ValueError, 'Missing or unsafe fixed Silero asset'):
+            module.stage(self.root, self.root / 'reject-symlink-model', self.native)
+        self.assertFalse((self.root / 'reject-symlink-model').exists())
+        self.command.assert_not_called()
+
+    def test_native_notice_missing_or_wrong_elf_blocks_before_output(self):
+        pin_path = self.root / 'gradle/baseline-inputs.json'
+        for notice, message in ((None, 'not adopted'),
+                                (dict(self.baseline['native_notices'], elf_sha256='1' * 64), 'ELF identity mismatch')):
+            with self.subTest(notice=message):
+                pin_path.write_text(json.dumps(dict(self.baseline, native_notices=notice)))
+                output = self.root / 'notice-reject'
+                with self.assertRaisesRegex(ValueError, message):
+                    module.stage(self.root, output, self.native)
+                self.assertFalse(output.exists())
+                self.command.assert_not_called()
+
+    def test_missing_or_corrupt_exact_notice_blocks_before_output(self):
+        path = self.root / 'android/app/assets/NDK-JNI-HEADER-NOTICE.txt'
+        for change in ('missing', 'corrupt'):
+            with self.subTest(change=change):
+                data = path.read_bytes()
+                if change == 'missing':
+                    path.unlink()
+                else:
+                    path.write_bytes(data + b'drift')
+                try:
+                    with self.assertRaisesRegex(ValueError, 'App native NOTICE bytes mismatch'):
+                        module.stage(self.root, self.root / 'reject-notice', self.native)
+                    self.assertFalse((self.root / 'reject-notice').exists())
+                    self.command.assert_not_called()
+                finally:
+                    path.write_bytes(data)
+
     def test_native_drift_rejected_before_output(self):
         self.native.write_bytes(b'wrong')
         with self.assertRaisesRegex(ValueError, 'artifact hash mismatch'):
@@ -221,7 +297,7 @@ class InputTests(unittest.TestCase):
     def test_stale_asset_rejected(self):
         output = self.root / 'output'
         (output / 'assets').mkdir(parents=True)
-        (output / 'assets/private.txt').write_text('fixture')
+        (output / 'assets/sample.wav').write_text('stale sentinel, not audio')
         with self.assertRaisesRegex(ValueError, 'stale generated asset'):
             module.stage(self.root, output, self.native)
 
@@ -265,6 +341,11 @@ class FloatingOwnerStageTests(unittest.TestCase):
                     'sample': {'path': 'bench/audio/fixture.wav', 'sha256': hashlib.sha256(sample.read_bytes()).hexdigest()}}
         (self.root / 'gradle/baseline-inputs.json').write_text(json.dumps(baseline))
         self.call = patch.object(module.subprocess, 'run'); self.command = self.call.start(); self.addCleanup(self.call.stop)
+        # This older owner-only fixture proves source inventory, not v23 eligibility.
+        for method in ('validate_notice_pins', 'read_model'):
+            port = patch.object(assets, method)
+            port.start()
+            self.addCleanup(port.stop)
 
     def test_actual_validator_positive_and_new_owner_negatives(self):
         module.validate(self.root, self.native)

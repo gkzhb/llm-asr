@@ -38,7 +38,9 @@ public final class MainActivity extends Activity {
     private int wavePending;
     private Uri waveDeferred;
     private boolean waveInvalid;
-    private Button stopRecording, cancelRecording, exportTXT, microphonePermission;
+    private Button stopRecording, cancelRecording, exportTXT, microphonePermission, observeVad;
+    private TextView vadResult;
+    private boolean observeRecording;
     private final ArrayList<Button> buttons=new ArrayList<>();
     private TextView status, result, modelSummary, exportStatus, globalTask, globalExportStatus;
     private Spinner language;
@@ -70,7 +72,7 @@ public final class MainActivity extends Activity {
         navigation(home,"输入法",() -> requestPage(Page.IME_SETTINGS));
         navigation(home,"日志",this::openLogs);
         navigation(home,"推理设置",() -> requestPage(Page.INFERENCE_SETTINGS));
-        disclosure(home,"使用说明","本应用不联网；模型与推理共享内存实例。CPU 推理需要较多内存，存储空间不是 RAM。无 VAD，静音可能产生幻觉。系统可能在离开后结束进程，不保证后台持续运行。");
+        disclosure(home,"使用说明","本应用不联网；模型与推理共享内存实例。CPU 推理需要较多内存，存储空间不是 RAM。静音也会转写，可能产生幻觉。录音后可开启离线语音观察，仅供参考。系统可能在离开后结束进程，不保证后台持续运行。");
         buildTranscribe(); buildImeSettings(); buildInferenceSettings();
         if(state!=null) {
             String saved=state.getString("language");
@@ -107,13 +109,18 @@ public final class MainActivity extends Activity {
         language=new Spinner(this); language.setMinimumHeight(dp(48)); language.setContentDescription("转写语言");
         language.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"中文","英语","自动"}));
         transcriptionPage.addView(language);
+        observeVad=navigation(transcriptionPage,"离线语音观察（仅诊断）：关闭",() -> {
+            if(!canTranscribe())return;
+            observeRecording=!observeRecording; updateVad();
+        });
+        buttons.add(observeVad);
+        vadResult=text(transcriptionPage,"",16);
         addButton(transcriptionPage,"录音",this::requestRecording);
         stopRecording=navigation(transcriptionPage,"停止并转写",() -> { RecordingControl r=graph.asrOperation().recording(); if(r!=null)r.stop(); });
         cancelRecording=navigation(transcriptionPage,"丢弃录音",() -> {
             RecordingControl r=graph.asrOperation().recording(); if(r!=null) reportCancellation(r.cancel()); refresh();
         });
         addButton(transcriptionPage,"选文件",() -> guardCapture(this::chooseWave));
-        addButton(transcriptionPage,"示例",() -> { if(canTranscribe())graph.asrOperation().startSample(selectedLanguage()); });
         status=text(transcriptionPage,"",16);
         result=text(transcriptionPage,"",20); result.setTextIsSelectable(true);
         addButton(transcriptionPage,"复制",() -> {
@@ -258,7 +265,7 @@ public final class MainActivity extends Activity {
         boolean busy=graph.coordinator().isBusy(); RecordingControl r=graph.asrOperation().recording();
         ModelManagementState.Snapshot importing=graph.modelManagement().importSnapshot();
         org.llmasr.minimal.modelmanagement.ModelOperationControl.Operation modelOp=graph.modelManagement().opControl().peekActive();
-        String active=r!=null && !r.committed() ? r.cancelled()?"正在取消录音，等待麦克风释放":"录音中 · 最长30秒"
+        String active=r!=null && !r.committed() ? r.cancelled()?"录音已取消，等待任务收尾":r.released()?"录音已结束，正在处理":"录音中 · 最长30秒"
             : modelOp!=null?"模型处理中" : busy?"任务处理中，任务继续":"";
         ModelManagementState.Snapshot modelState=graph.modelManagement().state().current();
         String modelNotice=modelState.phase==ModelManagementState.Phase.FAILED || modelState.cleanupOutcome==ModelManagementState.Outcome.FAILED
@@ -269,6 +276,7 @@ public final class MainActivity extends Activity {
         modelSummary.setText("模型："+modelName+" · "+ModelUiText.readiness(graph.readiness().state()));
         microphonePermission.setText(permitted()?"已授权":"授权麦克风");
         status.setText(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():s.lastStatus()); result.setText(s.lastText()); setBusy(busy);
+        updateVad();
         org.llmasr.minimal.model.InferenceBackend.Selection selection=graph.modelAccess().backendSelection();
         backendStatus.setText("当前选择："+selection.backend.id+(selection.persistenceUncertain?"；"+graph.modelAccess().settingsStatus():selection.warning?"；设置读取无效，已安全使用 CPU，未改写存储。":"")
             +"\n"+ModelUiText.residency(graph.modelAccess().residentSnapshot())
@@ -281,6 +289,17 @@ public final class MainActivity extends Activity {
             exportTXT.setEnabled(foreground && page==Page.TRANSCRIBE && !s.lastText().isEmpty() && !exportState.busy());
             exportStatus.setText(TextExportController.statusText(exportState));
             appStateListener.whileExportBusy(foreground && exportState.busy());
+        }
+    }
+    private void updateVad() {
+        String label="离线语音观察（仅诊断）："+(observeRecording?"开启":"关闭");
+        observeVad.setText(label); observeVad.setContentDescription(label);
+        AppState.RecordingObservation value=observeRecording?graph.appState().recordingObservation():null;
+        vadResult.setVisibility(value==null?View.GONE:View.VISIBLE);
+        if(value!=null) {
+            String verdict=value==AppState.RecordingObservation.SPEECH?"检测到语音":
+                value==AppState.RecordingObservation.NO_SPEECH?"未检测到语音":"无法判断";
+            vadResult.setText("最近一次手动停录 · "+verdict+"（不影响转写）");
         }
     }
     private void setBusy(boolean value) {
@@ -297,7 +316,8 @@ public final class MainActivity extends Activity {
         if(!graph.readiness().snapshot().ready()) {
             graph.appState().setLastStatus("模型未准备，请返回首页→模型，校验或恢复证明。"); return;
         }
-        graph.asrOperation().startRecording(selectedLanguage());
+        if(observeRecording)graph.startObservedRecording(selectedLanguage());
+        else graph.asrOperation().startRecording(selectedLanguage());
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants) {
         super.onRequestPermissionsResult(request,permissions,grants);

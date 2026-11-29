@@ -19,13 +19,14 @@ EXPECTED = {
     'enginePoisonedNative': '()Z',
     'transcribe': '(' + STRING * 4 + ')[B',
     'transcribeWithListener': '(' + STRING * 4 + LISTENER + ')[B',
+    'observeSileroNative': '([B[BLorg/llmasr/minimal/audio/RecordingControl;)I',
 }
 
 def declarations(text):
     result = {}
-    returns = {'byte[]': '[B', 'double': 'D', 'void': 'V', 'boolean': 'Z'}
+    returns = {'byte[]': '[B', 'double': 'D', 'void': 'V', 'boolean': 'Z', 'int': 'I'}
     for returned, method, descriptor in re.findall(
-            r'private static native (byte\[\]|double|void|boolean) (\w+)\([^\n]*\);\s+descriptor: (\S+)', text):
+            r'private static native (byte\[\]|double|void|boolean|int) (\w+)\([^\n]*\);\s+descriptor: (\S+)', text):
         if method in result:
             raise AssertionError('overloaded/duplicate native method')
         if not descriptor.endswith(')' + returns[returned]):

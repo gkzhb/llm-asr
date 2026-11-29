@@ -281,6 +281,9 @@ def run(inventory, directory, jobs):
     validate_inventory(inventory)
     if jobs not in (1, 2):
         raise ValueError('host concurrency must be 1 or 2')
+    requested_jobs = jobs
+    # The enclosing cabinet may pin all children to a single CPU.
+    jobs = min(requested_jobs, len(os.sched_getaffinity(0)))
     if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
         raise RuntimeError('Linux child subreaper unavailable')
     directory.mkdir(parents=True, exist_ok=False)
@@ -333,7 +336,8 @@ def run(inventory, directory, jobs):
     finally:
         for number, handler in previous.items():
             signal.signal(number, handler)
-    summary = {'exit': code, 'reason': reason, 'jobs': jobs, 'elapsed_seconds': time.monotonic() - origin,
+    summary = {'exit': code, 'reason': reason, 'jobs': jobs, 'requested_jobs': requested_jobs,
+               'elapsed_seconds': time.monotonic() - origin,
                'peak_sampled_tree_rss_kib': peak_rss, 'sample_interval_seconds': 0.05,
                'inventory_count': len(inventory), 'completed_count': len(results),
                'all_owned_exited': True, 'stages': results}

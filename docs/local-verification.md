@@ -1,5 +1,13 @@
 # P1-A 本地分层验证契约
 
+## llm-asr-75d App 录音后语音观察（编译候选，不打包）
+
+主 App 转写页的“离线语音观察（仅诊断）”每次创建页面实例默认关闭。只观察手动停录且麦克风已释放的 App 录音；自动达到 30 秒上限不观察。取消与既有提交门仲裁；若取消先赢，不发观察或转写结果，等待同一 worker 实际清理。观察三态不改变转写决策：仍将完整原始 WAV 交给原 ASR 校验和转写（无效 WAV 由原校验拒绝）。文件、示例、输入法和权限路径不变。0.5 是诊断阈值，不是门控或质量声明。
+
+模型仅接受 App 资产名 `silero-vad-v63-direct.mnn`、1,255,144 字节、SHA-256 `a2bb05b566c4a3e1690d0d629b062a4625a0b02e05ad1838e669ef885454d01f` 的固定 Silero v6.3 直转 MNN 模型；缺失、错误或可恢复异常显示“无法判断”，不回退其他模型或从用户路径加载。v23 / 0.23-debug 仅准备请求人本人试装；新包不带示例 WAV、转写页没有示例入口，普通录音、外部文件和 IME 路径不变。生产入口从忽略路径 `.work/app-package-inputs/silero-vad-v63-direct.mnn` 读取精确模型；资产和 MIT/组件 notice 由代码与 baseline 双重限定，拒绝其他权重、旧示例及未复核的原生 NOTICE/ELF；目前只接受获定点复核的 ELF `2e55502c…`，实际重链不匹配时保留 map/rsp/driver plan 并在打包前停。旧包不是此候选，MR2 私测决定不移用。
+
+本地隔离宿主 red/green、真实 SDK 35 Kotlin/Java 编译及 arm64/API29 JNI 单 DSO 重链入口见 `.work/75d-app-vad-contract/commands.txt` 和 `.work/75d-app-vad-integration/`，它们是原始接入阶段证据。无样本 v23 预备证据路径为 `.work/75d-app-vad-package-prep/`。检查 fixtures 用内存合成 PCM，不访问旧媒体；针对源码/资产准入、静态 ZIP 的测试不等于 AGP 全构建、手机上的模型或 ASR。归因接受、当前 ELF 正式 pin、fresh review 和另授一次完整构建前不生成或签发 APK。
+
 ## clq source-lock / canonical configure-only 身份门槛
 
 本阶段精确采纳 source-lock `156c7ef3…`，使用正式 `scripts/prepare-native-sources.py --output .work/clq-native/sources` 与 `--check` 从固定缓存重新准备，核完整 MNN `6ea2fd5d…`/KleidiAI、9037文件及18已审成员；不是复制 bootstrap 准备结果。随后 `.work/clq-native/canonical-build` 只做原生产 CMake clause 配置、FileAPI/compile_commands 和必要 JNI header/object，派生真实 `(target,source,language)` 双射与有序 argv/outputID/完整输入闭包提案。main object-inventory/baseline 尚未采纳，因此 approved-root pin 拒绝属已知后置门槛；不伪称全部 validator/object compile 或最终 native/APK 通过。

@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from dex_class_inventory import defined_classes
+import app_package_assets as package_assets
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -60,6 +61,8 @@ def check_identity(apk, baseline, reports):
         raise ValueError('Signing identity mismatch')
     with zipfile.ZipFile(apk) as archive:
         names = archive.namelist()
+        if len(set(names)) != len(names):
+            raise ValueError("Duplicate ZIP entries")
         dex_files = [n for n in names if re.fullmatch(r'classes(?:\d+)?\.dex', n)]
         if not dex_files:
             raise ValueError('DEX missing')
@@ -81,13 +84,14 @@ def check_identity(apk, baseline, reports):
             raise ValueError('AGP changed the frozen native payload')
         expected_assets = {relative.removeprefix('android/app/')
                            for relative in baseline['files'] if relative.startswith('android/app/assets/')}
-        expected_assets.update(['assets/model-manifest.json', 'assets/sample.wav'])
+        package_assets.check_silero_archive(archive)
+        expected_assets.update(['assets/model-manifest.json', 'assets/' + package_assets.MODEL])
         actual_assets = {name for name in names if name.startswith('assets/') and not name.endswith('/')}
         if actual_assets != expected_assets:
             raise ValueError('APK asset inventory mismatch')
         for name in expected_assets:
-            if name == 'assets/sample.wav':
-                expected = baseline['sample']['sha256']
+            if name == 'assets/' + package_assets.MODEL:
+                expected = package_assets.MODEL_SHA256
             elif name == 'assets/model-manifest.json':
                 expected = baseline['files']['reports/p0/mnn-model-manifest.json']
             else:
@@ -241,6 +245,8 @@ def verify(apk_dir, report_dir, native_build):
     native_verify = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(native_verify)
     native_result = native_verify.verify(native_build.absolute(), approved_native_source())
+    package_assets.validate_notice_pins(ROOT, baseline)
+    package_assets.read_model(ROOT, baseline)
     apks = sorted(apk_dir.glob('*.apk'))
     if len(apks) != 1:
         raise ValueError('Expected exactly one AGP APK, got ' + str(apks))
@@ -308,17 +314,19 @@ def verify(apk_dir, report_dir, native_build):
         shutil.copyfile(destination / 'apk-report-binding.json', report / 'apk-report-binding.json')
         shutil.copyfile(destination / 'native-link-provenance.json', report / 'native-link-provenance.json')
     shutil.copyfile(native_build / 'artifact/verification.json', report / 'native-verification.json')
+    for name in ('native-link.rsp', 'native-link.map', 'native-link-driver.txt'):
+        shutil.copyfile(native_build / 'artifact' / name, report / name)
     fingerprints = collect_build_inputs(ROOT)
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.22-debug', 'version_code': 22,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.23-debug', 'version_code': 23,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,
         'external_inputs': {
             str((native_build / 'artifact/libqwen_asr_jni.so').relative_to(ROOT)): native_result['native_sha256'],
-            baseline['sample']['path']: sha(ROOT / baseline['sample']['path']),
+            package_assets.MODEL_PATH: sha(ROOT / package_assets.MODEL_PATH),
             'models/mnn-16/config.json': sha(ROOT / 'models/mnn-16/config.json'),
             'models/mnn-16/llm_config.json': sha(ROOT / 'models/mnn-16/llm_config.json'),
         },

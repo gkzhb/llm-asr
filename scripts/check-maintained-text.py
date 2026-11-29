@@ -58,6 +58,8 @@ INVENTORY = (
     'tests/model_android_source_test.py',
     'tests/apk_report_binding_test.py',
     'scripts/check-minimal-apk.py',
+    'scripts/app_package_assets.py',
+    'native/apk/silero_observation.h',
     'scripts/nix-env.sh',
     'scripts/verify-gradle.sh',
     'scripts/verify-local.sh',

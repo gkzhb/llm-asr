@@ -343,6 +343,10 @@ def verify(root, output):
         apk, metadata_sha = select_apk(root / directory, PACKAGES[label], 'debugAndroidTest' if label == 'test' else 'debug')
         packages[label] = inspect_apk(apk, tools, report, label)
         packages[label]['metadata_sha256'] = metadata_sha
+    import app_package_assets
+    product_apk, _ = select_apk(root / directories['product'], PACKAGES['product'], 'debug')
+    with zipfile.ZipFile(product_apk) as archive:
+        app_package_assets.check_silero_archive(archive)
     certificate = json.loads((root / 'gradle/baseline-inputs.json').read_text())['signing_certificate_sha256']
     check_packages(packages, certificate)
     junit = junit_result(root / 'android/test-host/build/test-results/testDebugUnitTest/TEST-org.llmasr.minimal.testhost.FixtureContractTest.xml')

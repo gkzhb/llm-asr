@@ -1,20 +1,36 @@
 MNN: Copyright (c) Alibaba, Inc. and its affiliates. Apache License 2.0.
 Source: https://github.com/alibaba/MNN
 Pinned commit: a03b005cf6f888ebf092e4753840f935827f9c36
-Local modifications: patches/mnn-p0.patch, patches/mnn-whisper-periodic-hann.patch,
-and ASR audio boundary position-count correction (see project patches/).
-License text included as MNN-LICENSE.txt. See project source for exact changes.
+Local modifications: mnn-p0, mnn-whisper-periodic-hann, mnn-asr-boundary-positions,
+mnn-asr-primary-runtime, mnn-asr-opencl-isolation and mnn-asr-request-cleanup.
+See the exact project patches and locks. License: MNN-LICENSE.txt.
+Native library: lib/arm64-v8a/libqwen_asr_jni.so (the App's combined MNN/ASR/VAD library).
+FlatBuffers, half and TensorFlow contributions: FLATBUFFERS-LICENSE.txt,
+HALF-LICENSE.txt and TENSORFLOW-LICENSE.txt.
+Skia/AOSP adaptations: SKIA-ATTRIBUTION.txt and SKIA-LICENSE.txt.
+KleidiAI v1.16.0, Arm Limited and/or its affiliates (2024–2025) and contributors:
+KLEIDIAI-LICENSE.txt. STB image decode/write: STB-NOTICES.txt.
+Khronos OpenCL header and C++ wrapper terms: OPENCL-KHRONOS-NOTICES.txt.
+Qualcomm OpenCL recording interface use refers to system driver ABIs; this app
+includes neither the Qualcomm header text nor a Qualcomm driver. Khronos terms
+do not grant rights to Qualcomm materials.
+Android NDK r28c static runtime and CRT: NDK-SYSROOT-NOTICE.txt and
+NDK-TOOLCHAIN-NOTICE.txt (includes libunwind modern license and legacy notices).
+Relevant header notices: NDK-HEADER-SUPPLEMENT.txt and NDK-JNI-HEADER-NOTICE.txt.
+
+Silero VAD v6.3: Copyright (c) 2020-present Silero Team. MIT license.
+Source: https://github.com/snakers4/silero-vad/tree/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01
+Bundled fixed 16 kHz MNN conversion: silero-vad-v63-direct.mnn.
+SHA-256: a2bb05b566c4a3e1690d0d629b062a4625a0b02e05ad1838e669ef885454d01f
+Upstream license text included as SILERO-VAD-MIT.txt. Observation does not gate ASR.
 
 Qwen3-ASR-0.6B model: Qwen team, Apache License 2.0 as declared in official model card.
 Weights are NOT included in this APK. Model import is pinned to project SHA-256 manifest.
 Model revision: 4ce9cc728b473a5aedbe7b6e1ea45646316824dc
 Source: https://modelscope.cn/models/Qwen/Qwen3-ASR-0.6B
 
-Bundled public Chinese WAV is the official Qwen3-ASR inference example, used for
-local engineering testing; no independent audio redistribution license is asserted.
-Source: https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-ASR-Repo/asr_zh.wav
-SHA-256: 46dbc998c9d1d48111267c40741dd3200f2e5bcf4075f8c4c97f4451160dce50
-This debug APK is a local testing artifact, not cleared for store distribution.
+App debug version 0.23-debug is scoped to the requester's personal phone test;
+no public distribution claim. This edition does not include the example WAV.
 
 Kotlin standard library 2.0.21 and JetBrains JVM annotations: JetBrains and respective authors.
 Source: https://github.com/JetBrains/kotlin

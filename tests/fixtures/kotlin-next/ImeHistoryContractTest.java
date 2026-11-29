@@ -172,12 +172,28 @@ public final class ImeHistoryContractTest {
         try(NextAppContractTest.FirstUse f=new NextAppContractTest.FirstUse()) {
             CountDownLatch captured=new CountDownLatch(1),captureRelease=new CountDownLatch(1),loaded=new CountDownLatch(1),loadRelease=new CountDownLatch(1);
             AtomicReference<Throwable> fixtureFailure=new AtomicReference<>();
+            int startsBefore=org.llmasr.minimal.audio.ForegroundRecorder.starts;
+            int[] startsAtLoad={0};
             org.llmasr.minimal.audio.ForegroundRecorder.afterStart=()->{captured.countDown();try{await(captureRelease);}catch(Throwable t){fixtureFailure.set(t);throw new AssertionError(t);}};
-            f.onLoad=()->{loaded.countDown();try{await(loadRelease);}catch(Throwable t){fixtureFailure.set(t);throw new AssertionError(t);}};
+            f.onLoad=()->{
+                startsAtLoad[0]=org.llmasr.minimal.audio.ForegroundRecorder.starts-startsBefore;
+                loaded.countDown();try{await(loadRelease);}catch(Throwable t){fixtureFailure.set(t);throw new AssertionError(t);}
+            };
             try {
                 f.click();f.threaded();long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
-                while(loaded.getCount()!=0&&System.nanoTime()<deadline){android.os.Handler.drain();loaded.await(5,TimeUnit.MILLISECONDS);}
-                check(captured.getCount()==0&&loaded.getCount()==0&&f.loads[0]==1&&f.captures[0]==1,"real backend actual start overlaps sole native loading");
+                // The real gate acknowledges hardware start before the fake recorder's afterStart hook.
+                // Either hook may arrive first; leave both release latches closed while observing them.
+                while(loaded.getCount()!=0||captured.getCount()!=0){
+                    long remaining=deadline-System.nanoTime();if(remaining<=0)break;
+                    android.os.Handler.drain();
+                    remaining=deadline-System.nanoTime();if(remaining<=0)break;
+                    CountDownLatch pending=loaded.getCount()!=0?loaded:captured;
+                    pending.await(Math.min(remaining,TimeUnit.MILLISECONDS.toNanos(5)),TimeUnit.NANOSECONDS);
+                }
+                check(loaded.await(0,TimeUnit.NANOSECONDS),"real backend native load hook did not enter");
+                check(captured.await(0,TimeUnit.NANOSECONDS),"real backend capture hook did not enter");
+                check(startsAtLoad[0]==1,"real backend requires exactly one hardware start before load: "+startsAtLoad[0]);
+                check(f.loads[0]==1&&f.captures[0]==1,"real backend overlapping loads="+f.loads[0]+" captures="+f.captures[0]);
                 f.controller.stop();captureRelease.countDown();
                 check(f.owner.isBusy()&&!f.owner.submit(()->{}),"real backend early stop cannot release loading owner");
                 loadRelease.countDown();f.pumpJoin();

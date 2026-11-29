@@ -14,6 +14,11 @@ val nativeSources = rootProject.extra["approvedNativeSource"] as org.gradle.api.
 @Suppress("UNCHECKED_CAST")
 val approvedDebugKeyFile = rootProject.extra["approvedDebugKeyFile"] as org.gradle.api.provider.Provider<java.io.File>
 val nativeBuild = layout.buildDirectory.dir("native-debug")
+val verifyPackageInputs by tasks.registering(Exec::class) {
+    description = "Require the fixed Silero asset and reviewed ELF-bound native notices before signing"
+    workingDir(rootProject.projectDir)
+    commandLine("python3", rootProject.file("scripts/app_package_assets.py"))
+}
 val buildNativeArtifact by tasks.registering(Exec::class) {
     description = "Build pinned explicit MNN OBJECT/JNI artifact and recheck source/config/ELF identity"
     workingDir(rootProject.projectDir)
@@ -29,12 +34,13 @@ val buildNativeArtifact by tasks.registering(Exec::class) {
 }
 val prepareInputs by tasks.registering(Exec::class) {
     description = "Stage verified public assets/current native artifact and identity-preserving manifest"
-    dependsOn(buildNativeArtifact)
+    dependsOn(verifyPackageInputs, buildNativeArtifact)
     workingDir(rootProject.projectDir)
     inputs.files(rootProject.file("gradle/baseline-inputs.json"),
-        rootProject.file("scripts/prepare-gradle-inputs.py"), file("AndroidManifest.xml"),
+        rootProject.file("scripts/prepare-gradle-inputs.py"),
+        rootProject.file("scripts/app_package_assets.py"),
+        rootProject.file(".work/app-package-inputs/silero-vad-v63-direct.mnn"), file("AndroidManifest.xml"),
         rootProject.file("reports/p0/mnn-model-manifest.json"),
-        rootProject.file("bench/audio/zh-original.wav"),
         nativeBuild.map { it.file("artifact/libqwen_asr_jni.so") })
     inputs.dir("assets")
     inputs.dir("src")
@@ -58,8 +64,8 @@ android {
         applicationId = "org.llmasr.minimal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.22-debug"
+        versionCode = 23
+        versionName = "0.23-debug"
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets.named("main") {
@@ -118,6 +124,10 @@ tasks.withType<JavaCompile>().configureEach {
     }
 }
 tasks.named("preBuild") { dependsOn(prepareInputs) }
+buildNativeArtifact.configure { mustRunAfter(verifyPackageInputs) }
+tasks.matching { it.name == "validateSigningDebug" || it.name == "packageDebug" }.configureEach {
+    dependsOn(prepareInputs)
+}
 tasks.withType<KotlinCompile>().configureEach {
     // Android's Java source root is also added to the Kotlin task by AGP.
     // Source-set exclusion alone doesn't constrain that task-level collection.

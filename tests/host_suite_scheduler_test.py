@@ -124,7 +124,10 @@ class LifecycleFaultContract(unittest.TestCase):
             output = directory / 'schedule'
             report = {'fault': fault, 'emergency_cleanup_started': False, 'lease_released': False}
             try:
-                with mock.patch.object(scheduler.subprocess, 'Popen', side_effect=launch), \
+                # These synthetic faults must exercise two cleanup slots even
+                # inside the production single-CPU cabinet.
+                with mock.patch.object(scheduler.os, 'sched_getaffinity', return_value={0, 1}), \
+                     mock.patch.object(scheduler.subprocess, 'Popen', side_effect=launch), \
                      mock.patch.object(scheduler, 'process_table', side_effect=observation), \
                      mock.patch.object(scheduler, 'observe', side_effect=observe), \
                      mock.patch.object(scheduler, 'print', side_effect=announce, create=True), \
@@ -239,7 +242,8 @@ class LifecycleFaultContract(unittest.TestCase):
                     other.returncode = 0
                 return pid, 7 << 8
 
-            with mock.patch.object(scheduler, 'start_stage', side_effect=start), \
+            with mock.patch.object(scheduler.os, 'sched_getaffinity', return_value={0, 1}), \
+                 mock.patch.object(scheduler, 'start_stage', side_effect=start), \
                  mock.patch.object(scheduler, 'observe', side_effect=observe), \
                  mock.patch.object(scheduler.os, 'waitpid', side_effect=wait):
                 code = scheduler.run(inventory, base / 'schedule', 2)
@@ -385,13 +389,20 @@ class SchedulerContract(unittest.TestCase):
         argv += ['tree'] + (['parent-exit'] if parent_exit else []) if tree else ['sleep', str(delay), str(code)]
         return {'label': label, 'evidence': str(out), 'timeout': timeout, 'argv': argv}
 
-    def launch(self, items, jobs=2):
+    def launch(self, items, jobs=2, *, affinity=None, two_slot_fault_fixture=False):
         manifest = self.directory / 'manifest.json'
         manifest.write_text(json.dumps(items))
         output = self.directory / 'schedule'
-        command = [sys.executable, '-O' if not __debug__ else '-B', str(ROOT / 'scripts/host-suite-scheduler.py'),
-                   '--manifest', str(manifest), '--jobs', str(jobs), '--evidence-dir', str(output)]
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        command = [sys.executable, '-O' if not __debug__ else '-B']
+        script = str(ROOT / 'scripts/host-suite-scheduler.py')
+        if two_slot_fault_fixture:
+            # Keep the real subprocess/cleanup faults on two slots, without
+            # expanding the cabinet affinity or masking the real-cap tests.
+            command += ['-c', 'import os,runpy,sys; os.sched_getaffinity=lambda _: {0,1}; '
+                        'sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name="__main__")']
+        command += [script, '--manifest', str(manifest), '--jobs', str(jobs), '--evidence-dir', str(output)]
+        pin = None if affinity is None else lambda: os.sched_setaffinity(0, affinity)
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=pin)
         self.processes.append(process)
         return process, output
 
@@ -417,8 +428,12 @@ class SchedulerContract(unittest.TestCase):
         self.assertEqual(result['inventory_count'], 4)
         self.assertEqual(result['completed_count'], 4)
         stages = {s['label']: s for s in result['stages']}
-        self.assertLess(stages['b']['start_seconds'], stages['a']['end_seconds'])
-        self.assertGreaterEqual(stages['c']['start_seconds'], min(stages[x]['end_seconds'] for x in ('a', 'b')))
+        if len(os.sched_getaffinity(0)) >= 2:
+            self.assertLess(stages['b']['start_seconds'], stages['a']['end_seconds'])
+            self.assertGreaterEqual(stages['c']['start_seconds'], min(stages[x]['end_seconds'] for x in ('a', 'b')))
+        else:
+            self.assertGreaterEqual(stages['b']['start_seconds'], stages['a']['end_seconds'])
+            self.assertGreaterEqual(stages['c']['start_seconds'], stages['b']['end_seconds'])
         self.assertEqual(len({s['evidence'] for s in result['stages']}), 4)
         self.assertIn(b'HOST_STAGE_START', stdout)
         self.assertIn(b'HOST_STAGE_END', stdout)
@@ -431,8 +446,19 @@ class SchedulerContract(unittest.TestCase):
         a, b = result['stages']
         self.assertGreaterEqual(b['start_seconds'], a['end_seconds'])
 
+    def test_requested_workers_respect_one_cpu(self):
+        cpu = {min(os.sched_getaffinity(0))}
+        process, output = self.launch([self.item('a', .4), self.item('b', .4)], jobs=2, affinity=cpu)
+        result, _ = self.finish(process, output, 0)
+        self.assertEqual(result['completed_count'], 2)
+        stages = {stage['label']: stage for stage in result['stages']}
+        self.assertGreaterEqual(stages['b']['start_seconds'], stages['a']['end_seconds'], 'AFFINITY_WORKER_CAP')
+        self.assertEqual(result['jobs'], 1)
+        self.assertEqual(result['requested_jobs'], 2)
+
     def test_first_failure_cancels_nested_session_and_stops_queue(self):
-        process, output = self.launch([self.item('tree', tree=True), self.item('bad', .5, 7), self.item('never')])
+        process, output = self.launch([self.item('tree', tree=True), self.item('bad', .5, 7), self.item('never')],
+                                      two_slot_fault_fixture=True)
         result, _ = self.finish(process, output, 7)
         self.assertEqual(result['reason'], 'first-failure')
         self.assertEqual(result['completed_count'], 2)
@@ -443,7 +469,7 @@ class SchedulerContract(unittest.TestCase):
     def test_launch_failure_cleans_already_running_tree(self):
         items = [self.item('tree', tree=True), self.item('missing')]
         items[1]['argv'] = ['/definitely-absent-host-suite-tool']
-        process, output = self.launch(items)
+        process, output = self.launch(items, two_slot_fault_fixture=True)
         stdout, stderr = process.communicate(timeout=15)
         self.assertNotEqual(process.returncode, 0)
         self.assertIn(b'FileNotFoundError', stderr)
@@ -461,7 +487,8 @@ class SchedulerContract(unittest.TestCase):
         self.assertEqual(result['reason'], 'timeout-tree')
 
     def test_signal_cancels_all_owned_trees(self):
-        process, output = self.launch([self.item('tree', tree=True), self.item('other', tree=True)])
+        process, output = self.launch([self.item('tree', tree=True), self.item('other', tree=True)],
+                                      two_slot_fault_fixture=True)
         deadline = time.monotonic() + 5
         while not all((self.directory / (x + '-suite/ready')).exists() for x in ('tree', 'other')):
             self.assertLess(time.monotonic(), deadline, 'workers did not start')

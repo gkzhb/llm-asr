@@ -32,6 +32,30 @@ public final class WaveInput {
         return size/32000.0;
     }
 
+    public enum Observation {
+        SPEECH("检测到语音"), NO_SPEECH("未检测到语音"), INDETERMINATE("无法判断");
+        public final String label;
+        Observation(String label) { this.label = label; }
+    }
+    @FunctionalInterface public interface Observer {
+        Observation observe(byte[] pcm16le, RecordingControl control) throws IOException;
+    }
+
+    /** Called by the recording owner after capture returns, before the original inference gate. */
+    public static Observation observeRecording(byte[] wav, RecordingControl control, Observer observer) {
+        if (observer == null || !control.manuallyStopped() || control.cancelled()) return null;
+        if (wav == null) return Observation.INDETERMINATE;
+        try {
+            byte[] pcm = pcmForObservation(wav);
+            if (control.cancelled()) return null;
+            Observation result = observer.observe(pcm, control);
+            return result == null ? Observation.INDETERMINATE : result;
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            // Observer failure alone cannot skip ASR; the caller's original gate decides cancellation.
+            return Observation.INDETERMINATE;
+        }
+    }
+
     /** A bounded, detached PCM copy; the observer never receives the ASR WAV. */
     public static byte[] pcmForObservation(byte[] wav) throws IOException {
         Pcm pcm = parse(wav);

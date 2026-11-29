@@ -28,8 +28,8 @@ public final class MainActivity extends Activity {
     private enum Page { HOME, TRANSCRIBE, IME_SETTINGS, INFERENCE_SETTINGS }
     private Page page=Page.HOME;
     private LinearLayout home, transcriptionPage, imeSettings, inferenceSettings;
-    private TextView backendStatus;
-    private Button cpuBackend, openclBackend;
+    private TextView backendStatus, observationStatus;
+    private Button cpuBackend, openclBackend, enableObservation, disableObservation;
     private TextExportPage<Uri> exportPage;
     private volatile boolean foreground;
     private Page pendingEntry;
@@ -38,9 +38,8 @@ public final class MainActivity extends Activity {
     private int wavePending;
     private Uri waveDeferred;
     private boolean waveInvalid;
-    private Button stopRecording, cancelRecording, exportTXT, microphonePermission, observeVad;
+    private Button stopRecording, cancelRecording, exportTXT, microphonePermission;
     private TextView vadResult;
-    private boolean observeRecording;
     private final ArrayList<Button> buttons=new ArrayList<>();
     private TextView status, result, modelSummary, exportStatus, globalTask, globalExportStatus;
     private Spinner language;
@@ -109,12 +108,6 @@ public final class MainActivity extends Activity {
         language=new Spinner(this); language.setMinimumHeight(dp(48)); language.setContentDescription("转写语言");
         language.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"中文","英语","自动"}));
         transcriptionPage.addView(language);
-        observeVad=navigation(transcriptionPage,"离线语音观察（仅诊断）：关闭",() -> {
-            if(!canTranscribe())return;
-            observeRecording=!observeRecording; updateVad();
-        });
-        buttons.add(observeVad);
-        vadResult=text(transcriptionPage,"",16);
         addButton(transcriptionPage,"录音",this::requestRecording);
         stopRecording=navigation(transcriptionPage,"停止并转写",() -> { RecordingControl r=graph.asrOperation().recording(); if(r!=null)r.stop(); });
         cancelRecording=navigation(transcriptionPage,"丢弃录音",() -> {
@@ -123,6 +116,7 @@ public final class MainActivity extends Activity {
         addButton(transcriptionPage,"选文件",() -> guardCapture(this::chooseWave));
         status=text(transcriptionPage,"",16);
         result=text(transcriptionPage,"",20); result.setTextIsSelectable(true);
+        vadResult=text(transcriptionPage,"",16);
         addButton(transcriptionPage,"复制",() -> {
             ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("ASR",result.getText()));
             toast("已复制");
@@ -159,9 +153,18 @@ public final class MainActivity extends Activity {
         navigation(inferenceSettings,"返回首页",this::onBackPressed);
         text(inferenceSettings,"推理设置 · App / 输入法共用",22);
         backendStatus=text(inferenceSettings,"",16);
+        observationStatus=text(inferenceSettings,"",16);
+        enableObservation=navigation(inferenceSettings,"开启离线语音观察",() -> selectObservation(true));
+        disableObservation=navigation(inferenceSettings,"关闭离线语音观察",() -> selectObservation(false));
+        text(inferenceSettings,"只在下次手动停录后离线观察。主 App 和输入法共用；不影响完整录音转写。",16);
         cpuBackend=navigation(inferenceSettings,"CPU（默认，驻留复用）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.CPU));
         openclBackend=navigation(inferenceSettings,"GPU · OpenCL（实验性，每次重新加载）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.OPENCL));
         text(inferenceSettings,"切换会释放原实例，保存确认成功后需重新准备。失败时持久化状态可能不确定，暂停推理；请明确选择并重试保存。OpenCL 仅主解码运行时；音频编码为 CPU，算子可能回退 CPU。驱动可能不可用，未验证速度或质量。完成状态未确认时禁用本进程推理，须完整重启进程。",16);
+    }
+    private void selectObservation(boolean enabled) {
+        if(!foreground || page!=Page.INFERENCE_SETTINGS || graph.coordinator().isBusy())return;
+        if(!graph.saveObservation(enabled))toast("未保存语音观察设置，请稍后重试。");
+        refresh();
     }
     private void selectBackend(org.llmasr.minimal.model.InferenceBackend backend) {
         if(!foreground || page!=Page.INFERENCE_SETTINGS)return;
@@ -292,15 +295,12 @@ public final class MainActivity extends Activity {
         }
     }
     private void updateVad() {
-        String label="离线语音观察（仅诊断）："+(observeRecording?"开启":"关闭");
-        observeVad.setText(label); observeVad.setContentDescription(label);
-        AppState.RecordingObservation value=observeRecording?graph.appState().recordingObservation():null;
+        observationStatus.setText(graph.observationStatus());
+        boolean available=!graph.coordinator().isBusy();
+        enableObservation.setEnabled(available); disableObservation.setEnabled(available);
+        org.llmasr.minimal.audio.WaveInput.Observation value=graph.appState().recordingObservation();
         vadResult.setVisibility(value==null?View.GONE:View.VISIBLE);
-        if(value!=null) {
-            String verdict=value==AppState.RecordingObservation.SPEECH?"检测到语音":
-                value==AppState.RecordingObservation.NO_SPEECH?"未检测到语音":"无法判断";
-            vadResult.setText("最近一次手动停录 · "+verdict+"（不影响转写）");
-        }
+        vadResult.setText(value==null?"":"最近一次手动停录 · "+value.label+"（不影响转写）");
     }
     private void setBusy(boolean value) {
         for(Button b:buttons)b.setEnabled(!value); language.setEnabled(!value);
@@ -316,8 +316,7 @@ public final class MainActivity extends Activity {
         if(!graph.readiness().snapshot().ready()) {
             graph.appState().setLastStatus("模型未准备，请返回首页→模型，校验或恢复证明。"); return;
         }
-        if(observeRecording)graph.startObservedRecording(selectedLanguage());
-        else graph.asrOperation().startRecording(selectedLanguage());
+        graph.startObservedRecording(selectedLanguage());
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants) {
         super.onRequestPermissionsResult(request,permissions,grants);

@@ -4,6 +4,7 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import org.llmasr.minimal.audio.RecordingControl
+import org.llmasr.minimal.audio.WaveInput
 import org.llmasr.minimal.task.RequestContext
 import org.llmasr.minimal.task.RequestRunner
 import org.llmasr.minimal.task.TaskCoordinator
@@ -28,6 +29,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     fun interface CaptureIntent {
         fun allowed(): Boolean
         fun start(hardwareStart: Runnable): Boolean { if (!allowed()) return false; hardwareStart.run(); return true }
+        fun publish(result: Runnable) { if (allowed()) result.run() }
     }
     enum class Phase { IDLE, PREPARING, CAPTURING, TRANSCRIBING }
     private var phase = Phase.IDLE
@@ -78,7 +80,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     @Synchronized open fun invalidate() {
         val session = current
-        if (session != null) { session.valid = false; session.preview = ""; session.status = "" }
+        if (session != null) { session.valid = false; session.preview = ""; session.status = ""; session.observation = null }
         current = null
         failed = false
         recording?.cancel()
@@ -109,13 +111,15 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun start(session: ImeSession?, language: String?): Boolean = start(session, language, CaptureIntent { true })
-    fun start(session: ImeSession?, language: String?, intent: CaptureIntent): Boolean {
+    fun start(session: ImeSession?, language: String?, intent: CaptureIntent): Boolean = start(session, language, intent) { null }
+    fun start(session: ImeSession?, language: String?, intent: CaptureIntent, selectObserver: () -> WaveInput.Observer?): Boolean {
         if (session == null || (language != "Chinese" && language != "English" && language != "auto")) return false
         val rev = synchronized(this) {
             if (session !== current || !session.valid || coordinator!!.isBusy()) return false
             session.revision + 1
         }
         val control = RecordingControl()
+        var observer: WaveInput.Observer? = null
         val policy = object : RequestRunner.Lifecycle {
             override fun admitted(ctx: RequestContext) { status(session, rev, "正在准备模型，可丢弃取消；尚未录音……") }
             override fun rejected(ctx: RequestContext) { failure(session, rev, "任务执行器已关闭，无法启动新任务。") }
@@ -127,13 +131,15 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         }
         val cleanupBackend = backend!! // Java bound method reference dereferences before runner construction.
         val runner = RequestRunner(coordinator, { 0 }, policy, { request -> cleanupBackend.cleanup(request) })
-        return runner.submit(TaskKind.INFERENCE, { ctx -> runRequest(ctx, session, rev, control, language, intent) }, {
+        return runner.submit(TaskKind.INFERENCE, { ctx -> runRequest(ctx, session, rev, control, language, intent, observer) }, {
+            observer = selectObserver()
             synchronized(this@ImeController) {
                 if (session !== current || !session.valid || session.revision + 1 != rev) control.cancel()
                 session.revision = rev
                 failed = false
                 taskSession = session
                 session.preview = ""
+                session.observation = null
                 session.consumed = false
                 recording = control
                 phase = Phase.PREPARING
@@ -143,7 +149,8 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
             notifyChanged()
         })
     }
-    private fun runRequest(ctx: RequestContext, session: ImeSession, rev: Long, control: RecordingControl, language: String?, intent: CaptureIntent) {
+    private fun runRequest(ctx: RequestContext, session: ImeSession, rev: Long, control: RecordingControl, language: String?,
+                           intent: CaptureIntent, observer: WaveInput.Observer?) {
         if (control.cancelled()) throw CancellationException()
         backend!!.qualify(control) { stage -> status(session, rev, stage) }
         if (!intent.allowed()) control.cancel()
@@ -153,21 +160,32 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         }
         status(session, rev, "正在录音，停止后转写……")
         val wav = captureAndPrepare(session, rev, control, intent)
-        if (!intent.allowed()) control.cancel()
-        synchronized(this) { if (!live(session, rev)) control.cancel() }
-        if (!control.tryCommitInference()) throw CancellationException()
-        synchronized(this) { phase = Phase.TRANSCRIBING }
+        requireCaptureIntent(session, rev, control, intent)
+        val observation = WaveInput.observeRecording(wav, control, observer)
+        if (observation != null) requireCaptureIntent(session, rev, control, intent)
+        synchronized(this) {
+            if (!live(session, rev)) control.cancel()
+            if (!control.tryCommitInference()) throw CancellationException()
+            phase = Phase.TRANSCRIBING
+        }
         status(session, rev, "正在转写，请稍候……")
         val text = backend.transcribe(ctx, wav, language)
-        val publishAllowed = intent.allowed()
+        intent.publish { publishResult(session, rev, text, observation) }
+    }
+    private fun requireCaptureIntent(session: ImeSession, rev: Long, control: RecordingControl, intent: CaptureIntent) {
+        if (control.cancelled() || !intent.allowed()) control.cancel()
         synchronized(this) {
-            if (publishAllowed && live(session, rev)) {
-                session.preview = text ?: ""
-                if (session.preview.isNotEmpty()) history?.append(session.preview)
-                session.status = if (session.preview.isEmpty()) "未识别到文本，请重新录音。" else "请检查预览，点击确认输入。"
-                notifyChanged()
-            }
+            if (!live(session, rev)) control.cancel()
+            if (control.cancelled()) throw CancellationException()
         }
+    }
+    @Synchronized private fun publishResult(session: ImeSession, rev: Long, text: String?, observation: WaveInput.Observation?) {
+        if (!live(session, rev)) return
+        session.preview = text ?: ""
+        session.observation = observation
+        if (session.preview.isNotEmpty()) history?.append(session.preview)
+        session.status = if (session.preview.isEmpty()) "未识别到文本，请重新录音。" else "请检查预览，点击确认输入。"
+        notifyChanged()
     }
     private fun captureAndPrepare(session: ImeSession, rev: Long, control: RecordingControl, intent: CaptureIntent): ByteArray? {
         val capture = ImeCapture(control) { started ->
@@ -197,6 +215,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     @Synchronized fun editPreview(session: ImeSession?, revision: Long, text: String): Boolean {
         if (session == null || !live(session, revision) || coordinator!!.isBusy() || !ImeHistoryStore.validText(text)) return false
         session.revision++
+        session.observation = null
         session.preview = text
         session.consumed = false
         session.status = "编辑草稿已载入当前预览；请检查，再单独点击输入。"
@@ -208,6 +227,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     @Synchronized fun restoreHistory(session: ImeSession?, revision: Long, record: ImeHistory): Boolean {
         if (session == null || !live(session, revision) || coordinator!!.isBusy()) return false
         session.revision++
+        session.observation = null
         session.preview = record.originalText
         session.consumed = false
         session.status = "历史已恢复到预览，请检查后确认输入。"
@@ -222,6 +242,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         val text = session.preview
         session.consumed = true
         session.preview = ""
+        session.observation = null
         var success = false
         try { success = connection != null && connection.write(text) }
         catch (ignored: RuntimeException) { /* Never retry an uncertain editor write. */ }

@@ -26,10 +26,6 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     private val modelRepository: ModelRepository?, private val appState: AppState?,
     private val textExport: TextExportController<Uri>?, private val inference: InferenceAdapter?,
     private val reports: AppReportWriter?, private val modelAccess: ModelAccess) {
-    fun interface RecordingObserver {
-        @Throws(IOException::class)
-        fun observe(pcm16le: ByteArray, control: RecordingControl): AppState.RecordingObservation
-    }
     // Preserve Java null forwarding to this SDK parameter, not a general non-null conversion.
     @Suppress("UNCHECKED_CAST") private fun <T> unchanged(value: Any?): T = value as T
     private val runner = RequestRunner(coordinator, { ResultFiles.cleanTemporary(context!!.filesDir()) },
@@ -127,10 +123,11 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
         }
     })
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
-    open fun startRecording(language: String?): Boolean = startRecording(language, null)
+    open fun startRecording(language: String?): Boolean = startRecording(language) { null }
 
-    fun startRecording(language: String?, observer: RecordingObserver?): Boolean {
+    fun startRecording(language: String?, selectObserver: () -> WaveInput.Observer?): Boolean {
         val control = RecordingControl()
+        var observer: WaveInput.Observer? = null
         return runner.submit(TaskKind.INFERENCE, { ctx ->
             val wav: ByteArray
             try {
@@ -138,24 +135,17 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
                 modelAccess.requireResidentReady()
                 wav = ForegroundRecorder.capture(control) { seconds -> appState!!.setLastStatus(String.format(Locale.ROOT,
                     "正在录音 %.1f / 30.0 秒 · 停止后转写，离开界面会取消", seconds)) }
-                val observation = if (observer != null && control.manuallyStopped()) observeRecording(wav, control, observer) else null
+                val observation = WaveInput.observeRecording(wav, control, observer)
                 if (!control.tryCommitInference()) throw CancellationException("已取消录音，音频已丢弃")
                 if (observation != null) appState!!.setRecordingObservation(observation)
             } finally { clearRecording(control) }
             transcribeFromStream(ctx, ByteArrayInputStream(wav), language, "user-microphone")
-        }, { recording = control; appState!!.setRecordingObservation(null); appState.notifyChange() }, { clearRecording(control) })
-    }
-    private fun observeRecording(wav: ByteArray, control: RecordingControl, observer: RecordingObserver): AppState.RecordingObservation {
-        val unknown = AppState.RecordingObservation.INDETERMINATE
-        return try {
-            if (control.cancelled()) throw CancellationException("已取消录音，音频已丢弃")
-            val pcm = WaveInput.pcmForObservation(wav)
-            if (control.cancelled()) throw CancellationException("已取消录音，音频已丢弃")
-            observer.observe(pcm, control)
-        } catch (cancelled: CancellationException) { throw cancelled }
-          catch (unavailable: IOException) { unknown }
-          catch (unavailable: RuntimeException) { unknown }
-          catch (unavailable: LinkageError) { unknown }
+        }, {
+            observer = selectObserver()
+            recording = control
+            appState!!.setRecordingObservation(null)
+            appState.notifyChange()
+        }, { clearRecording(control) })
     }
     private fun clearRecording(control: RecordingControl) { if (recording === control) { recording = null; appState!!.notifyChange() } }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")

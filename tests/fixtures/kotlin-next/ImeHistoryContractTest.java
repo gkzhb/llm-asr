@@ -635,17 +635,20 @@ public final class ImeHistoryContractTest {
     static void reviewTarget(String mode)throws Exception {
         org.llmasr.minimal.platform.ImeTextEditDraft drafts=org.llmasr.minimal.platform.ImeTextEditDraft.PROCESS;
         try {
-            if(mode.equals("r1"))try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
-                ImeTextEditActivity a=localEditor();android.widget.EditText edit=(android.widget.EditText)field(a,"editor");android.view.inputmethod.EditorInfo info=new android.view.inputmethod.EditorInfo();edit.onCreateInputConnection(info);
-                f.service.info=info;f.service.onStartInput(info,false);f.service.onStartInputView(info,false);
-                check(drafts.active((org.llmasr.minimal.platform.ImeTextEditDraft.Ticket)field(a,"ticket"),a),"R1 own no-learn editor must preserve live editing ticket");
-                check(field(f.service,"session")==null&&f.writes==0&&((android.widget.Button)field(f.service,"draftLoad")).getVisibility()==8,"own editor never grants host session or adoption");
-                ((android.widget.Button)field(a,"save")).performClick();android.os.Handler.drain();android.view.inputmethod.EditorInfo savedInfo=new android.view.inputmethod.EditorInfo();edit.onCreateInputConnection(savedInfo);f.service.info=savedInfo;f.service.onStartInput(savedInfo,true);f.service.onStartInputView(savedInfo,true);check(drafts.pending(),"R1 fresh saved-source EditorInfo must preserve pending draft");
-                check(savedInfo!=info&&field(f.service,"session")==null&&f.writes==0,"new own no-learn connection never authorizes host session");
-                android.view.inputmethod.EditorInfo forged=new android.view.inputmethod.EditorInfo();forged.packageName=info.packageName;forged.imeOptions=info.imeOptions;f.service.info=forged;f.service.onStartInputView(forged,false);
-                check(!drafts.active((org.llmasr.minimal.platform.ImeTextEditDraft.Ticket)field(a,"ticket"),a)&&!drafts.pending(),"same package sensitive spoof clears ticket");
-                drafts.begin("new ticket",false,null);Object newOwner=new Object();org.llmasr.minimal.platform.ImeTextEditDraft.Ticket fresh=drafts.claim(newOwner);f.service.info=info;f.service.onStartInputView(info,false);check(!drafts.valid(fresh,newOwner),"stale own EditorInfo cannot exempt later ticket");
-                lifecycle(a,"onDestroy");
+            if(mode.equals("r1")) {
+                try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
+                    ImeTextEditActivity a=localEditor();android.widget.EditText edit=(android.widget.EditText)field(a,"editor");android.view.inputmethod.EditorInfo info=new android.view.inputmethod.EditorInfo();edit.onCreateInputConnection(info);
+                    f.service.info=info;f.service.onStartInput(info,false);f.service.onStartInputView(info,false);
+                    check(drafts.active((org.llmasr.minimal.platform.ImeTextEditDraft.Ticket)field(a,"ticket"),a),"R1 own no-learn editor must preserve live editing ticket");
+                    check(field(f.service,"session")==null&&f.writes==0&&((android.widget.Button)field(f.service,"draftLoad")).getVisibility()==8,"own editor never grants host session or adoption");
+                    ((android.widget.Button)field(a,"save")).performClick();android.os.Handler.drain();android.view.inputmethod.EditorInfo savedInfo=new android.view.inputmethod.EditorInfo();edit.onCreateInputConnection(savedInfo);f.service.info=savedInfo;f.service.onStartInput(savedInfo,true);f.service.onStartInputView(savedInfo,true);check(drafts.pending(),"R1 fresh saved-source EditorInfo must preserve pending draft");
+                    check(savedInfo!=info&&field(f.service,"session")==null&&f.writes==0,"new own no-learn connection never authorizes host session");
+                    android.view.inputmethod.EditorInfo forged=new android.view.inputmethod.EditorInfo();forged.packageName=info.packageName;forged.imeOptions=info.imeOptions;f.service.info=forged;f.service.onStartInputView(forged,false);
+                    check(!drafts.active((org.llmasr.minimal.platform.ImeTextEditDraft.Ticket)field(a,"ticket"),a)&&!drafts.pending(),"same package sensitive spoof clears ticket");
+                    drafts.begin("new ticket",false,null);Object newOwner=new Object();org.llmasr.minimal.platform.ImeTextEditDraft.Ticket fresh=drafts.claim(newOwner);f.service.info=info;f.service.onStartInputView(info,false);check(!drafts.valid(fresh,newOwner),"stale own EditorInfo cannot exempt later ticket");
+                    lifecycle(a,"onDestroy");
+                }
+                // Each boundary owns its own graph; begin only after the outer fixture closes.
                 for(String boundary:Arrays.asList("detached","unfocused","window","expired","old-source"))freshEditorBoundary(boundary);
                 java.util.concurrent.atomic.AtomicLong clock=new java.util.concurrent.atomic.AtomicLong(1);org.llmasr.minimal.platform.ImeTextEditDraft local=new org.llmasr.minimal.platform.ImeTextEditDraft(clock::get);
                 local.begin("owned",true,(text,result)->true);Object owner=new Object();org.llmasr.minimal.platform.ImeTextEditDraft.Ticket t=local.claim(owner);android.view.View originalView=new android.view.View(new android.content.Context());android.view.inputmethod.EditorInfo start=new android.view.inputmethod.EditorInfo();start.packageName="org.llmasr.minimal";local.stampEditor(t,owner,originalView,start);local.save(t,owner,"saving",(ok,message)->{});android.view.inputmethod.EditorInfo during=new android.view.inputmethod.EditorInfo();during.packageName=start.packageName;local.stampEditor(t,owner,originalView,during);check(local.ownsEditor(during),"exact current saving ticket may restamp fresh own Info");

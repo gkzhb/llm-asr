@@ -33,14 +33,16 @@ class Fatal(BaseException):
 
 
 def case(module, *, primary=None, ledger='valid', restore_failure=None, probe_failure=None,
-         fail_mutant_write=False, fail_at_run=False):
+         fail_mutant_write=False, fail_at_run=False, stale_red=None):
     with tempfile.TemporaryDirectory(prefix='ime-ready-cleanup-') as temporary:
         root = Path(temporary)
         stdlib = root / 'lib/kotlin-stdlib.jar'
         stdlib.parent.mkdir(); stdlib.write_bytes(b'fake-stdlib')
         target = root / 'evidence/AsrImeService.kt'
         original = (b' && !busy && wired\n'
-                    b'service.isInputViewShown && service.permitted()\n'
+                    b'override fun start(hardwareStart: Runnable): Boolean {\n'
+                    b'!service.isInputViewShown || !service.permitted()) return false\n'
+                    b'override fun publish(result: Runnable) { start(result) }\n'
                     b'stage + (if (allowed && presentation.detail.isNotEmpty()) "\\n" + presentation.detail else "")\n')
         calls = []
         active = False
@@ -89,7 +91,10 @@ def case(module, *, primary=None, ledger='valid', restore_failure=None, probe_fa
                           'own-busy-priority': 'owned IME task must retain session progress while resident active'}
             red = label.endswith('-red-run')
             errors = ('java.lang.AssertionError: ' + diagnostic[label[:-8]]).encode() if red else b''
-            return subprocess.CompletedProcess(argv, 1 if red else 0,
+            code = 1 if red else 0
+            if label == 'stale-click-admission-red-run' and stale_red is not None:
+                code, errors = stale_red
+            return subprocess.CompletedProcess(argv, code,
                 b'PASS next real app/controller host contracts ime-model-ready', errors)
 
         def write(path, data):
@@ -176,6 +181,13 @@ def contracts(module):
             'successful readiness route must remain seven compiles/seven JVMs')
     require(all(timeout == (270 if label.endswith('-compile') else 45) for label, timeout in result['calls']),
             'readiness child budgets changed')
+    for wrong in ((0, b''), (1, b'java.lang.AssertionError: actual preparation worker joined')):
+        result = case(module, stale_red=wrong)
+        require(isinstance(result['seen'], AssertionError)
+                and str(result['seen']).startswith('readiness not exact behavioral red stale-click-admission-red'),
+                'stale permission red must fail on skipped or wrong assertion')
+        require(result['bytes'] == result['original'] and result['restored'] == 2,
+                'wrong target red must still restore owned mutant bytes')
     print('PASS real readiness cleanup fault identity/schema/restore contracts (fake tools only)')
 
 

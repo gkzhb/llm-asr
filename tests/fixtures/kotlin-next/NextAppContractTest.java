@@ -2,6 +2,9 @@ import java.io.*;
 import java.lang.reflect.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.llmasr.minimal.AppGraph;
 import org.llmasr.minimal.AsrImeService;
@@ -23,12 +26,60 @@ public final class NextAppContractTest {
     static void set(Object target, String name, Object value) throws Exception {
         Field f = target.getClass().getDeclaredField(name); f.setAccessible(true); f.set(target, value);
     }
+    static final class GraphDirectory implements AutoCloseable {
+        final Path root;
+        private final List<ExecutorService> auxiliaries=new ArrayList<>();
+        private AppGraph graph;
+        private boolean uncertainInstall;
+        GraphDirectory(Path root) { this.root=root; }
+        private static Field singleton() throws ReflectiveOperationException {
+            Field f=AppGraph.class.getDeclaredField("INSTANCE");f.setAccessible(true);return f;
+        }
+        AppGraph install(android.content.Context context) throws Exception {
+            check(graph==null&&!uncertainInstall&&singleton().get(null)==null,"fixture requires its own empty graph slot");
+            uncertainInstall=true;
+            AppGraph.install(context);
+            graph=AppGraph.get();uncertainInstall=false;
+            graph.coordinator().awaitFree();return graph;
+        }
+        // Only the parser fault fixture has evidence installation stopped before creating any worker.
+        void confirmParserFailure() throws Exception {
+            check(graph==null&&uncertainInstall&&singleton().get(null)==null,"parser failure must precede graph publication");
+            uncertainInstall=false;
+        }
+        void track(ExecutorService executor) { auxiliaries.add(executor); }
+        void stopGraph(long millis) throws Exception {
+            if(uncertainInstall)throw new IOException("unconfirmed graph installation; retain "+root);
+            if(graph==null)return;
+            Field singleton=singleton();
+            check(singleton.get(null)==graph,"foreign graph must not be reset or deleted");
+            ExecutorService shared=(ExecutorService)field(graph.coordinator(),"executor");
+            ExecutorService log=(ExecutorService)field(graph.runtimeLogWorker(),"executor");
+            ExecutorService history=(ExecutorService)field(graph.imeHistory(),"io");
+            // Graceful stops only. Do not interrupt a live task, clear its reference or remove its inputs.
+            shared.shutdown();history.shutdown();
+            try (AutoCloseable waitForHistory=()->awaitTerminal(history,millis,"graph history");
+                 AutoCloseable waitForLog=()->awaitTerminal(log,millis,"log")) {
+                try (AutoCloseable closeLog=()->graph.runtimeLogWorker().close()) { awaitTerminal(shared,millis,"shared"); }
+            }
+            if(graph.coordinator().isBusy())throw new IOException("shared graph still owns work; retain "+root);
+            check(singleton.get(null)==graph,"graph ownership changed before reset");
+            singleton.set(null,null);graph=null;
+        }
+        private void awaitTerminal(ExecutorService owner,long millis,String name)throws Exception {
+            if(!owner.awaitTermination(millis,TimeUnit.MILLISECONDS))throw new IOException(name+" worker not terminal; retain "+root);
+        }
+        void close(long millis) throws Exception {
+            for(ExecutorService owner:auxiliaries)owner.shutdown();
+            for(ExecutorService owner:auxiliaries)awaitTerminal(owner,millis,"auxiliary");
+            stopGraph(millis);delete(root);
+        }
+        public void close() throws Exception { close(5000); }
+    }
     static void graph() throws Exception {
-        Path root = Files.createTempDirectory("next-graph-");
-        AppGraph graph = null;
-        try {
-            android.content.Context context = new android.content.Context(root.toFile());
-            AppGraph.install(context); graph = AppGraph.get(); graph.coordinator().awaitFree();
+        try (GraphDirectory fixture=new GraphDirectory(Files.createTempDirectory("next-graph-"))) {
+            android.content.Context context = new android.content.Context(fixture.root.toFile());
+            AppGraph graph = fixture.install(context);
             check(graph.context() != null && graph.modelRepository() != null, "real graph assembled");
             check(graph == AppGraph.get() && !graph.coordinator().isBusy(), "graph singleton/startup finalized");
             Throwable seen = null;
@@ -36,18 +87,6 @@ public final class NextAppContractTest {
             check(seen instanceof IllegalArgumentException && "appContext required".equals(seen.getMessage()),
                 "installed Graph must still reject null context before fast return");
             AppGraph.install(context); check(graph == AppGraph.get(), "graph repeat install identity");
-        } finally {
-            if (graph != null) {
-                graph.coordinator().awaitFree(); graph.runtimeLogWorker().close();
-                // Worker IO is real; never delete its directory while a drain may still use it.
-                Object executor = field(graph.runtimeLogWorker(), "executor");
-                if (executor instanceof java.util.concurrent.ExecutorService) {
-                    ((java.util.concurrent.ExecutorService)executor).shutdown();
-                    check(((java.util.concurrent.ExecutorService)executor).awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS), "graph log worker actual exit");
-                }
-            }
-            Field singleton = AppGraph.class.getDeclaredField("INSTANCE"); singleton.setAccessible(true); singleton.set(null, null);
-            delete(root);
         }
     }
     static ModelAccess preparedAccess(Path root) throws Exception {
@@ -234,6 +273,7 @@ public final class NextAppContractTest {
         final android.view.ViewGroup root;
         final ImeSession original;
         final Path graphRoot = Files.createTempDirectory("ime-ui-readiness-fixture-");
+        final GraphDirectory graphDirectory = new GraphDirectory(graphRoot);
         final AppGraph graph;
         final ModelAccess access;
         final int[] proofIo = new int[1];
@@ -242,7 +282,8 @@ public final class NextAppContractTest {
             this(new ModelResidency.Native(){public double prepare(String c,String t){return 0;}public void release(){}});
         }
         ImeFixture(ModelResidency.Native nativeControl) throws Exception {
-            AppGraph.install(new android.content.Context(graphRoot.toFile())); graph=AppGraph.get(); graph.coordinator().awaitFree();
+            try {
+            graph=graphDirectory.install(new android.content.Context(graphRoot.toFile()));
             // Real three-byte proof and real resident preparation, not a counterfeit READY flag.
             access=preparedAccess(graphRoot,nativeControl,proofIo);
             set(graph,"modelAccess",access);set(graph,"readiness",field(access,"readiness"));set(service,"graph",graph);
@@ -255,6 +296,9 @@ public final class NextAppContractTest {
             root=(android.view.ViewGroup)service.onCreateInputView();
             service.event=()->events.add(service.previousCalls==0?"hide":"previous");
             service.manager.event=()->events.add("picker");
+            } catch (Exception | Error primary) {
+                closeAfterSetupFailure(service,graphDirectory,primary);throw primary;
+            }
         }
         android.widget.Button button(String label) {return findButton(root,label);}
         void click(String label) throws Exception {
@@ -277,20 +321,18 @@ public final class NextAppContractTest {
                 } catch(Throwable caught) {failure.set(caught);}
             },"ime-fixture-record-click");
             worker.start();
-            try {
+            try(AutoCloseable drain=()->{
+                try(AutoCloseable join=()->{
+                    try {worker.join(5000);} finally {retainRoot=worker.isAlive();}
+                    check(!retainRoot,"record click finally actual worker exit");
+                }) {
+                    if(worker.isAlive())controller.invalidate();
+                    android.os.Handler.drain();
+                }
+            }) {
                 long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
                 while(worker.isAlive()&&System.nanoTime()<deadline){android.os.Handler.drain();worker.join(5);}
                 check(!worker.isAlive(),"record click and actual main capture gate complete");
-            } finally {
-                if(worker.isAlive())controller.invalidate();
-                try {android.os.Handler.drain();}
-                finally {
-                    try {worker.join(5000);}
-                    finally {
-                        retainRoot=worker.isAlive();
-                        check(!retainRoot,"record click finally actual worker exit");
-                    }
-                }
             }
             Throwable caught=failure.get();
             if(caught instanceof Error)throw (Error)caught;
@@ -309,11 +351,9 @@ public final class NextAppContractTest {
         }
         public void close() throws Exception {
             check(!retainRoot,"unconfirmed record worker retains fixture inputs: "+graphRoot);
-            service.onDestroy();android.os.Handler.pending.clear();android.widget.Toast.failure=null;android.widget.Toast.fatal=null;check(!owner.isBusy(),"IME fixture actual owner exit");
-            graph.coordinator().awaitFree(); graph.runtimeLogWorker().close();
-            java.util.concurrent.ExecutorService executor=(java.util.concurrent.ExecutorService)field(graph.runtimeLogWorker(),"executor");
-            executor.shutdown();check(executor.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS),"IME graph IO finalized");
-            Field singleton=AppGraph.class.getDeclaredField("INSTANCE");singleton.setAccessible(true);singleton.set(null,null);check(!retainRoot,"unconfirmed IME test worker exit; retain "+graphRoot);delete(graphRoot);
+            try(AutoCloseable closeGraph=()->{check(!owner.isBusy(),"IME fixture actual owner exit");graphDirectory.close();}) {
+                service.onDestroy();android.os.Handler.pending.clear();android.widget.Toast.failure=null;android.widget.Toast.fatal=null;
+            }
         }
     }
     static android.widget.Button findButton(android.view.ViewGroup root,String label) {
@@ -545,6 +585,7 @@ public final class NextAppContractTest {
     /** First-use transaction through real Service/Controller/Backend/ModelAccess/proof/residency. */
     static final class FirstUse implements AutoCloseable {
         final Path root=Files.createTempDirectory("ime-first-use-");
+        final GraphDirectory graphDirectory=new GraphDirectory(root);
         final ModelReadiness ready=new ModelReadiness();
         final int[] loads={0},unloads={0},reads={0},writes={0},hashUpdates={0},captures={0};
         final List<String> stages=new ArrayList<>();
@@ -558,11 +599,12 @@ public final class NextAppContractTest {
         final ImeController controller;
         final android.view.ViewGroup view;
         final OperationContext context;
-        Runnable onLoad=()->{},onRead=()->{},onWrite=()->{},onStage=()->{};
+        Runnable onLoad=()->{},onRead=()->{},onWrite=()->{},onStage=()->{}, onInference=()->{};
         boolean failWrite;
         Thread worker;
         boolean retained;
         FirstUse()throws Exception {
+            try {
             Files.createDirectories(root.resolve("models"));Files.write(root.resolve("models/config.json"),new byte[]{1,2,3});
             resident=new ModelResidency(new ModelResidency.Native(){
                 public double prepare(String c,String t){loads[0]++;onLoad.run();return 0;}
@@ -594,36 +636,55 @@ public final class NextAppContractTest {
                 public byte[] capture(RecordingControl c,ImeController.Progress p)throws IOException{captures[0]++;return real.capture(c,p);}
                 public byte[] captureWithStart(RecordingControl c,ImeController.Progress p,RecordingControl.StartGate gate)throws IOException{captures[0]++;return real.captureWithStart(c,p,gate);}
                 public String transcribe(RequestContext c,byte[] w,String l)throws Exception{
-                    Object token=access.enterRequest();try{return "manual preview";}finally{access.finishRequest(token,true);}
+                    Object token=access.enterRequest();try{onInference.run();return "manual preview";}finally{access.finishRequest(token,true);}
                 }
                 public void cleanup(RequestContext c)throws IOException{real.cleanup(c);}
             },()->{});
-            AppGraph.install(new android.content.Context(root.toFile()));AppGraph graph=AppGraph.get();graph.coordinator().awaitFree();
+            AppGraph graph=graphDirectory.install(new android.content.Context(root.toFile()));
             set(graph,"modelAccess",access);set(graph,"readiness",ready);set(service,"graph",graph);set(service,"controller",controller);set(service,"alive",true);
             service.onStartInputView(service.info,false);view=(android.view.ViewGroup)service.onCreateInputView();
+            } catch (Exception | Error primary) {
+                closeAfterSetupFailure(service,graphDirectory,primary);throw primary;
+            }
         }
         android.widget.Button button(String label){return findButton(view,label);}
         void click()throws Exception{android.widget.Button primary=button("录音");check(primary!=null&&primary.performClick(),"record click enabled");
             // Same key can already be WAIT/STOP after the first click; retain its identity.
             if(String.valueOf(primary.getContentDescription()).equals("确认丢弃预览并录音"))primary.performClick();}
         void run()throws Exception{check(jobs.size()==1,"exactly one owned transaction");threaded();pumpJoin();check(!owner.isBusy(),"owner released after real work");}
-        void pumpJoin()throws Exception {
-            long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-            while(worker!=null&&worker.isAlive()&&System.nanoTime()<until){android.os.Handler.drain();worker.join(5);}
-            join();
+        void pumpJoin()throws Exception { pumpJoin(System.nanoTime()+TimeUnit.SECONDS.toNanos(5)); }
+        void pumpJoin(long until)throws Exception {
+            while(worker!=null&&worker.isAlive()){
+                long remaining=until-System.nanoTime();if(remaining<=0)break;
+                android.os.Handler.drain();
+                remaining=until-System.nanoTime();
+                if(remaining>0)TimeUnit.NANOSECONDS.timedJoin(worker,Math.min(remaining,TimeUnit.MILLISECONDS.toNanos(5)));
+            }
+            requireWorkerTerminal();
         }
         void threaded()throws Exception{
             Runnable task=jobs.remove(0);worker=new Thread(()->{try{task.run();}catch(Throwable t){workerFailure.set(t);}},"first-use-test");worker.start();
         }
-        void join()throws Exception{if(worker!=null){worker.join(5000);retained=worker.isAlive();check(!retained,"actual preparation worker joined");}owner.awaitFree();if(workerFailure.get()!=null)throw new AssertionError("worker throwable",workerFailure.get());}
-        public void close()throws Exception{
-            service.onDestroy();while(!jobs.isEmpty())jobs.remove(0).run();join();
-            android.os.Handler.pending.clear();AppGraph graph=AppGraph.get();graph.coordinator().awaitFree();graph.runtimeLogWorker().close();
-            java.util.concurrent.ExecutorService executor=(java.util.concurrent.ExecutorService)field(graph.runtimeLogWorker(),"executor");executor.shutdown();
-            check(executor.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS),"first-use log worker exited");
-            Field singleton=AppGraph.class.getDeclaredField("INSTANCE");singleton.setAccessible(true);singleton.set(null,null);
-            check(!retained,"retain live input tree");delete(root);
+        private void requireWorkerTerminal() {
+            retained=worker!=null&&worker.isAlive();
+            check(!retained,"actual preparation worker joined");
+            check(!owner.isBusy(),"preparation owner drained with worker");
+            if(workerFailure.get()!=null)throw new AssertionError("worker throwable",workerFailure.get());
         }
+        void join()throws Exception{if(worker!=null)worker.join(5000);requireWorkerTerminal();}
+        public void close()throws Exception{
+            try(AutoCloseable closeGraph=()->{
+                if(worker!=null)worker.join(5000);
+                check((worker==null||!worker.isAlive())&&!owner.isBusy()&&jobs.isEmpty(),"unconfirmed fixture work; retain "+root);
+                android.os.Handler.pending.clear();graphDirectory.close();
+            }) {
+                try(AutoCloseable drain=()->{while(!jobs.isEmpty())jobs.remove(0).run();join();}) { service.onDestroy(); }
+            }
+        }
+    }
+    static void closeAfterSetupFailure(AsrImeService service,GraphDirectory fixture,Throwable primary) {
+        try(GraphDirectory owned=fixture){service.onDestroy();android.os.Handler.pending.clear();}
+        catch(Exception | Error cleanup){if(cleanup!=primary)primary.addSuppressed(cleanup);}
     }
     static void imeModelReady()throws Exception{
         try(FirstUse f=new FirstUse()) {
@@ -711,20 +772,48 @@ public final class NextAppContractTest {
     }
     static void imePrepareIntent()throws Exception{
         for(String change:Arrays.asList("permission","shown","field","sensitive"))try(FirstUse f=new FirstUse()){
+            int[] inferences={0};f.onInference=()->inferences[0]++;
             f.onLoad=()->{if(change.equals("permission"))f.service.permission=1;else if(change.equals("shown"))f.service.shown=false;else if(change.equals("field"))f.service.info.fieldId++;else f.service.info.inputType=129;};
             f.click();f.run();
-            check(f.captures[0]==1&&((ImeSession)field(f.service,"session")).preview().isEmpty(),change.equals("permission")?"permission change during prepare must prevent publication":"editor visibility or field change prevents publication");
+            check(f.captures[0]==1&&inferences[0]==0&&((ImeSession)field(f.service,"session")).preview().isEmpty(),
+                change.equals("permission")?"permission change during prepare must prevent publication":"editor visibility or field change prevents publication");
         }
         // Exercise the worker->main Handler handshake (not an Android framework test).
         try(FirstUse f=new FirstUse()){
             int beforeStarts=org.llmasr.minimal.audio.ForegroundRecorder.starts;
-            f.click();android.os.Handler.posted.drainPermits();f.threaded();
-            try{
-                check(android.os.Handler.posted.tryAcquire(5,java.util.concurrent.TimeUnit.SECONDS),"final intent posted to main");
+            f.click();android.os.Handler.posted.drainPermits();
+            long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);f.threaded();
+            try(AutoCloseable drain=()->f.pumpJoin(until)){
+                check(android.os.Handler.posted.tryAcquire(until-System.nanoTime(),TimeUnit.NANOSECONDS),"final intent posted to main");
                 check(f.captures[0]==0&&f.owner.isBusy(),"worker waits for actual main intent gate");
-                f.service.permission=1;android.os.Handler.drain();
-            }finally{android.os.Handler.drain();f.join();}
+                f.service.permission=1;
+            }
             check(org.llmasr.minimal.audio.ForegroundRecorder.starts==beforeStarts,"main thread permission gate refuses late microphone");
+        }
+        // Keep permission valid through the pre-commit check, then revoke on
+        // host main after actual inference admission, before its result post.
+        // This exercises the independent same-turn publication gate.
+        try(FirstUse f=new FirstUse()){
+            CountDownLatch inference=new CountDownLatch(1), release=new CountDownLatch(1);
+            long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+            f.onInference=()->{
+                inference.countDown();
+                try { if(!release.await(until-System.nanoTime(),TimeUnit.NANOSECONDS))throw new AssertionError("publication witness release timeout"); }
+                catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
+            };
+            ImeSession session=(ImeSession)field(f.service,"session");
+            f.click();f.threaded();
+            try(AutoCloseable drain=()->{release.countDown();f.pumpJoin(until);}){
+                while(inference.getCount()!=0&&System.nanoTime()<until){
+                    android.os.Handler.drain();
+                    long remaining=until-System.nanoTime();if(remaining>0)inference.await(Math.min(remaining,TimeUnit.MILLISECONDS.toNanos(5)),TimeUnit.NANOSECONDS);
+                }
+                check(inference.getCount()==0&&f.owner.isBusy()&&f.controller.phase()==ImeController.Phase.TRANSCRIBING,"actual inference committed before publication revocation");
+                check(field(f.service,"session")==session&&session.valid()&&session.preview().isEmpty(),"same valid editor awaits unpublished result");
+                f.service.permission=1;
+            }
+            check(f.captures[0]==1&&field(f.service,"session")==session&&session.valid()&&session.preview().isEmpty()&&session.recordingObservation()==null,
+                "permission change during prepare must prevent publication");
         }
     }
     static void imeReadyActive() throws Exception {
@@ -798,10 +887,12 @@ public final class NextAppContractTest {
             IOException primary=mode==2?null:new IOException("read-sentinel"),closing=mode==0?primary:new IOException("close-sentinel");
             FaultStream input=new FaultStream(primary,closing,new byte[0]);Path dir=Files.createTempDirectory("compat-parser-");
             android.content.res.AssetManager.stream=input;Throwable seen=null;
-            try {try{AppGraph.install(new android.content.Context(dir.toFile()));}catch(Throwable t){seen=t;}
+            try(GraphDirectory fixture=new GraphDirectory(dir)) {
+                try{fixture.install(new android.content.Context(dir.toFile()));}catch(Throwable t){seen=t;}
                 failureContract(seen,primary,closing,"Graph");check(input.closes==1,"Graph stream close once");
                 Throwable absent=null;try{AppGraph.get();}catch(Throwable t){absent=t;}check(absent instanceof IllegalStateException,"failed parser never publishes Graph");
-            } finally {android.content.res.AssetManager.stream=null;delete(dir);}
+                fixture.confirmParserFailure();
+            } finally {android.content.res.AssetManager.stream=null;}
         }
     }
     static void trialSampleAbsent()throws Exception {
@@ -845,8 +936,9 @@ public final class NextAppContractTest {
     }
     static void receiverReset(){android.content.ContentResolver.fail=true;android.content.ContentResolver.calls=0;android.content.ContentResolver.seen=new android.net.Uri();android.content.ContentResolver.order="";}
     static void graphNullable(boolean text)throws Exception {
-        Path dir=Files.createTempDirectory("compat-backend-");AppGraph actual=null;
-        try {AppGraph.install(new android.content.Context(dir.toFile()));actual=AppGraph.get();actual.coordinator().awaitFree();
+        Path dir=Files.createTempDirectory("compat-backend-");
+        try(GraphDirectory fixture=new GraphDirectory(dir)) {
+            AppGraph actual=fixture.install(new android.content.Context(dir.toFile()));
             Object backend=field(text?actual.textExport():actual.logExports(),"backend");receiverReset();Throwable seen=null;
             try{if(text)((TextExportController.Backend<android.net.Uri>)backend).open(null);else((org.llmasr.minimal.diagnostics.LogExportController.Backend<android.net.Uri>)backend).open(null);}catch(Throwable t){seen=t;}
             check(android.content.ContentResolver.calls==1&&android.content.ContentResolver.seen==null,text?"Graph text null must reach receiver":"Graph log null must reach receiver");
@@ -854,7 +946,7 @@ public final class NextAppContractTest {
             android.net.Uri target=new android.net.Uri();receiverReset();seen=null;
             try{if(text)((TextExportController.Backend<android.net.Uri>)backend).open(target);else((org.llmasr.minimal.diagnostics.LogExportController.Backend<android.net.Uri>)backend).open(target);}catch(Throwable t){seen=t;}
             check(android.content.ContentResolver.calls==1&&android.content.ContentResolver.seen==target&&seen==android.content.ContentResolver.SENTINEL&&android.content.ContentResolver.order.equals("receiver;open;"),"Graph nonnull identity/order");
-        } finally {android.content.ContentResolver.fail=false;if(actual!=null){actual.coordinator().awaitFree();actual.runtimeLogWorker().close();java.util.concurrent.ExecutorService ex=(java.util.concurrent.ExecutorService)field(actual.runtimeLogWorker(),"executor");ex.shutdown();check(ex.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS),"compat graph worker actual exit");}Field singleton=AppGraph.class.getDeclaredField("INSTANCE");singleton.setAccessible(true);singleton.set(null,null);delete(dir);}
+        } finally {android.content.ContentResolver.fail=false;}
     }
     static void waveNullable()throws Exception {
         Path dir=Files.createTempDirectory("compat-null-wave-");List<Runnable> jobs=new ArrayList<>();TaskCoordinator owner=new TaskCoordinator(jobs::add);
@@ -953,6 +1045,211 @@ public final class NextAppContractTest {
         },"config","cache",s->{if(s.contains("SHA-256"))hash[0]++;return kotlin.Unit.INSTANCE;});
         check(ready.isReady()&&loads[0]==1&&hash[0]==0,"cross-process helper restores valid proof without SHA");
     }
+    static void sharedObservation() throws Exception {
+        Path dir=Files.createTempDirectory("shared-observation-");
+        android.content.Context android=new android.content.Context(dir.toFile());
+        android.content.SharedPreferences pref=android.getSharedPreferences("recording-observation",0);
+        try(GraphDirectory fixture=new GraphDirectory(dir)) {
+            AppGraph first=fixture.install(android);
+            check(first.recordingObserver()==null && pref.writes==0,"missing setting defaults off without writing");
+            CountDownLatch writing=new CountDownLatch(1), allowWrite=new CountDownLatch(1);
+            pref.beforeCommit=()->{writing.countDown(); try { observationAwait(allowWrite); } catch(Exception e) { throw new AssertionError(e); }};
+            try(AutoCloseable drain=()->{
+                allowWrite.countDown();first.coordinator().awaitFree();pref.beforeCommit=()->{};
+            }) {
+                check(first.saveObservation(true),"ON queued"); observationAwait(writing);
+                check(first.recordingObserver()==null && !first.observationStatus().contains("已保存"),"commit in flight is not effective");
+                check(!first.startObservedRecording("Chinese"),"in-flight setting owns admission");
+            }
+            check(first.recordingObserver()!=null && first.observationStatus().contains("已保存"),"durable ON published");
+            fixture.stopGraph(5000);
+            android.content.Context restarted=new android.content.Context(dir.toFile());
+            android.content.SharedPreferences nextPref=restarted.getSharedPreferences("recording-observation",0);
+            nextPref.values.putAll(pref.durable); // new cache populated only from simulated successful disk writes
+            nextPref.durable.putAll(pref.durable);
+            AppGraph next=fixture.install(restarted);
+            check(next!=first && next.recordingObserver()!=null,"new graph reloads durable ON from private store");
+            observeApp(next, dir, true);
+            observeIme(next, true);
+            check(next.saveObservation(false),"OFF queued");next.coordinator().awaitFree();
+            check(next.recordingObserver()==null && "off".equals(nextPref.durable.get("silero")),"shared OFF persisted");
+            observeApp(next, dir, false);
+            observeIme(next, false);
+            nextPref.failCommit=true;check(next.saveObservation(true),"failed save was admitted");next.coordinator().awaitFree();
+            check("on".equals(nextPref.values.get("silero")) && "off".equals(nextPref.durable.get("silero")) && next.recordingObserver()==null && next.observationStatus().contains("未确认"),"failed commit dirties cache but effective state fails closed");
+            nextPref.failCommit=false;check(next.saveObservation(false),"explicit repair admitted"); next.coordinator().awaitFree();
+            fixture.stopGraph(5000);
+            for(boolean wrongType:new boolean[]{false,true}) {
+                nextPref.wrongType=wrongType;nextPref.values.put("silero","invalid");int writes=nextPref.writes;
+                AppGraph bad=fixture.install(restarted);
+                check(bad.recordingObserver()==null && nextPref.writes==writes && bad.observationStatus().contains("读取失败"),"malformed preference stays off and is not silently rewritten");
+                fixture.stopGraph(5000);
+            }
+        }
+    }
+    static void imeObservationUi() throws Exception {
+        for(String mode:Arrays.asList("off","speech","quiet","indeterminate","permission","hide","field"))try(FirstUse f=new FirstUse()) {
+            AppGraph graph=AppGraph.get();boolean on=!mode.equals("off");
+            check(graph.saveObservation(on),"IME UI shared selection admitted");graph.coordinator().awaitFree();
+            AtomicReference<RecordingControl> observed=new AtomicReference<>();
+            set(graph,"recordingObserver",(WaveInput.Observer)(pcm,c)->{
+                if(!c.released()||!c.manuallyStopped()||c.committed()||!f.owner.isBusy())throw new AssertionError("service observer gates");
+                observed.set(c);
+                return mode.equals("quiet")?WaveInput.Observation.NO_SPEECH:mode.equals("indeterminate")?WaveInput.Observation.INDETERMINATE:WaveInput.Observation.SPEECH;
+            });
+            CountDownLatch inferring=new CountDownLatch(1),finished=new CountDownLatch(1);
+            boolean late=Arrays.asList("permission","hide","field").contains(mode);
+            if(late)f.onInference=()->{inferring.countDown();try{observationAwait(finished);}catch(InterruptedException e){throw new AssertionError(e);}};
+            ImeSession session=(ImeSession)field(f.service,"session");
+            ImeHistoryStore history=new ImeHistoryStore(()->f.root.resolve("dw8-history").toFile());
+            Field io=ImeHistoryStore.class.getDeclaredField("io");io.setAccessible(true);
+            ExecutorService historyOwner=(ExecutorService)io.get(history);
+            f.graphDirectory.track(historyOwner);
+            set(f.controller,"history",history);
+            f.click();
+            if(!late)f.run();
+            else {
+                f.threaded();
+                try(AutoCloseable finish=()->{finished.countDown();f.pumpJoin();}) {
+                    long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(4);
+                    while(inferring.getCount()!=0&&System.nanoTime()<deadline){android.os.Handler.drain();inferring.await(5,java.util.concurrent.TimeUnit.MILLISECONDS);}
+                    check(inferring.getCount()==0&&observed.get().committed(),"platform changes after inference admission");
+                    if(mode.equals("permission"))f.service.permission=-1;
+                    else if(mode.equals("hide"))f.service.shown=false;
+                    else f.service.info.fieldId++;
+                }
+            }
+            AtomicReference<ImeHistoryStore.Snapshot> saved=new AtomicReference<>();CountDownLatch snap=new CountDownLatch(1);
+            check(history.snapshot(result->{saved.set(result);snap.countDown();}),"history snapshot queued");observationAwait(snap);
+            check(saved.get().available&&saved.get().records.size()==(late?0:1),"platform gate before history append");
+            if(!late)check(saved.get().records.get(0).originalText.equals("manual preview"),"history receives preview alone");
+            renderIme(f.service);
+            android.widget.TextView diagnostic=(android.widget.TextView)field(f.service,"vadResult");
+            android.widget.TextView preview=(android.widget.TextView)field(f.service,"preview");
+            if(!late) {
+                String expected=mode.equals("speech")?"检测到语音":mode.equals("quiet")?"未检测到语音":"无法判断";
+                check(preview.getText().toString().equals("manual preview")&&(on?diagnostic.getVisibility()==android.view.View.VISIBLE&&diagnostic.getText().toString().contains(" · "+expected+"（"):diagnostic.getVisibility()==android.view.View.GONE),"real IME displays diagnostic separately: "+mode);
+                List<String> inserted=new ArrayList<>();f.service.connection=(s,n)->{inserted.add(s.toString());return true;};
+                check(f.button("确认输入").performClick()&&inserted.equals(Collections.singletonList("manual preview")),"manual IME confirmation inserts preview only");
+                check(diagnostic.getVisibility()==android.view.View.GONE&&session.recordingObservation()==null,"confirmation clears diagnostic");
+            } else check(diagnostic.getVisibility()==android.view.View.GONE&&session.recordingObservation()==null&&session.preview().isEmpty(),"platform drop suppresses late diagnostic and preview: "+mode);
+        }
+    }
+    static void observationAwait(CountDownLatch latch) throws InterruptedException {
+        if (!latch.await(4, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("observation latch deadline");
+    }
+    static void observationTeardown() throws Exception {
+        for(String lane:Arrays.asList("none","shared","log")) {
+            GraphDirectory fixture=new GraphDirectory(Files.createTempDirectory("observation-teardown-"));
+            CountDownLatch entered=new CountDownLatch(1), release=new CountDownLatch(1);
+            AtomicReference<Throwable> workerFailure=new AtomicReference<>();
+            Runnable worker=()->{
+                entered.countDown();
+                try {
+                    if(!release.await(4,TimeUnit.SECONDS))throw new AssertionError("fixture release deadline");
+                    Files.write(fixture.root.resolve("worker-finished"),new byte[]{1});
+                } catch(Exception | Error t){workerFailure.set(t);}
+            };
+            AssertionError sentinel=new AssertionError("controlled observation body failure");
+            Throwable seen=null;
+            try(GraphDirectory cleanup=fixture; AutoCloseable releaseWorker=()->release.countDown()) {
+                AppGraph graph=fixture.install(new android.content.Context(fixture.root.toFile()));
+                long deadlineMs=lane.equals("none")?5000:100;
+                try(AutoCloseable close=()->fixture.close(deadlineMs)) {
+                    if(lane.equals("shared"))check(graph.coordinator().submit(worker::run),"controlled shared admission");
+                    if(lane.equals("log"))((ExecutorService)field(graph.runtimeLogWorker(),"executor")).execute(worker);
+                    if(!lane.equals("none"))observationAwait(entered);
+                    throw sentinel;
+                } catch(Exception | Error failure){seen=failure;}
+                check(seen==sentinel,"teardown never masks original body failure");
+                if(lane.equals("none")) {
+                    check(seen.getSuppressed().length==0&&!Files.exists(fixture.root),"terminal failure removes directory");
+                } else {
+                    check(seen.getSuppressed().length==1&&seen.getSuppressed()[0].getMessage().contains(lane+" worker not terminal"),"live "+lane+" cleanup refusal is suppressed");
+                    check(Files.isDirectory(fixture.root)&&AppGraph.get()==graph,"unconfirmed "+lane+" retains directory and graph");
+                }
+            }
+            check(workerFailure.get()==null&&!Files.exists(fixture.root)&&GraphDirectory.singleton().get(null)==null,"terminal cleanup succeeds after actual ownership ends");
+        }
+    }
+    static void observeApp(AppGraph graph,Path dir,boolean enabled) throws Exception {
+        ModelAccess access=preparedAccess(dir.resolve(enabled?"app-on":"app-off"));
+        TaskCoordinator owner=graph.coordinator();AppState state=graph.appState();
+        java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger(),inferences=new java.util.concurrent.atomic.AtomicInteger();
+        OperationContext context=new OperationContext(){public File filesDir(){return dir.toFile();}public File cacheDir(){return dir.toFile();}
+            public InputStream openAsset(String name){throw new AssertionError("no asset reads");}public android.content.ContentResolver contentResolver(){return null;}};
+        InferenceAdapter inference=new InferenceAdapter(null,access::requireReady,()->{},(cfg,wav,lang,cache,listener)->{
+            byte[] actual;try{actual=Files.readAllBytes(Paths.get(wav));}catch(IOException e){throw new AssertionError(e);}
+            if(!Arrays.equals(actual,ForegroundRecorder.lastWav))throw new AssertionError("App ASR lost full WAV");
+            inferences.incrementAndGet();return "0 1 2\nsynthetic app".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        });
+        ModelManifest manifest=new ModelManifest(Arrays.asList(new ModelEntry("a",3,"039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81")));
+        ModelRepository repo=ModelRepository.forWorker(manifest,dir.toFile(),()->Long.MAX_VALUE);
+        set(graph,"asrOperation",new AsrOperation(context,owner,repo,state,null,inference,new AppReportWriter(context),access));
+        set(graph,"recordingObserver",(WaveInput.Observer)(pcm,control)->{
+            if(!owner.isBusy() || !control.released() || control.committed())throw new AssertionError("App observation owner or gate");
+            calls.incrementAndGet();Arrays.fill(pcm,(byte)97);return WaveInput.Observation.NO_SPEECH;
+        });
+        state.setRecordingObservation(WaveInput.Observation.SPEECH);
+        check(graph.startObservedRecording("Chinese"),"real App graph queues next recording");owner.awaitFree();
+        check(calls.get()==(enabled?1:0)&&inferences.get()==1,"App OFF/ON shares the setting without gating full WAV");
+        check(state.recordingObservation()==(enabled?WaveInput.Observation.NO_SPEECH:null),"App result is current recording only");
+    }
+    static void observeIme(AppGraph graph,boolean enabled) throws Exception {
+        List<String> modes=enabled?Arrays.asList("speech","quiet","error","malformed","cap","cancel","permission","revision","late-editor"):Collections.singletonList("off");
+        for(String mode:modes) {
+            TaskCoordinator owner=graph.coordinator(); AtomicReference<RecordingControl> current=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger observed=new java.util.concurrent.atomic.AtomicInteger(),asr=new java.util.concurrent.atomic.AtomicInteger(),cleaned=new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicBoolean allowed=new java.util.concurrent.atomic.AtomicBoolean(true);
+            CountDownLatch capture=new CountDownLatch(1), allowRelease=new CountDownLatch(1), observing=new CountDownLatch(1),allowInference=new CountDownLatch(1);
+            byte[] wav=mode.equals("malformed")?new byte[]{1,2,3}:waveBytes(), original=wav.clone();
+            ImeController ime=new ImeController(owner,new ImeController.Backend(){
+                public void requireModelReady(){} public byte[] capture(RecordingControl c,ImeController.Progress p){throw new AssertionError("start gate required");}
+                public byte[] captureWithStart(RecordingControl c,ImeController.Progress p,RecordingControl.StartGate start)throws IOException{
+                    current.set(c);return ForegroundRecorder.capture(c,p::update,start).length>0?wav:null;
+                }
+                public String transcribe(RequestContext req,byte[] input,String lang){
+                    if(input!=wav||!Arrays.equals(original,input))throw new AssertionError("IME ASR must receive original full WAV");
+                    asr.incrementAndGet();if(mode.equals("late-editor"))allowed.set(false);return "only preview";
+                }
+                public void cleanup(RequestContext r){cleaned.incrementAndGet();}
+            },()->{});
+            ForegroundRecorder.cap=mode.equals("cap");ForegroundRecorder.stopping=c->{};
+            ForegroundRecorder.afterStart=()->{capture.countDown();try { observationAwait(allowRelease); }catch(Exception e){throw new AssertionError(e);}};
+            set(graph,"recordingObserver",(WaveInput.Observer)(pcm,c)->{
+                if(!owner.isBusy()||!c.released()||!c.manuallyStopped()||c.committed())throw new AssertionError("IME observation must retain capture owner before commit");
+                observed.incrementAndGet();Arrays.fill(pcm,(byte)89);observing.countDown();
+                if(mode.equals("error"))throw new IOException("synthetic observation unavailable");
+                if(mode.equals("cancel")||mode.equals("permission")||mode.equals("revision"))try{observationAwait(allowInference);}catch(InterruptedException e){throw new AssertionError(e);}
+                return mode.equals("quiet")?WaveInput.Observation.NO_SPEECH:WaveInput.Observation.SPEECH;
+            });
+            ImeSession session=ime.begin(1,0,"editor");
+            try(AutoCloseable drain=()->{
+                allowRelease.countDown();allowInference.countDown();owner.awaitFree();
+                ForegroundRecorder.cap=false;ForegroundRecorder.stopping=RecordingControl::stop;ForegroundRecorder.afterStart=()->{};
+            }) {
+                check(ime.start(session,"Chinese",allowed::get,graph::recordingObserver),"IME shared configuration admitted: "+mode);
+                observationAwait(capture);ime.stop();check(observed.get()==0 && !current.get().released(),"no observation before hardware release");
+                allowRelease.countDown();
+                if(mode.equals("cancel")||mode.equals("permission")||mode.equals("revision")) {
+                    observationAwait(observing);check(owner.isBusy()&&!owner.submit(()->{})&&cleaned.get()==0,"observer retains owner until actual exit");
+                    if(mode.equals("cancel"))current.get().cancel();
+                    else if(mode.equals("permission"))allowed.set(false);
+                    else ime.begin(129,0,"different-sensitive-editor");
+                }
+            }
+            boolean blocked=Arrays.asList("cancel","permission","revision").contains(mode), publish=!blocked&&!mode.equals("late-editor");
+            WaveInput.Observation expected=!publish||mode.equals("cap")||mode.equals("off")?null:mode.equals("quiet")?WaveInput.Observation.NO_SPEECH:
+                mode.equals("error")||mode.equals("malformed")?WaveInput.Observation.INDETERMINATE:WaveInput.Observation.SPEECH;
+            check(asr.get()==(blocked?0:1)&&cleaned.get()==1&&!owner.isBusy(),"IME final winner and real cleanup: "+mode);
+            check(observed.get()==(Arrays.asList("cap","off","malformed").contains(mode)?0:1),"IME observes manual stop only: "+mode);
+            check(session.recordingObservation()==expected && session.preview().equals(publish?"only preview":""),"IME diagnosis never becomes text or stale preview: "+mode);
+            if(publish) {
+                check(ime.commit(session,"editor",1,0,text->"only preview".equals(text)),"manual confirm uses preview alone");
+                check(session.recordingObservation()==null&&!ime.commit(session,"editor",1,0,text->false),"no repeat confirm or diagnosis carryover");
+            }
+        }
+    }
     public static void main(String[] args) throws Exception {
         if(args.length>0&&args[0].equals("first-use-proof-child")){firstUseProofChild(Paths.get(args[1]));return;}
         String mode = args.length == 0 ? "all" : args[0];
@@ -964,6 +1261,9 @@ public final class NextAppContractTest {
         if (mode.equals("all") || mode.equals("fallback")) controller(false);
         if (mode.equals("all") || mode.equals("notification")) controller(true);
         if (mode.equals("all") || mode.equals("graph")) graph();
+        if (mode.equals("all") || mode.equals("shared-observation")) sharedObservation();
+        if (mode.equals("all") || mode.equals("observation-teardown")) observationTeardown();
+        if (mode.equals("all") || mode.equals("ime-observation-ui")) imeObservationUi();
         if (mode.equals("all") || mode.equals("operation")) operation();
         if (mode.equals("all") || mode.equals("trial-no-sample")) trialSampleAbsent();
         if (mode.equals("all") || mode.equals("preinput")) preInputAdmission();

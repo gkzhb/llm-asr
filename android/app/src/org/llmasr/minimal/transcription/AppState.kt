@@ -3,17 +3,17 @@ package org.llmasr.minimal.transcription
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
+import org.llmasr.minimal.audio.WaveInput
 
 /** Process-wide UI state, with weak invalidation listeners and no cached busy flag.
  * Text/revision/export epoch live in ResultState; this is the App policy facade.
  */
 class AppState {
     fun interface Listener { fun onChange() }
-    enum class RecordingObservation { SPEECH, NO_SPEECH, INDETERMINATE }
-    private val observation = AtomicReference<RecordingObservation?>(null)
-    fun recordingObservation(): RecordingObservation? = observation.get()
+    private val observation = AtomicReference<WaveInput.Observation?>(null)
+    fun recordingObservation(): WaveInput.Observation? = observation.get()
     /** Publishes or clears the App's observation; listeners are notified only on a change. */
-    fun setRecordingObservation(value: RecordingObservation?) {
+    fun setRecordingObservation(value: WaveInput.Observation?) {
         if (observation.getAndSet(value) != value) notifyChange()
     }
     private val resultState = ResultState()

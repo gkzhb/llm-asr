@@ -61,7 +61,7 @@ with zipfile.ZipFile(apk,'w') as z:
         **{'assets/'+name:data for name,data in licenses.items()}}.items():z.writestr(name,data)
 (reports/'native-link-provenance.json').write_text(json.dumps({'output_sha256':hashlib.sha256(native).hexdigest()}))
 (reports/'permissions.txt').write_text("uses-permission: name='android.permission.RECORD_AUDIO'\n")
-(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='23' versionName='0.23-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
+(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='24' versionName='0.24-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
 (reports/'signature.txt').write_text('Verifies (synthetic fixture, not signature evidence)\n')
 (reports/'manifest-tree.txt').write_text('''  E: application
     E: uses-native-library
@@ -95,22 +95,27 @@ with zipfile.ZipFile(apk,'w') as z:
 ''')
 (reports/'ime-method-tree.txt').write_text('E: input-method\n  E: subtype\n    A: voice\n')
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def require(condition, diagnostic):
+    if not condition: raise AssertionError(diagnostic)
+# Propagate optimization to the shipped checker; the fixture's own assertions
+# must also remain active under -O, independently of the child exit.
+python = [sys.executable, '-B'] + ['-O'] * sys.flags.optimize
 def bind():
-    result=subprocess.run(['python3',str(ROOT/'scripts/apk_report_binding.py'),'--root',str(work)],capture_output=True,text=True,timeout=15)
-    assert result.returncode==0,result.stderr
-    assert json.loads((reports/'apk-report-binding.json').read_text())=={'schema':1,'apk_sha256':sha(apk),'reports':{n:sha(reports/n) for n in REPORTS}}
+    result=subprocess.run([*python,str(ROOT/'scripts/apk_report_binding.py'),'--root',str(work)],capture_output=True,text=True,timeout=15)
+    require(result.returncode==0,result.stderr)
+    require(json.loads((reports/'apk-report-binding.json').read_text())=={'schema':1,'apk_sha256':sha(apk),'reports':{n:sha(reports/n) for n in REPORTS}},'exact synthetic report binding')
 def run(name,pass_expected,marker=''):
-    r=subprocess.run(['python3',str(ROOT/'scripts/check-minimal-apk.py'),'--root',str(work)],capture_output=True,text=True,timeout=15)
+    r=subprocess.run([*python,str(ROOT/'scripts/check-minimal-apk.py'),'--root',str(work)],capture_output=True,text=True,timeout=15)
     text=r.stdout+r.stderr;(work/(name+'.log')).write_text(text)
-    assert (r.returncode==0)==pass_expected and (not marker or marker in text),(name,r.returncode,text)
+    require((r.returncode==0)==pass_expected and (not marker or marker in text),(name,r.returncode,text))
     print('PASS actual checker fixture',name,'exit',r.returncode)
 bind();run('bound-fixture',True)
 # Keep report binding valid: each stale version field must fail the actual
 # version oracle independently, not a detached-report or unrelated ZIP check.
 badging=reports/'badging.txt';current_badging=badging.read_text()
-for label, current, stale in [('version-code', "versionCode='23'", "versionCode='22'"),
-                               ('version-name', "versionName='0.23-debug'", "versionName='0.22-debug'")]:
-    assert current_badging.count(current)==1,'unique version fixture'
+for label, current, stale in [('version-code', "versionCode='24'", "versionCode='23'"),
+                               ('version-name', "versionName='0.24-debug'", "versionName='0.23-debug'")]:
+    require(current_badging.count(current)==1,'unique version fixture')
     badging.write_text(current_badging.replace(current,stale));bind()
     run(label,False,'AssertionError: '+current)
     badging.write_text(current_badging);bind()
@@ -127,7 +132,7 @@ for key, good, bad in [('exported', 'false', 'true'), ('excludeFromRecents', 'tr
     start = editor_tree.index('      A: android:name="org.llmasr.minimal.ImeTextEditActivity"')
     prefix, own = editor_tree[:start], editor_tree[start:]
     marker = 'A: android:' + key + '=' + good
-    assert own.count(marker) == 1, 'unique private editor attr'
+    require(own.count(marker) == 1, 'unique private editor attr')
     spoofed = prefix + own.replace(marker, 'A: android:' + key + '=' + bad + '\n      A: evil-android:' + key + '=' + good, 1)
     library_tree.write_text(spoofed);bind();run('editor-namespace-' + key,False,'Private editor')
     library_tree.write_text(editor_tree);bind()
@@ -178,5 +183,7 @@ run('stale-apk',False,'APK report binding mismatch');apk.write_bytes(original)
 for name in REPORTS:
     path=reports/name;original_report=path.read_bytes();path.write_bytes(original_report+b'\nmodified detached report\n')
     run('modified-'+name,False,'APK report hash mismatch');path.write_bytes(original_report)
-(reports/'apk-report-binding.json').unlink();run('missing-binding',False)
+binding=reports/'apk-report-binding.json';valid=json.loads(binding.read_text())
+binding.write_text(json.dumps({**valid,'schema':0}));run('wrong-binding-schema',False,'Unknown APK report binding schema')
+binding.unlink();run('missing-binding',False)
 print('PASS archive/report binding rejects stale and every modified report; logs',work)

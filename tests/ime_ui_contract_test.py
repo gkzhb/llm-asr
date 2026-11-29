@@ -162,9 +162,11 @@ def run_suite(out, mutation_names=None):
     start = time.monotonic()
     sources = mixed.prepare(out)
     # Presentation-only facade: production Service/controller/coordinator remain real.
-    # Avoid evolving unrelated Graph/SDK-fake sources just to exercise global poison.
+    # The separate NextApp caller requires a production Graph and is not used here.
     graph_source, = [p for p in sources if p.stem == 'AppGraph']
+    next_caller, = [p for p in sources if p.name == 'NextAppContractTest.java']
     sources.remove(graph_source)
+    sources.remove(next_caller)
     graph_fake = out / 'fakes/org/llmasr/minimal/AppGraph.java'
     graph_fake.parent.mkdir(parents=True, exist_ok=True)
     graph_fake.write_text('''package org.llmasr.minimal;
@@ -177,6 +179,7 @@ public org.llmasr.minimal.task.TaskCoordinator coordinator(){return owner;}
 public org.llmasr.minimal.model.ModelAccess modelAccess(){return new org.llmasr.minimal.model.ModelAccess(null,null);}
 public org.llmasr.minimal.model.ModelReadiness readiness(){return new org.llmasr.minimal.model.ModelReadiness();}
 public org.llmasr.minimal.ime.ImeController.Backend imeBackend(){return null;}
+public org.llmasr.minimal.audio.WaveInput.Observer recordingObserver(){return null;}
 public org.llmasr.minimal.ime.ImeHistoryStore imeHistory(){return null;}
 public org.llmasr.minimal.transcription.AppState appState(){return null;}
 public org.llmasr.minimal.transcription.AsrOperation asrOperation(){return null;}

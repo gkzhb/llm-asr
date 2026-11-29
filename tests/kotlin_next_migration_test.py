@@ -74,15 +74,15 @@ calls++;seen=u;order+="open;";if(fail)throw SENTINEL;return stream!=null?stream:
     'android/content/SharedPreferences.java': '''package android.content;
 // Host-only named in-memory store, not Android durability or filesystem evidence.
 public final class SharedPreferences {
-public final java.util.Map<String,String> values=new java.util.HashMap<>();
-public int writes;public boolean failWrite,failRead;
-public synchronized String getString(String key,String fallback){if(failRead)throw new IllegalStateException("synthetic read");return values.containsKey(key)?values.get(key):fallback;}
+public final java.util.Map<String,String> values=new java.util.HashMap<>(), durable=new java.util.HashMap<>();
+public int writes;public boolean failWrite,failRead,failCommit,wrongType;public Runnable beforeCommit=()->{};
+public synchronized String getString(String key,String fallback){if(wrongType)throw new ClassCastException("synthetic pref type");if(failRead)throw new IllegalStateException("synthetic read");return values.containsKey(key)?values.get(key):fallback;}
 public Editor edit(){return new Editor();}
 public final class Editor {
 private final java.util.Map<String,String> staged=new java.util.HashMap<>();
 public Editor putString(String key,String value){staged.put(key,value);return this;}
 public void apply(){if(failWrite)throw new IllegalStateException("synthetic write");commit();}
-public boolean commit(){synchronized(SharedPreferences.this){writes++;values.putAll(staged);staged.clear();return true;}}
+public boolean commit(){beforeCommit.run();synchronized(SharedPreferences.this){writes++;values.putAll(staged);if(!failCommit)durable.putAll(staged);staged.clear();return !failCommit;}}
 }}
 ''',
     'android/content/Context.java': '''package android.content; public class Context {
@@ -169,10 +169,12 @@ public long getLong(String n)throws JSONException{return new long[]{2989192,3731
     'org/llmasr/minimal/MainActivity.java': 'package org.llmasr.minimal; public class MainActivity {static final String ACTION_IME_SETTINGS="org.llmasr.minimal.action.IME_SETTINGS";}',
     'org/llmasr/minimal/ModelManagementActivity.java': 'package org.llmasr.minimal; public class ModelManagementActivity {}',
     'org/llmasr/minimal/audio/ForegroundRecorder.java': '''package org.llmasr.minimal.audio; public class ForegroundRecorder {
-public static Runnable beforeStart=()->{},afterStart=()->{};public static int starts;public static int calls;public interface Progress{void update(double s);} public static byte[] capture(RecordingControl c,Progress p)throws java.io.IOException {
+public static Runnable beforeStart=()->{},afterStart=()->{};public static int starts;public static int calls;
+public static boolean cap;public static byte[] lastWav;public static java.util.function.Consumer<RecordingControl> stopping=RecordingControl::stop;
+public interface Progress{void update(double s);} public static byte[] capture(RecordingControl c,Progress p)throws java.io.IOException {
 return capture(c,p,null);}
 public static byte[] capture(RecordingControl c,Progress p,RecordingControl.StartGate gate)throws java.io.IOException {
-calls++;try{beforeStart.run();boolean started=gate==null?c.start(()->{starts++;}):gate.start(()->{starts++;});if(!started)throw new java.util.concurrent.CancellationException();afterStart.run();c.stop();PcmWave wave=new PcmWave();wave.append(new short[PcmWave.MIN_SAMPLES],PcmWave.MIN_SAMPLES);return wave.finish();}finally{c.captureReleased();}}}
+calls++;try{beforeStart.run();boolean started=gate==null?c.start(()->{starts++;}):gate.start(()->{starts++;});if(!started)throw new java.util.concurrent.CancellationException();afterStart.run();stopping.accept(c);c.captureEnded(cap);PcmWave wave=new PcmWave();wave.append(new short[PcmWave.MIN_SAMPLES],PcmWave.MIN_SAMPLES);lastWav=wave.finish();return lastWav;}finally{c.captureReleased();}}}
 ''',
     'org/llmasr/minimal/transcription/AppReportWriter.java': '''package org.llmasr.minimal.transcription;
 import org.llmasr.minimal.task.RequestContext; import org.llmasr.minimal.asr.NativeResponse;
@@ -761,8 +763,17 @@ def ime_model_ready_suite(directory, service_source=None, expect_red=False, muta
     mutations = [
         ('proof-only-render', ' && !busy && wired\n', ' && !busy && wired && graph?.readiness()?.snapshot()?.ready() == true\n',
          'first-use record must be enabled without proof or resident'),
-        ('stale-click-admission', 'service.isInputViewShown && service.permitted()', 'true',
-         'permission change during prepare must prevent publication'),
+        # Mutate only permission at result publication. Leave hardware start,
+        # allowed(), the main-thread dispatch, visibility and editor policy intact.
+        ('stale-click-admission', (
+            ('override fun start(hardwareStart: Runnable): Boolean {',
+             'override fun start(hardwareStart: Runnable): Boolean = startChecked(hardwareStart, true)\n'
+             '        private fun startChecked(hardwareStart: Runnable, requirePermission: Boolean): Boolean {'),
+            ('!service.isInputViewShown || !service.permitted()) return false',
+             '!service.isInputViewShown || (requirePermission && !service.permitted())) return false'),
+            ('override fun publish(result: Runnable) { start(result) }',
+             'override fun publish(result: Runnable) { startChecked(result, false) }'),
+        ), None, 'permission change during prepare must prevent publication'),
         ('own-busy-priority', 'stage + (if (allowed && presentation.detail.isNotEmpty()) "\\n" + presentation.detail else "")',
          '"模型未准备，请返回首页→模型。"',
          'owned IME task must retain session progress while resident active'),
@@ -784,14 +795,17 @@ def ime_model_ready_suite(directory, service_source=None, expect_red=False, muta
             for mode, before, after, diagnostic in mutations:
                 if mutation_names is not None and mode not in mutation_names:
                     continue
-                candidates = [p for p in sources if p.suffix == '.kt' and before in p.read_text()]
+                edits = ((before, after),) if isinstance(before, str) else before
+                candidates = [p for p in sources if p.suffix == '.kt' and all(a in p.read_text() for a, _ in edits)]
                 require(len(candidates) == 1, 'unique production mutation owner ' + mode)
                 target = candidates[0]
                 original = target.read_bytes(); text = original.decode()
-                require(text.count(before) == 1, 'readiness mutant unique anchor ' + mode)
+                for anchor, replacement in edits:
+                    require(text.count(anchor) == 1, 'readiness mutant unique anchor ' + mode)
+                    text = text.replace(anchor, replacement, 1)
                 mutant_primary = None
                 try:
-                    target.write_text(text.replace(before, after, 1))
+                    target.write_text(text)
                     compile_run(mode + '-red', diagnostic)
                 except BaseException as failure:
                     mutant_primary = failure

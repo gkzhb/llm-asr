@@ -78,6 +78,7 @@ class AsrImeService : InputMethodService() {
     private var rerecordFor: ImeSession? = null
     private var status: TextView? = null
     private var preview: TextView? = null
+    private var vadResult: TextView? = null
     private var record: Button? = null
     private data class RecoveryTicket(val field: String, val generation: Long)
     private var recovery: RecoveryTicket? = null
@@ -160,6 +161,8 @@ class AsrImeService : InputMethodService() {
             setTextSize(14f); setTextColor(Color.rgb(55, 65, 81)); setPadding(pad, pad, pad, pad)
         }
         body.addView(status)
+        vadResult = TextView(ui).apply { setTextSize(14f); visibility = View.GONE }
+        body.addView(vadResult)
         preview = TextView(ui); preview!!.setTextSize(18f); preview!!.setTextColor(Color.rgb(17, 24, 39))
         preview!!.setPadding(pad, pad, pad, pad)
         val scroll = ScrollView(ui); scroll.setBackgroundColor(Color.WHITE); scroll.addView(preview)
@@ -497,7 +500,7 @@ class AsrImeService : InputMethodService() {
         rerecordFor = null
         if (session === expected && eligible() && isInputViewShown && permitted()) {
             val selected = when (language!!.selectedItemPosition) { 1 -> "English"; 2 -> "auto"; else -> "Chinese" }
-            controller!!.start(expected, selected, CaptureGate(this, expected))
+            controller!!.start(expected, selected, CaptureGate(this, expected)) { graph!!.recordingObserver() }
         }
         render()
     }
@@ -570,6 +573,11 @@ class AsrImeService : InputMethodService() {
             else if (state != ImeController.UiState.ERROR && !wired) "模型管理不可用，请打开App检查安装。"
             else stage + (if (presentation?.detail?.isNotEmpty() == true) "\n" + presentation.detail else ""))
         preview!!.setText(if (allowed) session!!.preview() else "")
+        val observation = if (allowed && permitted() && isInputViewShown && !poisoned) session?.recordingObservation() else null
+        vadResult?.apply {
+            text = if (observation == null) "" else "语音观察 · ${observation.label}（仅诊断）"
+            visibility = if (observation == null) View.GONE else View.VISIBLE
+        }
         val primary = presentation?.primary ?: ImeController.PrimaryAction.UNAVAILABLE
         val canRecover = !poisoned && settingsUncertain.isEmpty() && recoverable()
         val canStart = !poisoned && settingsUncertain.isEmpty() && allowed && isInputViewShown && permitted() && !busy && wired
@@ -1009,6 +1017,9 @@ class AsrImeService : InputMethodService() {
                 if (interrupted) Thread.currentThread().interrupt()
             }
         }
+        // Publish under the same main-thread platform admission as actual start,
+        // not on the worker after a stale allowed() snapshot.
+        override fun publish(result: Runnable) { start(result) }
         override fun allowed(): Boolean {
             val result = AtomicBoolean(false)
             val done = CountDownLatch(1)

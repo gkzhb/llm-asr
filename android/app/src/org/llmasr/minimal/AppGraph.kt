@@ -11,6 +11,7 @@ import org.json.JSONObject
 import org.llmasr.minimal.asr.InferenceAdapter
 import org.llmasr.minimal.asr.JniNativeTranscription
 import org.llmasr.minimal.asr.LoggingInferencePhaseListener
+import org.llmasr.minimal.audio.WaveInput
 import org.llmasr.minimal.diagnostics.LogExportController
 import org.llmasr.minimal.diagnostics.RuntimeLogEventKind
 import org.llmasr.minimal.diagnostics.RuntimeLogPersistence
@@ -56,9 +57,39 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     private val modelManagement: ModelManagementController
     private val pickerTickets = ModelPickerTickets()
     private val imeBackend: ImeBackend
-    private var recordingObserver: AsrOperation.RecordingObserver? = null
-    fun startObservedRecording(language: String?): Boolean = asrOperation!!.startRecording(language,
-        recordingObserver ?: AsrOperation.RecordingObserver { _, _ -> AppState.RecordingObservation.INDETERMINATE })
+    private var recordingObserver: WaveInput.Observer? = null
+    private var observationSettings: ObservationSettings? = null
+    /** Null is the immutable OFF choice for this recording; never reread during capture. */
+    fun recordingObserver(): WaveInput.Observer? = if (observationSettings?.current?.enabled == true) recordingObserver else null
+    fun observationStatus(): String = observationSettings?.current?.message ?: "离线语音观察：关闭"
+    fun startObservedRecording(language: String?): Boolean = asrOperation!!.startRecording(language) { recordingObserver() }
+    fun saveObservation(enabled: Boolean): Boolean = try {
+        val settings = observationSettings
+        settings != null && coordinator!!.submit { settings.save(enabled); appState!!.notifyChange() }
+    } catch (rejected: java.util.concurrent.RejectedExecutionException) { false }
+
+    private class ObservationSettings(private val app: Context) {
+        class Selection(val enabled: Boolean, val message: String)
+        private fun prefs() = app.getSharedPreferences("recording-observation", Context.MODE_PRIVATE)
+        private fun normal(enabled: Boolean) = Selection(enabled, "离线语音观察：" + if (enabled) "开启" else "关闭")
+        @Volatile var current = try {
+            when (prefs().getString("silero", null)) {
+                null, "off" -> normal(false)
+                "on" -> normal(true)
+                else -> unreadable()
+            }
+        } catch (failure: RuntimeException) { unreadable() }
+            private set
+        private fun unreadable() = Selection(false, "离线语音观察设置读取失败或无效；本进程已关闭，未改写存储。")
+        // Same shared worker admits recording and settings writes. A failed
+        // commit can dirty the preferences cache; never reread it in-process.
+        fun save(enabled: Boolean) {
+            val saved = try { prefs().edit().putString("silero", if (enabled) "on" else "off").commit() }
+                        catch (failure: RuntimeException) { false }
+            current = if (saved) Selection(enabled, normal(enabled).message + "（已保存，下次录音生效）")
+                      else Selection(false, "离线语音观察保存未确认；本进程已关闭。请重新选择开启或关闭，重启后以磁盘为准。")
+        }
+    }
     // Lazy supplier: constructing the graph performs no history filesystem access.
     private var imeHistoryDirectory: (() -> java.io.File)? = null
     private var imeHistory = org.llmasr.minimal.ime.ImeHistoryStore(
@@ -191,13 +222,14 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                 val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access)
                 val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, inference)
                 val sileroAsset = JniNativeTranscription.SileroAsset(opCtx::openAsset)
-                built.recordingObserver = AsrOperation.RecordingObserver { pcm, control ->
+                built.recordingObserver = WaveInput.Observer { pcm, control ->
                     when (bridge.observeSilero(sileroAsset, pcm, control)) {
-                        1 -> AppState.RecordingObservation.SPEECH
-                        2 -> AppState.RecordingObservation.NO_SPEECH
-                        else -> AppState.RecordingObservation.INDETERMINATE
+                        1 -> WaveInput.Observation.SPEECH
+                        2 -> WaveInput.Observation.NO_SPEECH
+                        else -> WaveInput.Observation.INDETERMINATE
                     }
                 }
+                built.observationSettings = ObservationSettings(app)
                 built.imeHistoryDirectory = { java.io.File(app.noBackupFilesDir, "ime-private") }
                 app.registerComponentCallbacks(object : ComponentCallbacks2 {
                     override fun onConfigurationChanged(configuration: Configuration) {}

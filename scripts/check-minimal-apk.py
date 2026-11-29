@@ -17,9 +17,16 @@ def require_contract(condition, diagnostic):
         raise AssertionError(diagnostic)
 
 report=ROOT/'reports/apk'
-from apk_report_binding import verify
-verify(ROOT/'dist/qwen-asr-minimal-debug.apk', report)
-with zipfile.ZipFile(ROOT/'dist/qwen-asr-minimal-debug.apk') as z:
+apk=ROOT/'dist/qwen-asr-minimal-debug.apk'
+from apk_report_binding import payload
+recorded=json.loads((report/'apk-report-binding.json').read_text())
+current=payload(apk, report)
+# Keep the detached report guard in the standalone checker's explicit
+# contract; the legacy verify() assertion helper is elided by python -O.
+require_contract(recorded.get('schema')==1, 'Unknown APK report binding schema')
+require_contract(recorded.get('apk_sha256')==current['apk_sha256'], 'APK report binding mismatch')
+require_contract(recorded.get('reports')==current['reports'], 'APK report hash mismatch')
+with zipfile.ZipFile(apk) as z:
     names=z.namelist()
     require_contract(len(names)==len(set(names)), 'Duplicate ZIP entries')
     libs=[n for n in names if n.startswith('lib/') and not n.endswith('/')]
@@ -52,7 +59,7 @@ with zipfile.ZipFile(ROOT/'dist/qwen-asr-minimal-debug.apk') as z:
 permissions=(report/'permissions.txt').read_text()
 require_contract(re.findall(r"uses-permission[^\n]*name='([^']+)'",permissions)==['android.permission.RECORD_AUDIO'], permissions)
 badging=(report/'badging.txt').read_text()
-for text in ["package: name='org.llmasr.minimal'", "versionCode='23'", "versionName='0.23-debug'", "minSdkVersion:'29'", "targetSdkVersion:'35'", "native-code: 'arm64-v8a'"]:
+for text in ["package: name='org.llmasr.minimal'", "versionCode='24'", "versionName='0.24-debug'", "minSdkVersion:'29'", "targetSdkVersion:'35'", "native-code: 'arm64-v8a'"]:
     require_contract(text in badging, text)
 # IME service must show up as a 'provides-component: ime' entry in badging,
 # and the manifest tree must contain the AsrImeService node with the
@@ -104,4 +111,4 @@ require_contract('E: intent-filter' not in page and 'android:process' not in pag
 require_contract('E: intent-filter' not in log_page and 'android:process' not in log_page, 'manifest/package contract assertion')
 method = (report/'ime-method-tree.txt').read_text()
 require_contract('E: input-method' in method and 'E: subtype' in method and 'voice' in method, 'manifest/package contract assertion')
-print('PASS signed APK archive, one combined arm64 DSO, exact assets, RECORD_AUDIO-only permission, API29/35, IME service declared (0.23-debug)')
+print('PASS signed APK archive, one combined arm64 DSO, exact assets, RECORD_AUDIO-only permission, API29/35, IME service declared (0.24-debug)')

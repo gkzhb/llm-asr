@@ -24,13 +24,13 @@ kotlin.sourceSets.named("main") {
     kotlin.setSrcDirs(listOf(rootProject.file("android/app/src")))
     kotlin.exclude(platformSources)
 }
-// Exact migrated wrapper and twenty-six maintained core bodies enter test Kotlin.
+// Exact wrapper and maintained core bodies enter test Kotlin.
 kotlin.sourceSets.named("test") {
     kotlin.setSrcDirs(listOf("src/test/kotlin", rootProject.file("tests")))
     // Java bodies remain visible to kotlinc's mixed-source resolver, not emitted twice.
     kotlin.include("*.java")
     kotlin.exclude("InferenceAdapterTest.java", "InferenceAdapterTest.kt")
-    kotlin.include("CoreRegressionJUnitTest.kt", "MinimalApkTest.kt", "ResultFilesTest.kt",
+    kotlin.include("CoreRegressionJUnitTest.kt", "SpeechSegmenterTest.kt", "MinimalApkTest.kt", "ResultFilesTest.kt",
         "NativeResponseTest.kt", "ModelOperationControlTest.kt", "ModelZipImportTest.kt", "ModelRepositoryDeleteTest.kt",
         "ModelPrivateRootTest.kt", "TextExportFatalTest.kt", "TextExportSafetyTest.kt",
         "AdmissionBoundaryTest.kt",

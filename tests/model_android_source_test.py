@@ -12,22 +12,22 @@ def require_contract(condition, diagnostic):
     if not condition:
         raise AssertionError(diagnostic)
 
-require_contract(manifest.get(ns+'versionName') == '0.24-debug', 'manifest/package contract assertion')
-require_contract(manifest.get(ns+'versionCode') == '24', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionName') == '0.25-debug', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionCode') == '25', 'manifest/package contract assertion')
 def check_version_declarations(source, xml):
     # AGP owns final package version after staging removes the source attributes.
     code = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', source, re.M)
     name = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', source, re.M)
-    if code != ['24'] or name != ['0.24-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
-        raise AssertionError('App version declarations must agree at 24 / 0.24-debug')
+    if code != ['25'] or name != ['0.25-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
+        raise AssertionError('App version declarations must agree at 25 / 0.25-debug')
 dsl = (android / 'build.gradle.kts').read_text()
 check_version_declarations(dsl, manifest)
-for before, after in [('versionCode = 24', 'versionCode = 23'), ('versionName = "0.24-debug"', 'versionName = "0.23-debug"')]:
+for before, after in [('versionCode = 25', 'versionCode = 24'), ('versionName = "0.25-debug"', 'versionName = "0.24-debug"')]:
     require_contract(dsl.count(before) == 1, 'unique version declaration fixture')
     try:
         check_version_declarations(dsl.replace(before, after), manifest)
     except AssertionError as failure:
-        require_contract(str(failure) == 'App version declarations must agree at 24 / 0.24-debug', 'manifest/package contract assertion')
+        require_contract(str(failure) == 'App version declarations must agree at 25 / 0.25-debug', 'manifest/package contract assertion')
     else:
         raise AssertionError('version declaration guard accepted independent stale field')
 require_contract([p.get(ns+'name') for p in manifest.findall('uses-permission')] == ['android.permission.RECORD_AUDIO'], 'manifest/package contract assertion')
@@ -109,7 +109,55 @@ require_contract('modelAccess.pin()' in java('AsrOperation') and 'modelAccess.pi
 require_contract('modelAccess.configPath(' in java('AsrOperation') and 'modelAccess.configPath(' in java('ImeBackend'), 'manifest/package contract assertion')
 require_contract('startRestore()' in java('ModelManagementController'), 'manifest/package contract assertion')
 require_contract('恢复证明不重新计算 SHA' in java('ModelManagementActivity'), 'manifest/package contract assertion')
-require_contract(java('AsrOperation').count('modelAccess.requireResidentReady()') == 3, 'manifest/package contract assertion')
+APP_ENTRIES = (
+    ('open fun startSample(', ('requestModel = modelAccess.pin()', 'modelAccess.requireResidentReady()', 'context!!.openAsset("sample.wav")')),
+    ('open fun startWave(', ('requestModel = modelAccess.pin()', 'modelAccess.requireResidentReady()', 'context!!.contentResolver()', 'cr!!.openInputStream(')),
+    ('fun startRecording(language: String?, selectObserver:', ('requestModel = modelAccess.pin()', 'modelAccess.requireResidentReady()', 'ForegroundRecorder.capture(')),
+    ('internal fun startLiveRecording(', ('requestModel = modelAccess.pin()', 'modelAccess.executionBackend() != InferenceBackend.CPU',
+                                          'modelAccess.requireResidentReady()', 'context!!.cacheDir()', 'val stream = open(', 'runLive(ctx,')),
+)
+
+def check_app_resident_entries(source):
+    for marker, actions in APP_ENTRIES:
+        require_contract(source.count(marker) == 1, 'missing or duplicate App entry: ' + marker)
+        start = source.index(marker)
+        boundary = re.search(r'^    (?:@|(?:(?:private|internal|open) )?fun\s+)', source[start + 4:], re.M)
+        block = source[start:start + 4 + boundary.start()] if boundary else source[start:]
+        for action in actions:
+            require_contract(block.count(action) == 1, 'missing or duplicate App resident/input clause: ' + marker)
+        positions = [block.index(action) for action in actions]
+        require_contract(positions == sorted(positions), 'App resident gate must precede request inputs: ' + marker)
+        gate = 'modelAccess.requireResidentReady()'
+        require_contract(re.search(r'^ +'+re.escape(gate)+r' *$', block, re.M), 'App resident gate must execute directly: ' + marker)
+        indent = re.search(r'^( +)'+re.escape(gate)+r' *$', block,re.M).group(1)
+        require_contract(re.search(r'^'+indent+re.escape(actions[0])+r' *$', block, re.M), 'App resident gate must share the pin scope: ' + marker)
+    live = source[source.index('private fun runLive('):source.index('private fun clearRecording(')]
+    require_contract(live.count('ForegroundRecorder.captureLive(')==1 and live.count('modelAccess.startEarlyCapture(epoch) { gate.start(start) }')==1 and
+                     live.index('ForegroundRecorder.captureLive(')<live.index('modelAccess.startEarlyCapture(epoch) { gate.start(start) }'),
+                     'live hardware must still admit on the current model epoch')
+
+operation_source = java('AsrOperation')
+check_app_resident_entries(operation_source)
+for marker, actions in APP_ENTRIES:
+    start = operation_source.index(marker)
+    gate = 'modelAccess.requireResidentReady()'
+    at = operation_source.index(gate,start)
+    for moved in (False, True):
+        mutated = operation_source[:at]+operation_source[at:].replace(gate, 'Unit', 1)
+        action = actions[-1]
+        if moved:
+            point = mutated.index(action,at)
+            line = mutated.index('\n',point)+1
+            indent = re.match(r' +', operation_source[operation_source.rfind('\n',0,at)+1:at]).group()
+            mutated = mutated[:line]+indent+gate+'\n'+mutated[line:]
+        try:
+            check_app_resident_entries(mutated)
+        except AssertionError as bad:
+            why = 'App resident gate must precede request inputs: ' if moved else 'missing or duplicate App resident/input clause: '
+            require_contract(str(bad)==why+marker, 'wrong App resident/input mutation diagnostic: '+str(bad))
+        else:
+            raise AssertionError('App resident gate mutation accepted: '+marker)
+print('PASS exact four App resident/input entry guards, omission and wrong-order negatives')
 require_contract('modelAccess.requireResidentReady()' in java('ImeBackend'), 'manifest/package contract assertion')
 # Only the explicit user-intent preparation helper may hash; ordinary adapter gates remain light.
 access = java('ModelAccess')

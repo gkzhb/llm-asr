@@ -32,6 +32,14 @@
 
 本阶段Nix cache-only、有限owned runner/原compile-JVM预算及单heavy lease；不得prepare完整vendor/配置库编译、改pins/版本、full/APK/提交或读设备/模型/私人音频。所有当前结果以本批implementation证据和终态为准；下文冻结历史保持。新源码与旧14pin预期不一致不是自动刷SHA许可。
 
+## llm-asr-lon App 前台实时分段（实验）
+
+在“推理设置”中独立开启“实时分段（仅 App）”，默认关闭。实验只支持已显式准备的 CPU 模型；选择 OpenCL 时拒绝实时录音，不更改后端。关闭实验开关后，App 普通录音和 DW8 停录后观察保持原路径，输入法确认流程不变。
+
+录音仍限 30 秒。采集不等待转写，也不因 worker 持有录音仲裁锁验权而阻塞读取或入队；实际启动、取消、发布与完成仍需仲裁。缓冲满或有效段不足 0.1 秒时明确失败，已追加文本保留。只把已完成段按顺序追加到 App 自有文本，不自动提交、不覆盖用户编辑。短读按真实样本合并，16 个槽共 25,600 样本（含推理线程正在消费的槽）；仅在干净结束且麦克风实际释放后提交唯一剩余槽和 PCM 尾窗。取消、离开转写页或失权会抑制迟到结果；实际释放和 native 关闭后，取消与成功报告先仲裁再写盘，写盘失败不显示成功。固定 Silero 模型和原报告/原生许可边界不放宽，实验参数未经质量校准，Android 真机、端到端实时性及模型质量须另验。
+
+定向 JVM 使用 `tests/fixtures/kotlin-next/LiveRecordingContractTest.java`，在真实 core/runtime/App 编译输出上运行，采集及 ASR 时序用合成端口；不等同真机。新 arm64 DSO 只在定向证据中出现，不覆盖已审原生哈希/许可 gate；新 APK 需独立审查、精确版本/ELF 准入和正式分层验证。
+
 ## llm-asr-wdb OpenCL cache 路径 targeted（非 APK 交付）
 
 可信 `Context.cacheDir` 祖先允许 Android 风格规范路径别名；其下 `model-variants`、content key 与 `opencl-v1` 仍为不可信 managed children，逐层拒绝 symlink、非目录、越界与创建失败。OpenCL 的 prepare / request cachePath 使用相同 canonical spelling，CPU 保留原路径/驻留行为，不迁移或递归删除缓存、不重导模型。

@@ -9,8 +9,10 @@ import org.jetbrains.annotations.Nullable;
 public final class RecordingControl {
     /** Dispatcher invoked without this monitor; its callback must use start() for actual start. */
     public interface StartGate { boolean start(Runnable hardwareStart); }
-    private boolean stopped;
-    private boolean cancelled;
+    // Capture polls these without waiting for the worker's permission check under this
+    // monitor. Transitions (and all compound decisions) still use the owner monitor.
+    private volatile boolean stopped;
+    private volatile boolean cancelled;
     private boolean started;
     private boolean released;
     private boolean manualStop;
@@ -47,8 +49,8 @@ public final class RecordingControl {
         return true;
     }
     public final synchronized boolean started() { return started; }
-    public final synchronized boolean stopped() { return stopped; }
-    public final synchronized boolean cancelled() { return cancelled; }
+    public final boolean stopped() { return stopped; }
+    public final boolean cancelled() { return cancelled; }
     public final synchronized boolean released() { return released; }
     public final synchronized boolean committed() { return committed; }
 }

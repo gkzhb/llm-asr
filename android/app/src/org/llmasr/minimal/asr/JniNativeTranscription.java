@@ -25,13 +25,15 @@ public final class JniNativeTranscription implements NativeTranscription {
     private static native byte[] transcribe(String config, String wav, String language, String cache);
     private static native byte[] transcribeWithListener(String config, String wav, String language, String cache, InferencePhaseListener listener);
 
-    // Approved package staging does not include this asset. An isolated, private
-    // development route can supply this exact basename and content; no paths or
-    // model selection are accepted from the user, shared storage, or ASR catalog.
+    // Only this packaged Silero asset is admitted. Never read model bytes from
+    // user paths, shared storage or the ASR model catalog.
     private static final String SILERO_ASSET = "silero-vad-v63-direct.mnn";
     private static final int SILERO_BYTES = 1255144;
     private static final String SILERO_SHA = "a2bb05b566c4a3e1690d0d629b062a4625a0b02e05ad1838e669ef885454d01f";
     private static native int observeSileroNative(byte[] model, byte[] pcm16le, RecordingControl control);
+    private static native long openSileroNative(byte[] model, String config, String cache);
+    private static native float stepSileroNative(long id, short[] frame, int count);
+    private static native void closeSileroNative(long id);
 
     @FunctionalInterface public interface SileroAsset {
         InputStream open(String name) throws IOException;
@@ -41,6 +43,32 @@ public final class JniNativeTranscription implements NativeTranscription {
     public int observeSilero(SileroAsset asset, byte[] pcm16le, RecordingControl control) throws IOException {
         byte[] model = readFixedSilero(asset, control);
         return model == null || control.cancelled() ? 0 : observeSileroNative(model, pcm16le, control);
+    }
+
+    public static final class SileroStream implements AutoCloseable {
+        private long id;
+        private SileroStream(long id) { this.id = id; }
+        public float score(short[] frame, int count) {
+            if (id == 0) throw new IllegalStateException("Silero stream closed");
+            return stepSileroNative(id, frame, count);
+        }
+        @Override public void close() {
+            if (id == 0) return;
+            closeSileroNative(id);
+            id = 0; // A failed close must not be mistaken for successful release.
+        }
+    }
+
+    public SileroStream openSilero(SileroAsset asset, RecordingControl control, String config, String cache)
+            throws IOException {
+        byte[] model = readFixedSilero(asset, control);
+        if (control.cancelled()) throw new java.util.concurrent.CancellationException("录音已取消");
+        if (model == null) throw new IOException("实时语音模型校验失败");
+        // Allocate the Java owner before admitting native state.
+        SileroStream stream = new SileroStream(0);
+        stream.id = openSileroNative(model, config, cache);
+        if (stream.id == 0) throw new IOException("无法开始实时语音检测");
+        return stream;
     }
 
     private static byte[] readFixedSilero(SileroAsset asset, RecordingControl control) throws IOException {

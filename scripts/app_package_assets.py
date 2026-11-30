@@ -1,4 +1,4 @@
-"""Exact v23 App-only asset and native NOTICE admission; never selects models or builds."""
+"""Exact private v25 asset and native NOTICE admission; never selects models or builds."""
 import hashlib
 import json
 import os
@@ -19,8 +19,8 @@ NATIVE_NOTICE_NAMES = frozenset({NOTICE_INDEX, 'MNN-LICENSE.txt', 'FLATBUFFERS-L
                                 'NDK-SYSROOT-NOTICE.txt', 'NDK-TOOLCHAIN-NOTICE.txt', 'OPENCL-KHRONOS-NOTICES.txt',
                                 'SKIA-ATTRIBUTION.txt', 'SKIA-LICENSE.txt', 'STB-NOTICES.txt', 'TENSORFLOW-LICENSE.txt'})
 MODEL_PIN = {'path': MODEL_PATH, 'bytes': MODEL_BYTES, 'sha256': MODEL_SHA256}
-# The binary-only phone-trial review covered this exact ELF, not a matching ABI.
-REVIEWED_PHONE_ELF = '2e55502cf567f32abfd41a2b104997f5eab10b8fb69ca09307b6541639af40f5'
+# The private-phone review admits only the fresh formal-layout ELF, not an ABI match.
+REVIEWED_PHONE_ELF = 'b77b988d01bdb10a0e6032fae9b77b935987b5d11839d80c3195573f9a4fa7f7'
 
 
 def sha(data):
@@ -55,10 +55,10 @@ def validate_notice_pins(root, baseline):
             or sha(mit.read_bytes()) != MIT_SHA256):
         raise ValueError('Fixed Silero MIT notice missing or changed')
     if 'sample' in baseline or (assets / 'sample.wav').exists() or (assets / 'sample.wav').is_symlink():
-        raise ValueError('Bundled sample.wav is forbidden for the v23 phone trial')
+        raise ValueError('Bundled sample.wav is forbidden for the private v25 phone trial')
     record = baseline.get('native_notices')
     if not isinstance(record, dict) or set(record) != {'elf_sha256', 'assets'}:
-        raise ValueError('App native NOTICE attribution not adopted for v23')
+        raise ValueError('App native NOTICE attribution not adopted for v25')
     elf = record['elf_sha256']
     if elf != REVIEWED_PHONE_ELF or elf != baseline['native']['sha256']:
         raise ValueError('App native NOTICE ELF identity mismatch')
@@ -97,5 +97,5 @@ if __name__ == '__main__':
         validate_notice_pins(ROOT, baseline)
         read_model(ROOT, baseline)
     except (OSError, ValueError, KeyError) as error:
-        raise SystemExit('BLOCKED v23 package inputs: ' + str(error)) from error
-    print('PASS v23 exact model and ELF-bound App native NOTICE inputs')
+        raise SystemExit('BLOCKED v25 package inputs: ' + str(error)) from error
+    print('PASS v25 exact model and ELF-bound App native NOTICE inputs')

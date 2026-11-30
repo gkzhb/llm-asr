@@ -8,7 +8,7 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location('checker', Path(__file__).resolve().parents[1] / 'scripts/check-jni-symbols.py')
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
-fixture = '\n'.join('private static native ' + {'D': 'double', 'V': 'void', '[B': 'byte[]', 'Z': 'boolean', 'I': 'int'}[desc.split(')')[1]] + ' ' + name + '(arguments);\n descriptor: ' + desc
+fixture = '\n'.join('private static native ' + {'D': 'double', 'V': 'void', '[B': 'byte[]', 'Z': 'boolean', 'I': 'int', 'J': 'long', 'F': 'float'}[desc.split(')')[1]] + ' ' + name + '(arguments);\n descriptor: ' + desc
                     for name, desc in c.EXPECTED.items())
 methods = c.declarations(fixture)
 # R6: JNI symbols use org.llmasr.minimal.asr.JniNativeTranscription.
@@ -22,6 +22,9 @@ for bad in [fixture.replace(')[B', ')V'), fixture.replace(')D', ')V'),
             fixture.replace('transcribeWithListener', 'wrong'),
             fixture.replace(c.EXPECTED['enginePoisonedNative'], '()I'),
             fixture.replace(c.EXPECTED['observeSileroNative'], '([B[B)I'),
+            fixture.replace(c.EXPECTED['openSileroNative'], '([B)J'),
+            fixture.replace(c.EXPECTED['stepSileroNative'], '(J[BI)F'),
+            fixture.replace(c.EXPECTED['closeSileroNative'], '(I)V'),
             fixture.replace(c.EXPECTED['prepareBackendNative'], '(' + c.STRING * 2 + c.LISTENER + ')D'),
             fixture + '\npublic native void extra();']:
     try: c.declarations(bad)
@@ -34,7 +37,7 @@ for bad in [symbols.replace('asr_JniNativeTranscription', 'JniNativeTranscriptio
     except AssertionError: pass
     else: raise AssertionError('accepted missing/stale/extra JNI export')
 for bad, diagnostic in [(fixture + '\n' + fixture.splitlines()[0] + '\n descriptor: ' + c.EXPECTED['prepareNative'], 'overloaded/duplicate native method'),
-                        (fixture.replace('native double', 'native long'), 'unexpected native declaration shape')]:
+                        (fixture.replace('native double', 'native char'), 'unexpected native declaration shape')]:
     try: c.declarations(bad)
     except AssertionError as failure:
         if diagnostic not in str(failure): raise AssertionError('wrong exact declaration diagnostic')

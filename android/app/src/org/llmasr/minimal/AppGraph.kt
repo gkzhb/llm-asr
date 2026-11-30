@@ -42,6 +42,7 @@ import org.llmasr.minimal.platform.OperationContext
 import org.llmasr.minimal.task.TaskCoordinator
 import org.llmasr.minimal.transcription.AppReportWriter
 import org.llmasr.minimal.transcription.AppState
+import org.llmasr.minimal.transcription.LiveRecording
 import org.llmasr.minimal.transcription.AsrOperation
 import org.llmasr.minimal.transcription.TextExportController
 
@@ -59,19 +60,28 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     private val imeBackend: ImeBackend
     private var recordingObserver: WaveInput.Observer? = null
     private var observationSettings: ObservationSettings? = null
+    private var liveSettings: ObservationSettings? = null
+    private var openLive: ((String?, java.util.function.BooleanSupplier) -> Boolean)? = null
+    fun liveRecordingStatus(): String = liveSettings?.current?.message ?: "实时分段（仅 App）：关闭"
+    fun saveLiveRecording(enabled: Boolean): Boolean = saveRecordingChoice(liveSettings, enabled)
+    fun startAppRecording(language: String?, permission: java.util.function.BooleanSupplier): Boolean =
+        if (liveSettings?.current?.enabled == true) openLive?.invoke(language, permission) ?: false
+        else startObservedRecording(language)
+    fun cancelLiveRecording() { asrOperation?.cancelLiveRecording() }
     /** Null is the immutable OFF choice for this recording; never reread during capture. */
     fun recordingObserver(): WaveInput.Observer? = if (observationSettings?.current?.enabled == true) recordingObserver else null
     fun observationStatus(): String = observationSettings?.current?.message ?: "离线语音观察：关闭"
     fun startObservedRecording(language: String?): Boolean = asrOperation!!.startRecording(language) { recordingObserver() }
-    fun saveObservation(enabled: Boolean): Boolean = try {
-        val settings = observationSettings
+    fun saveObservation(enabled: Boolean): Boolean = saveRecordingChoice(observationSettings, enabled)
+    private fun saveRecordingChoice(settings: ObservationSettings?, enabled: Boolean): Boolean = try {
         settings != null && coordinator!!.submit { settings.save(enabled); appState!!.notifyChange() }
     } catch (rejected: java.util.concurrent.RejectedExecutionException) { false }
 
-    private class ObservationSettings(private val app: Context) {
+    private class ObservationSettings(private val app: Context, private val name: String = "recording-observation",
+        private val label: String = "离线语音观察") {
         class Selection(val enabled: Boolean, val message: String)
-        private fun prefs() = app.getSharedPreferences("recording-observation", Context.MODE_PRIVATE)
-        private fun normal(enabled: Boolean) = Selection(enabled, "离线语音观察：" + if (enabled) "开启" else "关闭")
+        private fun prefs() = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+        private fun normal(enabled: Boolean) = Selection(enabled, "$label：" + if (enabled) "开启" else "关闭")
         @Volatile var current = try {
             when (prefs().getString("silero", null)) {
                 null, "off" -> normal(false)
@@ -80,14 +90,14 @@ class AppGraph private constructor(private val context: OperationContext?, priva
             }
         } catch (failure: RuntimeException) { unreadable() }
             private set
-        private fun unreadable() = Selection(false, "离线语音观察设置读取失败或无效；本进程已关闭，未改写存储。")
+        private fun unreadable() = Selection(false, "${label}设置读取失败或无效；本进程已关闭，未改写存储。")
         // Same shared worker admits recording and settings writes. A failed
         // commit can dirty the preferences cache; never reread it in-process.
         fun save(enabled: Boolean) {
             val saved = try { prefs().edit().putString("silero", if (enabled) "on" else "off").commit() }
                         catch (failure: RuntimeException) { false }
             current = if (saved) Selection(enabled, normal(enabled).message + "（已保存，下次录音生效）")
-                      else Selection(false, "离线语音观察保存未确认；本进程已关闭。请重新选择开启或关闭，重启后以磁盘为准。")
+                      else Selection(false, "${label}保存未确认；本进程已关闭。请重新选择开启或关闭，重启后以磁盘为准。")
         }
     }
     // Lazy supplier: constructing the graph performs no history filesystem access.
@@ -230,6 +240,18 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                     }
                 }
                 built.observationSettings = ObservationSettings(app)
+                built.liveSettings = ObservationSettings(app, "app-live-recording", "实时分段（仅 App）")
+                built.openLive = { language, permission ->
+                    ops.startLiveRecording(language, permission) { control, config, cache ->
+                        val adapter = object : LiveRecording.ScoreStream {
+                            lateinit var stream: JniNativeTranscription.SileroStream
+                            override fun score(frame: ShortArray, count: Int): Float = nativeCall { stream.score(frame, count) }
+                            override fun close() = stream.close() // Also close after ASR reports poison.
+                        }
+                        adapter.stream = bridge.openSilero(sileroAsset, control, config, cache)
+                        adapter
+                    }
+                }
                 built.imeHistoryDirectory = { java.io.File(app.noBackupFilesDir, "ime-private") }
                 app.registerComponentCallbacks(object : ComponentCallbacks2 {
                     override fun onConfigurationChanged(configuration: Configuration) {}

@@ -26,10 +26,10 @@ public final class MainActivity extends Activity {
     private static final int MIC_PERMISSION=12, WAVE_FIRST=20, WAVE_LAST=99;
     private static int waveHighWater=WAVE_FIRST-1;
     private enum Page { HOME, TRANSCRIBE, IME_SETTINGS, INFERENCE_SETTINGS }
-    private Page page=Page.HOME;
+    private volatile Page page=Page.HOME;
     private LinearLayout home, transcriptionPage, imeSettings, inferenceSettings;
-    private TextView backendStatus, observationStatus;
-    private Button cpuBackend, openclBackend, enableObservation, disableObservation;
+    private TextView backendStatus, observationStatus, liveStatus;
+    private Button cpuBackend, openclBackend, enableObservation, disableObservation, enableLive, disableLive;
     private TextExportPage<Uri> exportPage;
     private volatile boolean foreground;
     private Page pendingEntry;
@@ -156,7 +156,11 @@ public final class MainActivity extends Activity {
         observationStatus=text(inferenceSettings,"",16);
         enableObservation=navigation(inferenceSettings,"开启离线语音观察",() -> selectObservation(true));
         disableObservation=navigation(inferenceSettings,"关闭离线语音观察",() -> selectObservation(false));
-        text(inferenceSettings,"只在下次手动停录后离线观察。主 App 和输入法共用；不影响完整录音转写。",16);
+        text(inferenceSettings,"只在普通录音手动停录后离线观察。主 App 和输入法共用；不影响完整录音转写。",16);
+        liveStatus=text(inferenceSettings,"",16);
+        enableLive=navigation(inferenceSettings,"开启实时分段（仅 App）",() -> selectLive(true));
+        disableLive=navigation(inferenceSettings,"关闭实时分段（仅 App）",() -> selectLive(false));
+        text(inferenceSettings,"实验模式 · 仅 CPU，最长30秒。已完成片段追加到 App 文本；不改变输入法。",16);
         cpuBackend=navigation(inferenceSettings,"CPU（默认，驻留复用）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.CPU));
         openclBackend=navigation(inferenceSettings,"GPU · OpenCL（实验性，每次重新加载）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.OPENCL));
         text(inferenceSettings,"切换会释放原实例，保存确认成功后需重新准备。失败时持久化状态可能不确定，暂停推理；请明确选择并重试保存。OpenCL 仅主解码运行时；音频编码为 CPU，算子可能回退 CPU。驱动可能不可用，未验证速度或质量。完成状态未确认时禁用本进程推理，须完整重启进程。",16);
@@ -164,6 +168,11 @@ public final class MainActivity extends Activity {
     private void selectObservation(boolean enabled) {
         if(!foreground || page!=Page.INFERENCE_SETTINGS || graph.coordinator().isBusy())return;
         if(!graph.saveObservation(enabled))toast("未保存语音观察设置，请稍后重试。");
+        refresh();
+    }
+    private void selectLive(boolean enabled) {
+        if(!foreground || page!=Page.INFERENCE_SETTINGS || graph.coordinator().isBusy())return;
+        if(!graph.saveLiveRecording(enabled))toast("未保存实时分段设置，请稍后重试。");
         refresh();
     }
     private void selectBackend(org.llmasr.minimal.model.InferenceBackend backend) {
@@ -179,6 +188,7 @@ public final class MainActivity extends Activity {
         if(target==Page.HOME)revokeCaptureDialog();
         if(page==target)return;
         if(page==Page.TRANSCRIBE) {
+            graph.cancelLiveRecording();
             revokeWave(); exportPage.destroy(); exportPage=new TextExportPage<>(graph.textExport());
         }
         page=target; exportPage.foreground(foreground && page==Page.TRANSCRIBE); displayPage(); refresh();
@@ -298,6 +308,8 @@ public final class MainActivity extends Activity {
         observationStatus.setText(graph.observationStatus());
         boolean available=!graph.coordinator().isBusy();
         enableObservation.setEnabled(available); disableObservation.setEnabled(available);
+        liveStatus.setText(graph.liveRecordingStatus());
+        enableLive.setEnabled(available); disableLive.setEnabled(available);
         org.llmasr.minimal.audio.WaveInput.Observation value=graph.appState().recordingObservation();
         vadResult.setVisibility(value==null?View.GONE:View.VISIBLE);
         vadResult.setText(value==null?"":"最近一次手动停录 · "+value.label+"（不影响转写）");
@@ -316,12 +328,20 @@ public final class MainActivity extends Activity {
         if(!graph.readiness().snapshot().ready()) {
             graph.appState().setLastStatus("模型未准备，请返回首页→模型，校验或恢复证明。"); return;
         }
-        graph.startObservedRecording(selectedLanguage());
+        // Live worker never keeps the Activity alive. Pause/exit cancels its original token.
+        final java.lang.ref.WeakReference<MainActivity> entry=new java.lang.ref.WeakReference<>(this);
+        graph.startAppRecording(selectedLanguage(),() -> {
+            MainActivity owner=entry.get();
+            return owner!=null && owner.foreground && owner.page==Page.TRANSCRIBE && owner.permitted();
+        });
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants) {
         super.onRequestPermissionsResult(request,permissions,grants);
-        if(request==MIC_PERMISSION && graph!=null)graph.appState().setLastStatus(grants.length>0 && grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED
-            ?"已授权麦克风；请手动点击录音。":"麦克风未授权；仍可选 WAV，可在系统应用权限中开启。");
+        if(request==MIC_PERMISSION && graph!=null) {
+            boolean granted=grants.length>0 && grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if(!granted)graph.cancelLiveRecording();
+            graph.appState().setLastStatus(granted?"已授权麦克风；请手动点击录音。":"麦克风未授权；仍可选 WAV，可在系统应用权限中开启。");
+        }
     }
     private void editResult() {
         final ResultState.Snapshot original=graph.appState().resultState().begin();
@@ -397,6 +417,7 @@ public final class MainActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); super.onPause();
     }
     @Override protected void onDestroy() {
+        if(graph!=null && foreground)graph.cancelLiveRecording();
         revokeCaptureDialog(); revokeWave(); if(exportPage!=null)exportPage.destroy(); appStateListener.detach(); super.onDestroy();
     }
     private final UiRefresh appStateListener=new UiRefresh(this);

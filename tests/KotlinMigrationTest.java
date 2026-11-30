@@ -659,8 +659,10 @@ public final class KotlinMigrationTest {
         for (String name : names) {
             java.lang.reflect.Method method = type.getDeclaredMethod(name,
                 name.equals("start") ? new Class<?>[]{Runnable.class} : new Class<?>[0]);
-            require(Modifier.isSynchronized(method.getModifiers()), "K2J RecordingControl synchronized ABI: " + name);
-            require(method.getModifiers() == (Modifier.PUBLIC | Modifier.FINAL | Modifier.SYNCHRONIZED)
+            boolean hot = name.equals("stopped") || name.equals("cancelled");
+            require(Modifier.isSynchronized(method.getModifiers()) == !hot,
+                "K2J RecordingControl " + (hot ? "nonblocking" : "synchronized") + " ABI: " + name);
+            require(method.getModifiers() == (Modifier.PUBLIC | Modifier.FINAL | (hot ? 0 : Modifier.SYNCHRONIZED))
                 && method.getReturnType() == (name.equals("stop") || name.equals("captureReleased") ? void.class : boolean.class)
                 && method.getExceptionTypes().length == 0, "K2J RecordingControl method ABI: " + name);
         }
@@ -672,8 +674,9 @@ public final class KotlinMigrationTest {
         require(type.getDeclaredFields().length == state.length, "K2J RecordingControl state inventory");
         for (String name : state) {
             java.lang.reflect.Field field = type.getDeclaredField(name);
-            require(field.getModifiers() == Modifier.PRIVATE && field.getType() == boolean.class,
-                "K2J RecordingControl ordinary private state: " + name);
+            boolean hot = name.equals("stopped") || name.equals("cancelled");
+            require(field.getModifiers() == (Modifier.PRIVATE | (hot ? Modifier.VOLATILE : 0)) && field.getType() == boolean.class,
+                "K2J RecordingControl " + (hot ? "volatile private" : "ordinary private") + " state: " + name);
         }
     }
     private static void k2jBackendFailure() {
@@ -814,6 +817,12 @@ public final class KotlinMigrationTest {
         System.out.println("PASS K2J selected production ABI/null/monitor/state/identity");
     }
     public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].equals("recording-control")) {
+            if (System.getProperty("k2j.owner.dir") != null) k2jOwners();
+            k2jRecordingShape(); k2jBackendFailure(); k2jRecordingStates(); k2jManualStop();
+            System.out.println("PASS RecordingControl exact descriptor/modifier/state contract");
+            return;
+        }
         k2jContracts();
         nextControllerAbi();
         runtimeLogEnums();
@@ -838,7 +847,7 @@ public final class KotlinMigrationTest {
         check(PcmWave.RATE == 16000 && PcmWave.MAX_SAMPLES == 480000);
         try { pcm.append(null, -1); throw new AssertionError("negative length accepted"); }
         catch (IllegalArgumentException expected) { check(expected.getMessage().equals("Invalid PCM length")); }
-        String[] methods = {"start", "stop", "cancel", "captureReleased", "tryCommitInference", "stopped", "cancelled", "released", "committed"};
+        String[] methods = {"start", "stop", "cancel", "captureReleased", "tryCommitInference", "released", "committed"};
         for (String name : methods) check(Modifier.isSynchronized(RecordingControl.class.getMethod(name,
             name.equals("start") ? new Class<?>[]{Runnable.class} : new Class<?>[0]).getModifiers()));
         RecordingControl cancelled = new RecordingControl();

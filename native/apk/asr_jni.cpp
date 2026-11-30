@@ -64,6 +64,23 @@ struct RequestGraph;
 RequestGraph* gpu_resident=nullptr;
 bool closeGpuResident() noexcept;
 void requireGpuWorker();
+struct LiveSilero {
+    llm_asr_vad::Stream stream;
+    const std::thread::id owner = std::this_thread::get_id();
+    const jlong id;
+    bool failed = false;
+    LiveSilero(const uint8_t* model, std::size_t size, jlong id) : stream(model, size), id(id) {}
+};
+LiveSilero* live_silero = nullptr; // Never destroyed by a process-exit destructor on another thread.
+jlong silero_generation = 0;
+LiveSilero& ownedSilero(jlong id) {
+    if (!live_silero || live_silero->id != id || live_silero->owner != std::this_thread::get_id())
+        throw std::runtime_error("Silero stream owner mismatch");
+    return *live_silero;
+}
+void requireNoSilero() {
+    if (live_silero) throw std::runtime_error("Silero stream still owned");
+}
 const char* last_report=nullptr;
 constexpr const char* CPU_REPORT="v1 cpu cpu cpu resident 0";
 constexpr const char* GPU_REPORT="v1 opencl opencl cpu resident 0";
@@ -193,7 +210,7 @@ double prepare(JNIEnv* env,jstring config,jstring cache,int backend,jobject list
     if (!entry.entered) { throwFailure(env,"Reentrant native call rejected"); return -1; }
     try {
         std::lock_guard<std::mutex> lock(engine_mutex);
-        healthy(); requireGpuWorker(); EvictUnlessCommitted guard; last_report=nullptr;
+        healthy(); requireGpuWorker(); requireNoSilero(); EvictUnlessCommitted guard; last_report=nullptr;
         if (env->ExceptionCheck()) return -1;
         if (backend!=0 && backend!=1) throw std::runtime_error("Unknown inference backend");
         const std::string c=utf(env,config),tmp=utf(env,cache);
@@ -259,7 +276,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(JNIEnv* env,jclass) {
     NativeEntry entry;
     if (!entry.entered) { throwFailure(env,"Reentrant native call rejected"); return; }
-    try { std::lock_guard<std::mutex> lock(engine_mutex); healthy(); requireGpuWorker(); evict(); healthy(); }
+    try { std::lock_guard<std::mutex> lock(engine_mutex); healthy(); requireGpuWorker(); requireNoSilero(); evict(); healthy(); }
     catch (...) { throwFailure(env,"Native release unavailable; full process restart may be required"); }
 }
 extern "C" JNIEXPORT jbyteArray JNICALL
@@ -274,7 +291,9 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv
     if (!entry.entered) { throwFailure(env,"Reentrant native call rejected"); return nullptr; }
     try {
         std::lock_guard<std::mutex> lock(engine_mutex);
-        healthy(); requireGpuWorker(); std::ostringstream raw; EvictUnlessCommitted guard; last_report=nullptr;
+        healthy(); requireGpuWorker();
+        if (live_silero) ownedSilero(live_silero->id);
+        std::ostringstream raw; EvictUnlessCommitted guard; last_report=nullptr;
         if (env->ExceptionCheck()) return nullptr;
         const std::string c=utf(env,config),a=utf(env,wav),lang=utf(env,language),tmp=utf(env,cache);
         if (lang!="Chinese" && lang!="English" && lang!="auto") throw std::runtime_error("Invalid language");
@@ -349,10 +368,59 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_observeSileroNative(JNIEnv* e
         NativeEntry entry;
         if (!entry.entered) return indeterminate;
         std::lock_guard<std::mutex> lock(engine_mutex);
-        healthy();
+        healthy(); requireNoSilero();
         return observe(model_bytes.data(), model_bytes.size(), audio.data(), audio.size(), cancelled);
     } catch (...) {
         return indeterminate;
     }
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_llmasr_minimal_asr_JniNativeTranscription_openSileroNative(JNIEnv* env, jclass, jbyteArray model,
+                                                                   jstring config, jstring cache) {
+    NativeEntry entry;
+    try {
+        llm_asr_vad::require(entry.entered && model && env->GetArrayLength(model) == llm_asr_vad::model_size);
+        std::lock_guard<std::mutex> lock(engine_mutex);
+        healthy(); requireNoSilero();
+        if (gpu_resident || !resident || LLM_ASR_PRIMARY(resident.get()) != MNN_FORWARD_CPU ||
+            resident_config != utf(env, config) || resident_cache != utf(env, cache))
+            throw std::runtime_error("CPU resident model required for live Silero");
+        std::vector<uint8_t> data(llm_asr_vad::model_size);
+        env->GetByteArrayRegion(model, 0, data.size(), reinterpret_cast<jbyte*>(data.data()));
+        if (env->ExceptionCheck()) return 0;
+        llm_asr_vad::require(silero_generation < INT64_MAX);
+        live_silero = new LiveSilero(data.data(), data.size(), ++silero_generation);
+        return live_silero->id;
+    } catch (...) { throwFailure(env, "Cannot open CPU Silero stream"); return 0; }
+}
+extern "C" JNIEXPORT jfloat JNICALL
+Java_org_llmasr_minimal_asr_JniNativeTranscription_stepSileroNative(JNIEnv* env, jclass, jlong id,
+                                                                   jshortArray frame, jint count) {
+    NativeEntry entry;
+    try {
+        llm_asr_vad::require(entry.entered);
+        std::lock_guard<std::mutex> lock(engine_mutex);
+        auto& owned = ownedSilero(id);
+        healthy(); llm_asr_vad::require(resident && !gpu_resident && !owned.failed);
+        owned.failed = true;
+        constexpr auto width = static_cast<jint>(llm_asr_vad::frame_size);
+        llm_asr_vad::require(frame && env->GetArrayLength(frame) == width && count > 0 && count <= width);
+        std::array<int16_t, llm_asr_vad::frame_size> pcm{};
+        env->GetShortArrayRegion(frame, 0, count, pcm.data());
+        if (env->ExceptionCheck()) return -1;
+        const float p = owned.stream.step(pcm.data(), count);
+        owned.failed = false;
+        return p;
+    } catch (...) { throwFailure(env, "Cannot score CPU Silero frame"); return -1; }
+}
+extern "C" JNIEXPORT void JNICALL
+Java_org_llmasr_minimal_asr_JniNativeTranscription_closeSileroNative(JNIEnv* env, jclass, jlong id) {
+    NativeEntry entry;
+    try {
+        llm_asr_vad::require(entry.entered);
+        std::lock_guard<std::mutex> lock(engine_mutex);
+        delete &ownedSilero(id);
+        live_silero = nullptr;
+    } catch (...) { throwFailure(env, "Cannot release CPU Silero stream"); }
 }
 #endif

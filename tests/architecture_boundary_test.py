@@ -18,7 +18,7 @@ PACKAGE_MAP = {
     'AppGraph': '', 'MainActivity': '', 'AsrImeService': '',
     'ModelManagementActivity': '', 'LogsActivity': '', 'ImeTextEditActivity': '', 'ImeTextEditDraft': 'platform',
     'TaskKind': 'task', 'RequestContext': 'task', 'TaskCoordinator': 'task', 'RequestRunner': 'task',
-    'WaveInput': 'audio', 'PcmWave': 'audio', 'AsrText': 'audio',
+    'WaveInput': 'audio', 'PcmWave': 'audio', 'AsrText': 'audio', 'SpeechSegmenter': 'audio',
     'RecordingControl': 'audio', 'ForegroundRecorder': 'audio',
     'ModelEntry': 'model', 'ModelManifest': 'model', 'ModelReports': 'model',
     'ModelSource': 'model', 'ModelRepository': 'model', 'ModelReadiness': 'model',
@@ -32,7 +32,7 @@ PACKAGE_MAP = {
     'LoggingInferencePhaseListener': 'asr',
     'AppState': 'transcription', 'ResultState': 'transcription',
     'TextExportController': 'transcription', 'TextExportPage': 'transcription',
-    'AsrOperation': 'transcription', 'AppRequestPolicy': 'transcription',
+    'AsrOperation': 'transcription', 'AppRequestPolicy': 'transcription', 'LiveRecording': 'transcription',
     'AppReportWriter': 'transcription', 'ResultFiles': 'transcription',
     'ImeSession': 'ime', 'ImeFieldPolicy': 'ime', 'ImeController': 'ime', 'ImeBackend': 'ime',
     'ImeCapture': 'ime', 'ImeHistory': 'ime', 'ImeHistoryStore': 'ime',
@@ -183,7 +183,9 @@ require_architecture(('AppRequestPolicy(reports, StateImpl())' if operation_kotl
 ordered_parts = (['reports!!.writeSuccess(ctx, r, wav, seconds, language, source)', 'ctx.inferenceReported = true', 'appState.setLastText(r.display)']
                  if operation_kotlin else ['reports.writeSuccess(ctx, r, wav, seconds, language, source);', 'ctx.inferenceReported = true;', 'appState.setLastText(r.display);'])
 def check_report_order(text):
-    positions = [text.index(part) for part in ordered_parts]
+    # The App live branch has its own count-only terminal report, not the whole-WAV result.
+    start = text.index('private fun runInference(' if operation_kotlin else 'private void runInference(')
+    positions = [text.index(part, start) for part in ordered_parts]
     require_architecture(positions == sorted(positions), 'report before inferenceReported before text')
 check_report_order(operation)
 try:

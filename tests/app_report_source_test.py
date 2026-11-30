@@ -29,7 +29,7 @@ CPU_FACTORY = 'std::unique_ptr<Llm> fresh(LLM_ASR_ENGINE_FACTORY(c));'
 PREFIX = 'Java_org_llmasr_minimal_asr_JniNativeTranscription_'
 # Independently approved canonical current source identity, NOT computed from the
 # input at runtime. Historical fixture remains a separate provenance identity.
-CURRENT_JNI = '0f73b08b77166030b805e756db32d6d53cb6da1e90aaf06b794913dbf2a88146'
+CURRENT_JNI = 'fc963795645ce5711274832d6cc4904856fe6fc2c85e8946967dc87b9754c491'
 HISTORICAL_JNI = '707460652058aad84ee47f8f545525664de7987972e4d708780976a4d93da3de'
 
 
@@ -157,8 +157,9 @@ def check_jni_semantics(source):
     code = executable(source)
     exports = re.findall(r'JNIEXPORT\s+\w+\s+JNICALL\s+' + PREFIX + r'(\w+)\s*\([^;{}]*\)\s*\{', code)
     expected = {'prepareNative', 'prepareBackendNative', 'enginePoisonedNative', 'executionReportNative',
-                'releaseNative', 'transcribe', 'transcribeWithListener', 'observeSileroNative'}
-    require(len(exports) == len(expected) and set(exports) == expected, 'JNI eight actual method definitions')
+                'releaseNative', 'transcribe', 'transcribeWithListener', 'observeSileroNative',
+                'openSileroNative', 'stepSileroNative', 'closeSileroNative'}
+    require(len(exports) == len(expected) and set(exports) == expected, 'JNI eleven actual method definitions')
     transcribe = body(source, PREFIX + 'transcribeWithListener(JNIEnv* env')
     local = executable(transcribe)
     require(local.count('const double load=0;') == 1, 'JNI resident load starts at zero')
@@ -194,7 +195,7 @@ def check_jni_semantics(source):
                      'if (!out || env->ExceptionCheck()) return nullptr;', 'guard.committed=true;', 'return out;'],
             'JNI report fail-closed publication order')
     release = executable(body(source, PREFIX + 'releaseNative('))
-    require('healthy(); requireGpuWorker(); evict(); healthy();' in release, 'JNI release worker and eviction safeguard')
+    require('healthy(); requireGpuWorker(); requireNoSilero(); evict(); healthy();' in release, 'JNI release worker and eviction safeguard')
     worker = body(source, 'void requireGpuWorker() {')
     require('gpu_resident && gpu_resident->worker != std::this_thread::get_id()' in executable(worker)
             and executable_literal(worker, 'throw std::runtime_error("OpenCL owner worker mismatch");'),
@@ -251,7 +252,7 @@ def report_negatives(report):
     ]:
         rejected('metadata-' + label, check, report.replace(METADATA, changed), diagnostic)
     moved = report.replace(METADATA, '').replace('            report.put("success", true);',
-                                                METADATA + '            report.put("success", true);')
+                                                METADATA + '            report.put("success", true);', 1)
     rejected('metadata-moved', check, moved, 'report execution metadata position')
     for key, value in FIELDS:
         for label, old, new in [('key', '"' + key + '"', '"wrong_' + key + '"'),
@@ -306,7 +307,7 @@ def semantic_negatives(cpp):
         ('completion', 'LLM_ASR_COMPLETE_REQUEST(engine)', 'wrongCompletion(engine)', 'JNI completion and result publication order'),
         ('completion-after-clear', 'clearGpuEnvelope(*gpu_resident);', 'clearGpuEnvelope(*gpu_resident); LLM_ASR_COMPLETE_REQUEST(engine);', 'JNI completion and result publication order'),
         ('unknown-quarantine', 'gpu_resident->quarantine(); throw std::runtime_error(POISON_FAILURE);', 'throw std::runtime_error(POISON_FAILURE);', 'JNI unknown completion must quarantine before failure'),
-        ('release', 'healthy(); requireGpuWorker(); evict(); healthy();', 'healthy(); requireGpuWorker(); /*evict();*/ healthy();', 'JNI release worker and eviction safeguard'),
+        ('release', 'healthy(); requireGpuWorker(); requireNoSilero(); evict(); healthy();', 'healthy(); requireGpuWorker(); requireNoSilero(); /*evict();*/ healthy();', 'JNI release worker and eviction safeguard'),
         ('worker-identity', 'gpu_resident->worker != std::this_thread::get_id()', 'gpu_resident->worker == std::this_thread::get_id()', 'JNI actual worker identity guard'),
         ('prepare-timing', 'std::chrono::duration<double>(Clock::now()-begin).count()', '0.0', 'JNI preparation timing remains measured'),
         ('later-poison', 'if (engine_poisoned.load()) throw std::runtime_error(POISON_FAILURE);', 'if (false) throw std::runtime_error(POISON_FAILURE);', 'JNI poison must reject later admission'),
@@ -348,7 +349,7 @@ def semantic_negatives(cpp):
         rejected('semantics-report-' + label, check_jni_semantics, cpp.replace(scope, changed), 'JNI report fail-closed publication order')
     signature = PREFIX + 'enginePoisonedNative(JNIEnv*,jclass)'
     rejected('semantics-export-missing', check_jni_semantics, cpp.replace(signature, signature.replace('enginePoisonedNative', 'wrongNative')),
-             'JNI eight actual method definitions')
+             'JNI eleven actual method definitions')
     forward = 'extern "C" JNIEXPORT jbyteArray JNICALL\n' + PREFIX + 'transcribeWithListener(JNIEnv*,jclass,jstring,jstring,jstring,jstring,jobject);'
     require(forward in cpp, 'JNI forward declaration fixture')
     check_jni_semantics(cpp + '\n' + forward)

@@ -10,6 +10,7 @@ import java.util.concurrent.CancellationException
 /** No Service and no retained recorder: the worker owns init/read/stop/release. */
 class ForegroundRecorder {
     fun interface Progress { fun update(seconds: Double) }
+    fun interface PcmSink { @Throws(IOException::class) fun accept(start: Int, pcm: ShortArray, count: Int) }
     companion object {
         @JvmStatic
         @Throws(IOException::class)
@@ -18,6 +19,17 @@ class ForegroundRecorder {
         @JvmStatic
         @Throws(IOException::class)
         fun capture(control: RecordingControl?, progress: Progress?, startGate: RecordingControl.StartGate?): ByteArray {
+            val pcm = PcmWave()
+            return captureInto(control, progress, startGate, { _, chunk, count -> pcm.append(chunk, count) }, { pcm.finish() })
+        }
+        /** Same hardware owner and cap, without buffering an additional whole WAV. */
+        @JvmStatic
+        @Throws(IOException::class)
+        fun captureLive(control: RecordingControl, progress: Progress, startGate: RecordingControl.StartGate, sink: PcmSink): Int =
+            captureInto(control, progress, startGate, sink) { it }
+
+        private fun <T> captureInto(control: RecordingControl?, progress: Progress?, startGate: RecordingControl.StartGate?,
+            sink: PcmSink, finish: (Int) -> T): T {
             var recorder: AudioRecord? = null
             try {
                 try {
@@ -34,27 +46,32 @@ class ForegroundRecorder {
                         val started = if (startGate == null) control.start(hardwareStart) else startGate.start(hardwareStart)
                         if (!started) throw CancellationException("录音已取消")
                         if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException("无法启动麦克风")
-                        val pcm = PcmWave()
+                        var samples = 0
                         val buffer = ShortArray(1600)
                         val start = SystemClock.elapsedRealtime()
                         var lastData = start
                         var lastUi = start
-                        while (!control.stopped() && pcm.samples() < PcmWave.MAX_SAMPLES) {
+                        while (!control.stopped() && samples < PcmWave.MAX_SAMPLES) {
                             val now = SystemClock.elapsedRealtime()
                             if (now - start > 35000) throw IOException("录音时间异常，已停止并丢弃")
                             val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
                             if (count < 0) throw IOException("麦克风读取失败：" + count + "；请检查权限或其他录音应用")
-                            if (count > 0) { pcm.append(buffer, count); lastData = now }
+                            if (count > 0) {
+                                val admitted = minOf(count, PcmWave.MAX_SAMPLES - samples)
+                                sink.accept(samples, buffer, admitted)
+                                samples += admitted
+                                lastData = now
+                            }
                             else {
                                 if (now - lastData > 3000) throw IOException("麦克风未返回音频，请检查系统麦克风开关")
                                 SystemClock.sleep(10)
                             }
-                            if (now - lastUi >= 100) { progress!!.update(pcm.samples() / PcmWave.RATE.toDouble()); lastUi = now }
+                            if (now - lastUi >= 100) { progress!!.update(samples / PcmWave.RATE.toDouble()); lastUi = now }
                         }
                         if (control.cancelled()) throw CancellationException("录音已取消，音频已丢弃")
-                        val wav = pcm.finish()
-                        control.captureEnded(pcm.samples() == PcmWave.MAX_SAMPLES)
-                        return wav
+                        val result = finish(samples)
+                        control.captureEnded(samples == PcmWave.MAX_SAMPLES)
+                        return result
                     } finally {
                         try {
                             if (recorder != null) {

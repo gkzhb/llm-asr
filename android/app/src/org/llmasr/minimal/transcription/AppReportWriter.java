@@ -61,6 +61,18 @@ public final class AppReportWriter implements AppRequestPolicy.Reports {
         }
     }
 
+    /** Live transcripts stay in App ResultState; do not serialize intermediate text/audio. */
+    public void writeLiveComplete(RequestContext ctx, int segments) throws IOException {
+        try {
+            JSONObject report = new JSONObject();
+            report.put("success", true);
+            report.put("state", "complete");
+            report.put("kind", "live-recording");
+            report.put("completed_segments", segments);
+            saveReport(ctx, report);
+        } catch (JSONException invalid) { throw new IOException("Cannot serialize live result", invalid); }
+    }
+
     private String assetDigest(String name) throws IOException {
         try (InputStream in = context.openAsset(name)) {
             return hex(MessageDigest.getInstance("SHA-256").digest(readSmall(in)));

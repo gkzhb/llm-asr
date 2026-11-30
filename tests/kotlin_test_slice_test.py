@@ -18,7 +18,7 @@ BODIES = ('MinimalApkTest', 'ResultFilesTest', 'NativeResponseTest',
           'ModelOperationControlTest', 'ModelRepositoryDeleteTest', 'ModelPrivateRootTest',
           'TextExportFatalTest', 'TextExportSafetyTest',
           'AdmissionBoundaryTest', 'ImeSessionTest', 'InferenceAdapterTest', 'LogExportTest', 'ModelAndroidHelpersTest', 'ModelManagementControllerTest', 'ModelNotificationTest', 'ModelProviderBoundaryTest', 'ModelReadinessTest', 'ModelRepositoryCancelTest', 'ModelRepositoryTest', 'ModelReviewFixTest', 'RecordingRaceTest', 'RequestRunnerTest', 'RuntimeLogCoreTest', 'RuntimeLogStoreErrorTest', 'RuntimeLogWorkerErrorTest', 'TaskCoordinatorTest', 'TextExportTest', 'ModelZipImportTest')
-CORE = ('kotlinJavaAbi', 'waveAndRecordingProtocol', 'recordingRaces', 'resultFiles',
+CORE = ('kotlinJavaAbi', 'waveAndRecordingProtocol', 'speechSegmentation', 'recordingRaces', 'resultFiles',
         'nativeResponseProtocol', 'modelRepository', 'privateModelRoot', 'partRecoveryProductionMutant',
         'requestRunner', 'taskCoordinator', 'admissionOwnerBoundary', 'imeSessionPrivacy',
         'modelReadiness', 'modelOperationControl', 'modelCancelCleanup', 'modelWhitelistDeletion',

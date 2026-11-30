@@ -17,6 +17,13 @@ public final class ResultState {
         }
         public boolean isEmpty() { return text.isEmpty(); }
     }
+    /** One live request token; mutable fields are owned by the ResultState monitor. */
+    public static final class LiveText {
+        private long revision;
+        private int next;
+        private LiveText(long revision) { this.revision=revision; }
+    }
+    private LiveText liveText;
     private long revision, clearEpoch;
     private String text="";
 
@@ -32,6 +39,18 @@ public final class ResultState {
         text=edited == null ? "" : edited;
         return ++revision;
     }
+    public synchronized LiveText beginLive() { return liveText=new LiveText(revision); }
+    public synchronized boolean appendLive(LiveText token, int ordinal, String value) {
+        if (token == null || token != liveText || token.revision != revision || ordinal != token.next) return false;
+        if (value != null && !value.isEmpty()) {
+            if (text.length()+(long)value.length()+(text.isEmpty()?0:1)>100000) return false;
+            text=text.isEmpty()?value:text+"\n"+value;
+            token.revision=++revision;
+        }
+        token.next++;
+        return true;
+    }
+    public synchronized void endLive(LiveText token) { if (token == liveText) liveText=null; }
     /** Called while holding this monitor through the controller's state change.
      * Package-private: a snapshot is not a general external-write capability. */
     synchronized boolean exportValid(Snapshot snapshot) {

@@ -155,8 +155,12 @@ def suite(args):
                      'if (!released || !started || committed)', 'K2J cancelled capture must never commit'),
                     ('early', gate, 'startBackend.run();\n        started = true;',
                      'started = true;\n        startBackend.run();', 'K2J backend failure must permit retry'),
-                    ('monitor', gate, 'public final synchronized boolean cancelled()',
-                     'public final boolean cancelled()', 'K2J RecordingControl synchronized ABI: cancelled'),
+                    ('monitor', gate, 'public final synchronized boolean released()',
+                     'public final boolean released()', 'K2J RecordingControl synchronized ABI: released'),
+                    ('hot-read', gate, 'public final boolean cancelled()',
+                     'public final synchronized boolean cancelled()', 'K2J RecordingControl nonblocking ABI: cancelled'),
+                    ('hot-field', gate, 'private volatile boolean stopped;',
+                     'private boolean stopped;', 'K2J RecordingControl volatile private state: stopped'),
                     ('defaults', context, 'public int cleanedTemporary = 0;',
                      'public int cleanedTemporary = 1;', 'K2J RequestContext zero defaults'),
                     ('started', gate, 'boolean started() { return started; }',
@@ -196,7 +200,7 @@ def suite(args):
         if dependency is not None:
             lifecycle.guard(dependency)
         print('PASS K2J ' + ('original-language baseline compile0/run0' if args.baseline else
-                            'five real production mutants compile0/green0/exact-red1/restored0; 15 routes'))
+                            'seven real production mutants compile0/green0/exact-red1/restored0; 21 routes'))
     finally:
         (evidence / 'receipt.json').write_text(json.dumps({
             'baseline': args.baseline, 'dependency': str(dependency), 'inputs': original,

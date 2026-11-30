@@ -7,6 +7,8 @@ class CoreRegressionJUnitTest {
     fun kotlinJavaAbi() { KotlinMigrationTest.main(none) }
     @Test(timeout = 45000) @Throws(Exception::class)
     fun waveAndRecordingProtocol() { MinimalApkTest.main(emptyArray()) }
+    @Test(timeout = 45000)
+    fun speechSegmentation() { SpeechSegmenterTest.run() }
     @Test(timeout = 45000) @Throws(Exception::class)
     fun recordingRaces() { RecordingRaceTest.main(none) }
     @Test(timeout = 45000) @Throws(Exception::class)

@@ -27,6 +27,7 @@ def load(name, path):
 owned = load('_next_owned', ROOT / 'tests/logs_activity_picker_test.py')
 window = load('_next_window_fixtures', ROOT / 'tests/activity_window_test.py')
 SELECTED = ('modelmanagement/ModelManagementController', 'AppGraph', 'transcription/AsrOperation',
+            'transcription/LiveRecording', 'audio/SpeechSegmenter',
             'AsrImeService', 'LogsActivity', 'ImeTextEditActivity', 'platform/ImeTextEditDraft', 'platform/ActivityWindow', 'platform/ImePanelWindow')
 APP_BASE = ROOT / 'android/app/src/org/llmasr/minimal'
 STUBS = {
@@ -171,7 +172,11 @@ public long getLong(String n)throws JSONException{return new long[]{2989192,3731
     'org/llmasr/minimal/audio/ForegroundRecorder.java': '''package org.llmasr.minimal.audio; public class ForegroundRecorder {
 public static Runnable beforeStart=()->{},afterStart=()->{};public static int starts;public static int calls;
 public static boolean cap;public static byte[] lastWav;public static java.util.function.Consumer<RecordingControl> stopping=RecordingControl::stop;
-public interface Progress{void update(double s);} public static byte[] capture(RecordingControl c,Progress p)throws java.io.IOException {
+public interface Progress{void update(double s);} public interface PcmSink{void accept(int offset,short[] pcm,int count)throws java.io.IOException;}
+public interface LiveCapture{int run(RecordingControl c,RecordingControl.StartGate gate,PcmSink sink)throws java.io.IOException;}
+public static LiveCapture live=(c,g,sink)->{throw new AssertionError("live capture fixture not installed");};
+public static int captureLive(RecordingControl c,Progress p,RecordingControl.StartGate g,PcmSink sink)throws java.io.IOException{return live.run(c,g,sink);}
+public static byte[] capture(RecordingControl c,Progress p)throws java.io.IOException {
 return capture(c,p,null);}
 public static byte[] capture(RecordingControl c,Progress p,RecordingControl.StartGate gate)throws java.io.IOException {
 calls++;try{beforeStart.run();boolean started=gate==null?c.start(()->{starts++;}):gate.start(()->{starts++;});if(!started)throw new java.util.concurrent.CancellationException();afterStart.run();stopping.accept(c);c.captureEnded(cap);PcmWave wave=new PcmWave();wave.append(new short[PcmWave.MIN_SAMPLES],PcmWave.MIN_SAMPLES);lastWav=wave.finish();return lastWav;}finally{c.captureReleased();}}}
@@ -181,7 +186,11 @@ import org.llmasr.minimal.task.RequestContext; import org.llmasr.minimal.asr.Nat
 public final class AppReportWriter implements AppRequestPolicy.Reports {
 public Throwable cause;public boolean failSuccess,reportedAtSuccess;public int successes,failures;public RequestContext lastContext;
 public AppReportWriter(org.llmasr.minimal.platform.OperationContext c){}
-public void writePending(RequestContext c){} public void writeTerminal(RequestContext c){}public void writeCancel(RequestContext c){}
+public interface LiveReport{void run(RequestContext c,int count)throws java.io.IOException;}
+public LiveReport live=(c,n)->{throw new AssertionError("live report fixture not installed");};
+public int cancels;
+public void writePending(RequestContext c){} public void writeTerminal(RequestContext c){}public void writeCancel(RequestContext c){cancels++;lastContext=c;}
+public void writeLiveComplete(RequestContext c,int segments)throws java.io.IOException{lastContext=c;live.run(c,segments);}
 public void writeFailure(RequestContext c,Throwable t){cause=t;failures++;lastContext=c;}
 public void writeSuccess(RequestContext c,NativeResponse r,java.io.File f,double s,String l,String source)throws java.io.IOException {
 successes++;reportedAtSuccess=c.inferenceReported;lastContext=c;if(failSuccess)throw new java.io.IOException("synthetic report failure");}}

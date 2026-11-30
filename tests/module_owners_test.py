@@ -11,11 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = {'AppGraph', 'AsrImeService', 'MainActivity', 'LogsActivity',
-       'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter'}
+       'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter', 'LiveRecording'}
 RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo', 'OperationContext', 'ImeBackend'}
 
 
-# Reviewed source inventory: 77 prior owners plus core geometry and app IME window.
+# Reviewed source inventory (including the core-only speech segmenter).
 # Keep paths/extensions explicit: an arbitrary same-sized baseline is not authorization.
 REVIEWED_SOURCES = frozenset("""
 android/app/src/org/llmasr/minimal/AppGraph.kt
@@ -36,6 +36,7 @@ android/app/src/org/llmasr/minimal/audio/AsrText.kt
 android/app/src/org/llmasr/minimal/audio/ForegroundRecorder.kt
 android/app/src/org/llmasr/minimal/audio/PcmWave.kt
 android/app/src/org/llmasr/minimal/audio/RecordingControl.java
+android/app/src/org/llmasr/minimal/audio/SpeechSegmenter.kt
 android/app/src/org/llmasr/minimal/audio/WaveInput.java
 android/app/src/org/llmasr/minimal/diagnostics/LogExportController.kt
 android/app/src/org/llmasr/minimal/diagnostics/LogExportPage.kt
@@ -95,6 +96,7 @@ android/app/src/org/llmasr/minimal/transcription/AppReportWriter.java
 android/app/src/org/llmasr/minimal/transcription/AppRequestPolicy.java
 android/app/src/org/llmasr/minimal/transcription/AppState.kt
 android/app/src/org/llmasr/minimal/transcription/AsrOperation.kt
+android/app/src/org/llmasr/minimal/transcription/LiveRecording.kt
 android/app/src/org/llmasr/minimal/transcription/ResultFiles.kt
 android/app/src/org/llmasr/minimal/transcription/ResultState.java
 android/app/src/org/llmasr/minimal/transcription/TextExportController.kt

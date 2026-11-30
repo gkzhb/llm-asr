@@ -1,6 +1,6 @@
 #pragma once
 
-// Fixed Silero v6.3 direct MNN, App post-recording diagnostic only.
+// Fixed Silero v6.3 direct MNN, shared state pump for observation and App live capture.
 // Its Java caller verifies the exact SHA-256 before passing model bytes.
 #include <MNN/Interpreter.hpp>
 #include <MNN/Tensor.hpp>
@@ -80,7 +80,7 @@ public:
         require(probability_ && next_);
     }
     // Interpreter owns its sessions; its destructor destroys them, including
-    // partial construction. One interpreter, session and recurrent state per call.
+    // partial construction. The stream owns its recurrent state for one recording.
     float step(const Chunk& chunk, Recurrent& state) {
         feed(audio_, chunk.data(), chunk.size());
         feed(state_, state.data(), state.size());
@@ -94,6 +94,29 @@ public:
     }
 };
 
+class Stream {
+    Session session_;
+    Chunk chunk_{};
+    Recurrent state_{};
+    std::size_t consumed_ = 0;
+    bool can_step_ = true;
+public:
+    Stream(const uint8_t* model, std::size_t size) : session_(model, size) {}
+    float step(const int16_t* frame, std::size_t count) {
+        require(can_step_ && frame && count > 0 && count <= frame_size &&
+                count <= max_pcm_bytes / 2 - consumed_);
+        can_step_ = false; // Neither an uncertain native step nor a final short frame is replayable.
+        std::fill(chunk_.begin() + context_size, chunk_.end(), 0.0f);
+        for (std::size_t i = 0; i < count; ++i)
+            chunk_[context_size + i] = float(frame[i]) / 32768.0f;
+        const float score = session_.step(chunk_, state_);
+        std::copy(chunk_.end() - context_size, chunk_.end(), chunk_.begin());
+        consumed_ += count;
+        can_step_ = count == frame_size;
+        return score;
+    }
+};
+
 inline bool valid_pcm(std::size_t size) {
     return size >= min_pcm_bytes && size <= max_pcm_bytes && (size & 1) == 0;
 }
@@ -102,23 +125,20 @@ template<class Cancelled>
 Verdict observe(const uint8_t* model, std::size_t size, const uint8_t* pcm,
                 std::size_t bytes, Cancelled cancelled) {
     if (!model || size != model_size || !pcm || !valid_pcm(bytes) || cancelled()) return indeterminate;
-    Session session(model, size);
-    Chunk chunk{};
-    Recurrent state{};
+    Stream stream(model, size);
+    std::array<int16_t, frame_size> frame{};
     bool detected = false;
     const std::size_t samples = bytes / 2;
     for (std::size_t offset = 0; offset < samples; offset += frame_size) {
         if (cancelled()) return indeterminate;
-        std::fill(chunk.begin() + context_size, chunk.end(), 0.0f);
         const auto count = std::min(frame_size, samples - offset);
         for (std::size_t i = 0; i < count; ++i) {
             const auto p = 2 * (offset + i);
             const int raw = int(pcm[p]) | (int(pcm[p + 1]) << 8);
-            chunk[context_size + i] = float(raw < 32768 ? raw : raw - 65536) / 32768.0f;
+            frame[i] = static_cast<int16_t>(raw < 32768 ? raw : raw - 65536);
         }
-        const float p = session.step(chunk, state);
+        const float p = stream.step(frame.data(), count);
         detected = detected || p >= diagnostic_threshold;
-        std::copy(chunk.end() - context_size, chunk.end(), chunk.begin());
     }
     if (cancelled()) return indeterminate;
     return detected ? speech : no_speech;

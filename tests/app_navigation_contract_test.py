@@ -101,6 +101,11 @@ public WaveInput.Observer recordingObserver(){return observationEnabled?(pcm,con
 public String observationStatus(){return "离线语音观察："+(observationEnabled?"开启":"关闭");}
 public boolean saveObservation(boolean enabled){return !rejectObservation&&owner.submit(()->observationEnabled=enabled);}
 public boolean startObservedRecording(String language){if(observationEnabled)asr.observed++;return asr.startRecording(language);}
+public boolean liveEnabled;public int liveStarts;public java.util.function.BooleanSupplier livePermission;
+public String liveRecordingStatus(){return "实时分段（仅 App）："+(liveEnabled?"开启":"关闭");}
+public boolean saveLiveRecording(boolean enabled){return owner.submit(()->liveEnabled=enabled);}
+public boolean startAppRecording(String language,java.util.function.BooleanSupplier allowed){if(!liveEnabled)return startObservedRecording(language);liveStarts++;livePermission=allowed;return true;}
+public void cancelLiveRecording(){livePermission=null;}
 public ModelManagementController modelManagement(){return controller;}public ModelRepository modelRepository(){return repository;}public ModelReadiness readiness(){return ready;}public TaskCoordinator coordinator(){return owner;}public ModelPickerTickets pickerTickets(){return tickets;}public ModelAccess modelAccess(){return new ModelAccess(repository,ready);}public ModelSource modelZipSource(android.net.Uri u){return new SafModelSource(new android.content.ContentResolver(),u);}public Asr asrOperation(){return asr;}
 public class Asr {public boolean startBackendChange(InferenceBackend backend){return owner.submit(()->{});}public RecordingControl control;public int wave,sample,record,clears,observed;public boolean startPrepare(){return false;}public void startRelease(){}public RecordingControl recording(){return control;}public void cancelRecording(){if(control!=null)control.cancel();}public boolean startWave(android.net.Uri u,String l){wave++;return true;}public boolean startSample(String l){sample++;return true;}public boolean startRecording(String l){record++;return true;}public void clearResults(){clears++;state.setLastText("");}public void editResult(long r,String t){state.resultState().applyEdit(r,t);}}
 }
@@ -170,6 +175,13 @@ click(a,"录音");check(f.g.asr.record==1&&f.g.asr.observed==1,"shared opt-in re
 a.onBackPressed();click(a,"推理设置");click(a,"关闭离线语音观察");f.drain();Handler.tick();
 check(visibleText(a.content).contains("离线语音观察：关闭"),"can turn observation off in shared settings");
 a.onBackPressed();click(a,"转写");click(a,"录音");check(f.g.asr.record==2&&f.g.asr.observed==1,"next disabled App recording bypasses observation");
+check(!f.g.liveEnabled&&f.g.liveStarts==0,"live defaults to off independently");
+a.onBackPressed();click(a,"推理设置");click(a,"开启实时分段（仅 App）");f.drain();
+check(f.g.liveEnabled&&!f.g.observationEnabled,"live selection does not alter offline policy");
+a.onBackPressed();click(a,"转写");click(a,"录音");java.util.function.BooleanSupplier gate=f.g.livePermission;
+check(f.g.liveStarts==1&&f.g.asr.record==2&&gate.getAsBoolean(),"live choice reaches separate App entry");
+a.permission=1;check(!gate.getAsBoolean(),"actual Activity permission supplier rejects revocation");
+a.permission=0;a.onPause();check(!gate.getAsBoolean(),"paused Activity revokes live eligibility");a.onResume();
 a.onPause();a.onDestroy();}}
 static void detailOwner()throws Exception{try(Fixture f=new Fixture()){
 ModelManagementActivity m=new ModelManagementActivity();m.onCreate(null);m.onResume();f.drain();

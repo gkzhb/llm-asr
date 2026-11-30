@@ -27,9 +27,9 @@ GUARD = 'llm_asr_graph::inspectDeployment(c);'
 GPU_FACTORY = 'graph->engine=LLM_ASR_ENGINE_FACTORY(c);'
 CPU_FACTORY = 'std::unique_ptr<Llm> fresh(LLM_ASR_ENGINE_FACTORY(c));'
 PREFIX = 'Java_org_llmasr_minimal_asr_JniNativeTranscription_'
-# Independently approved canonical current source identity, NOT computed from the
-# input at runtime. Historical fixture remains a separate provenance identity.
-CURRENT_JNI = 'fc963795645ce5711274832d6cc4904856fe6fc2c85e8946967dc87b9754c491'
+# Fixed canonical v26 bridge source identity, NOT learned from the input at
+# runtime. Artifact admission and historical provenance are separate checks.
+CURRENT_JNI = 'd326bde7c8860eaf21239ce942234ecf5e67eb16321105cad435d2a15da33c38'
 HISTORICAL_JNI = '707460652058aad84ee47f8f545525664de7987972e4d708780976a4d93da3de'
 
 

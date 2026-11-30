@@ -160,7 +160,7 @@ public final class MainActivity extends Activity {
         liveStatus=text(inferenceSettings,"",16);
         enableLive=navigation(inferenceSettings,"开启实时分段（仅 App）",() -> selectLive(true));
         disableLive=navigation(inferenceSettings,"关闭实时分段（仅 App）",() -> selectLive(false));
-        text(inferenceSettings,"实验模式 · 仅 CPU，最长30秒。已完成片段追加到 App 文本；不改变输入法。",16);
+        text(inferenceSettings,"实验模式 · CPU 语音检测，使用已准备的 CPU 或 OpenCL 模型，最长30秒。仅追加到 App 文本；不改变输入法。",16);
         cpuBackend=navigation(inferenceSettings,"CPU（默认，驻留复用）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.CPU));
         openclBackend=navigation(inferenceSettings,"GPU · OpenCL（实验性，每次重新加载）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.OPENCL));
         text(inferenceSettings,"切换会释放原实例，保存确认成功后需重新准备。失败时持久化状态可能不确定，暂停推理；请明确选择并重试保存。OpenCL 仅主解码运行时；音频编码为 CPU，算子可能回退 CPU。驱动可能不可用，未验证速度或质量。完成状态未确认时禁用本进程推理，须完整重启进程。",16);

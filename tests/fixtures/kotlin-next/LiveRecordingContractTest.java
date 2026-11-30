@@ -155,21 +155,46 @@ public final class LiveRecordingContractTest {
     private static void textGate() {
         ResultState result=new ResultState(); result.setText("old");
         ResultState.LiveText one=result.beginLive();
-        check(result.appendLive(one,0,"same")&&result.appendLive(one,1,"same"),"equal text differs by ordinal");
-        check(!result.appendLive(one,1,"late") && result.currentText().equals("old\nsame\nsame"),"never duplicate ordinal");
-        check(result.applyEdit(result.currentRevision(),"user")>0&&!result.appendLive(one,2,"late"),"edit wins");
+        check(result.appendLive(one,0,0,512,"same。")&&result.appendLive(one,1,512,1024,"same。"),"equal text differs by ordinal");
+        check(!result.appendLive(one,1,1024,1536,"late") && result.currentText().equals("old\nsame same"),"never duplicate ordinal");
+        check(result.applyEdit(result.currentRevision(),"user")>0&&!result.appendLive(one,2,1024,1536,"late"),"edit wins");
+        result.finishLive(one,2);
         ResultState.LiveText next=result.beginLive();
         result.endLive(one);
-        check(!result.appendLive(one,0,"late")&&result.appendLive(next,0,"next"),"new session rejects old token");
+        check(!result.appendLive(one,0,0,512,"late")&&result.appendLive(next,0,0,512,"next。"),"new session rejects old token");
         check(result.currentText().equals("user\nnext"),"preserve user edit");
-        result.clear();check(!result.appendLive(next,1,"late"),"clear revokes publication");
+        result.clear();check(!result.appendLive(next,1,512,1024,"late"),"clear revokes publication");
+        result.finishLive(next,1);check(result.currentText().isEmpty(),"clear revokes terminal punctuation");
+    }
+    private static void joins() {
+        ResultState r=new ResultState(); r.setText("原文。\n");
+        ResultState.LiveText t=r.beginLive();
+        int i=0;
+        check(r.appendLive(t,i++,0,512,"甲。中。"),"model punctuation");
+        check(r.appendLive(t,i++,2000,3000,"字。"),"short gap");
+        long revision=r.currentRevision();
+        check(r.appendLive(t,i++,8000,9000,"")&&r.currentRevision()==revision,"empty output advances ordinal only");
+        check(r.appendLive(t,i++,19000,19512,"乙。"),"16k gap from last text, not from empty segment");
+        check(r.appendLive(t,i++,40000,40512,"？丙？！"),"leading punctuation owns boundary");
+        check(r.appendLive(t,i++,40512,41024,"好……"),"ellipsis stays");
+        check(r.appendLive(t,i++,41024,41536,"好。。"),"double stop stays");
+        check(r.appendLive(t,i++,41536,42048,"3.14."),"ASCII digits and period unchanged");
+        check(r.appendLive(t,i++,42048,42560,"cafe\u0301"),"combining accent");
+        check(r.appendLive(t,i++,42560,43072,"word。"),"word separator and final pending");
+        check(r.appendLive(t,i++,43072,43584,null),"empty final advances ordinal");
+        String body="原文。\n甲。中字。乙？丙？！好……好。。3.14.cafe\u0301 word";
+        check(r.currentText().equals(body),"exact conservative paragraph: "+r.currentText());
+        r.finishLive(t,i-1);check(r.currentText().equals(body),"wrong final ordinal no-op");
+        r.finishLive(t,i);r.finishLive(t,i);check(r.currentText().equals(body+"。"),"final pending mark once");
+        t=r.beginLive();check(r.appendLive(t,0,0,512,"𠀀。")&&r.appendLive(t,1,512,1024,"汉"),"astral Han");
+        check(r.currentText().endsWith("\n𠀀汉"),"no spaces inside CJK");
     }
 
     public static void main(String[] args) throws Exception {
         for(String mode:Arrays.asList("overflow","permission","cancel"))blockedConsumer(mode);
         exactCapacity(25600);exactCapacity(25601);
         discardPartial(false);discardPartial(true);
-        eof(false);eof(true);textGate();
+        eof(false);eof(true);textGate();joins();
         System.out.println("PASS live production handoff/segmenter/owner/text: 25600/25601 samples including in-flight, clean/dirty tail, overflow/cancel/revoke and ordered append");
     }
 }

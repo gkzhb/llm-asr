@@ -27,7 +27,9 @@ class SpeechSegmenter(private val policy: Policy, private val scorer: Scorer, pr
     /** Borrowed read-only 512-sample window, valid during the call only; tail zeros are not real PCM. */
     fun interface Scorer { fun score(frame: ShortArray, validSamples: Int): Float }
     /** Ownership of pcm transfers to the receiver. endSample is exclusive; no synthetic samples. */
-    class Segment internal constructor(val ordinal: Int, val startSample: Int, val endSample: Int, val pcm: ShortArray)
+    // Voice bounds are frame estimates, clipped to the cut; retained padding is not voice.
+    class Segment internal constructor(val ordinal: Int, val startSample: Int, val endSample: Int,
+        val voiceStart: Int, val voiceEnd: Int, val pcm: ShortArray)
     fun interface Sink { fun emit(segment: Segment) }
 
     private enum class State { OPEN, RUNNING, CLOSED }
@@ -155,7 +157,7 @@ class SpeechSegmenter(private val policy: Policy, private val scorer: Scorer, pr
         private fun emit(end: Int) {
             check(cut >= maxOf(lastEnd, written - history.size) && cut < end && end <= written) { "Segment PCM was not retained" }
             val pcm = ShortArray(end - cut) { history[(cut + it) % history.size] }
-            sink.emit(Segment(ordinal++, cut, end, pcm))
+            sink.emit(Segment(ordinal++, cut, end, maxOf(cut, onset), minOf(end, voicedEnd), pcm))
             cut = end
             lastEnd = end
         }

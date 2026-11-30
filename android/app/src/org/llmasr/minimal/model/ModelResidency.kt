@@ -93,6 +93,11 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
                 throw IOException("模型未加载，请到模型管理显式准备")
         }
     }
+    /** Explicit backend match for live admission, including legacy (unversioned) bindings. */
+    fun requireReady(expected: String, requested: InferenceBackend) = synchronized(monitor) {
+        requireReady(expected)
+        if (backend != requested) throw IOException("实时录音需要已准备的所选推理后端")
+    }
     /** Short capture/start admission, ordered with requestRelease by this same monitor.
      * Caller supplies only the hardware start/control gate: no dispatch wait, file IO or model load. */
     @Throws(IOException::class)

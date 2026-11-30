@@ -1,4 +1,4 @@
-"""Exact private v25 asset and native NOTICE admission; never selects models or builds."""
+"""Exact private v26 asset and native NOTICE admission; never selects models or builds."""
 import hashlib
 import json
 import os
@@ -20,7 +20,7 @@ NATIVE_NOTICE_NAMES = frozenset({NOTICE_INDEX, 'MNN-LICENSE.txt', 'FLATBUFFERS-L
                                 'SKIA-ATTRIBUTION.txt', 'SKIA-LICENSE.txt', 'STB-NOTICES.txt', 'TENSORFLOW-LICENSE.txt'})
 MODEL_PIN = {'path': MODEL_PATH, 'bytes': MODEL_BYTES, 'sha256': MODEL_SHA256}
 # The private-phone review admits only the fresh formal-layout ELF, not an ABI match.
-REVIEWED_PHONE_ELF = 'b77b988d01bdb10a0e6032fae9b77b935987b5d11839d80c3195573f9a4fa7f7'
+REVIEWED_PHONE_ELF = '83c143255dde11726404378bda7617e61137038c7050f215c08e50317ba18cfc'
 
 
 def sha(data):
@@ -55,10 +55,10 @@ def validate_notice_pins(root, baseline):
             or sha(mit.read_bytes()) != MIT_SHA256):
         raise ValueError('Fixed Silero MIT notice missing or changed')
     if 'sample' in baseline or (assets / 'sample.wav').exists() or (assets / 'sample.wav').is_symlink():
-        raise ValueError('Bundled sample.wav is forbidden for the private v25 phone trial')
+        raise ValueError('Bundled sample.wav is forbidden for the private v26 phone trial')
     record = baseline.get('native_notices')
     if not isinstance(record, dict) or set(record) != {'elf_sha256', 'assets'}:
-        raise ValueError('App native NOTICE attribution not adopted for v25')
+        raise ValueError('App native NOTICE attribution not adopted for v26')
     elf = record['elf_sha256']
     if elf != REVIEWED_PHONE_ELF or elf != baseline['native']['sha256']:
         raise ValueError('App native NOTICE ELF identity mismatch')
@@ -97,5 +97,5 @@ if __name__ == '__main__':
         validate_notice_pins(ROOT, baseline)
         read_model(ROOT, baseline)
     except (OSError, ValueError, KeyError) as error:
-        raise SystemExit('BLOCKED v25 package inputs: ' + str(error)) from error
-    print('PASS v25 exact model and ELF-bound App native NOTICE inputs')
+        raise SystemExit('BLOCKED v26 package inputs: ' + str(error)) from error
+    print('PASS v26 exact model and ELF-bound App native NOTICE inputs')

@@ -13,6 +13,10 @@ object SpeechSegmenterTest {
         val chopped = observe(pcm, scores, normal, listOf(1, 511, 513, 37, 1600, 2))
         want(whole, pcm, 1408 to 4296, 4992 to 6217)
         want(chopped, pcm, 1408 to 4296, 4992 to 6217)
+        for (out in listOf(whole, chopped)) {
+            check(out.map { it.voiceStart to it.voiceEnd } == listOf(1536 to 4096, 5120 to 6217))
+            check(out[1].voiceStart - out[0].voiceEnd == F * 2) // Includes original silence, not retained padding.
+        }
 
         val continuous = synthetic(7 * F + 9)
         want(observe(continuous, List(8) { .8f }, normal.copy(maxSamples = 1400), listOf(430)),
@@ -69,6 +73,7 @@ object SpeechSegmenterTest {
         val actual = out.map { it.startSample to it.endSample }
         check(actual == expected.toList()) { "segment boundaries $actual != ${expected.toList()}" }
         out.forEachIndexed { index, seg ->
+            check(seg.startSample <= seg.voiceStart && seg.voiceStart < seg.voiceEnd && seg.voiceEnd <= seg.endSample)
             check(seg.ordinal == index && seg.pcm.contentEquals(pcm.copyOfRange(seg.startSample, seg.endSample))) {
                 "segment order/PCM at $index"
             }

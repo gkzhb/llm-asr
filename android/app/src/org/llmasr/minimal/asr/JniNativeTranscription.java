@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import org.llmasr.minimal.audio.RecordingControl;
+import org.llmasr.minimal.model.InferenceBackend;
 
 /** Synchronous JNI entry point. Construction does not load the library.
  * InferenceAdapter owns lazy loading and per-request listener creation.
@@ -15,7 +16,7 @@ public final class JniNativeTranscription implements NativeTranscription {
     private static native double prepareBackendNative(String config, String cache, int backend, InferencePhaseListener listener);
     private static native byte[] executionReportNative();
     private static native boolean enginePoisonedNative();
-    public double prepare(String config, String cache, org.llmasr.minimal.model.InferenceBackend backend, InferencePhaseListener listener) {
+    public double prepare(String config, String cache, InferenceBackend backend, InferencePhaseListener listener) {
         return prepareBackendNative(config, cache, backend.code, listener);
     }
     public byte[] executionReport() { return executionReportNative(); }
@@ -31,7 +32,8 @@ public final class JniNativeTranscription implements NativeTranscription {
     private static final int SILERO_BYTES = 1255144;
     private static final String SILERO_SHA = "a2bb05b566c4a3e1690d0d629b062a4625a0b02e05ad1838e669ef885454d01f";
     private static native int observeSileroNative(byte[] model, byte[] pcm16le, RecordingControl control);
-    private static native long openSileroNative(byte[] model, String config, String cache);
+    // Explicit expected backend prevents a stale/mismatched resident from admitting capture.
+    private static native long openSileroNative(byte[] model, String config, String cache, int backend);
     private static native float stepSileroNative(long id, short[] frame, int count);
     private static native void closeSileroNative(long id);
 
@@ -59,14 +61,14 @@ public final class JniNativeTranscription implements NativeTranscription {
         }
     }
 
-    public SileroStream openSilero(SileroAsset asset, RecordingControl control, String config, String cache)
-            throws IOException {
+    public SileroStream openSilero(SileroAsset asset, RecordingControl control, String config, String cache,
+                                   InferenceBackend backend) throws IOException {
         byte[] model = readFixedSilero(asset, control);
         if (control.cancelled()) throw new java.util.concurrent.CancellationException("录音已取消");
         if (model == null) throw new IOException("实时语音模型校验失败");
         // Allocate the Java owner before admitting native state.
         SileroStream stream = new SileroStream(0);
-        stream.id = openSileroNative(model, config, cache);
+        stream.id = openSileroNative(model, config, cache, backend.code);
         if (stream.id == 0) throw new IOException("无法开始实时语音检测");
         return stream;
     }

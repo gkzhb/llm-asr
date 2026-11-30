@@ -242,13 +242,13 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                 built.observationSettings = ObservationSettings(app)
                 built.liveSettings = ObservationSettings(app, "app-live-recording", "实时分段（仅 App）")
                 built.openLive = { language, permission ->
-                    ops.startLiveRecording(language, permission) { control, config, cache ->
+                    ops.startLiveRecording(language, permission) { control, config, cache, backend ->
                         val adapter = object : LiveRecording.ScoreStream {
                             lateinit var stream: JniNativeTranscription.SileroStream
                             override fun score(frame: ShortArray, count: Int): Float = nativeCall { stream.score(frame, count) }
                             override fun close() = stream.close() // Also close after ASR reports poison.
                         }
-                        adapter.stream = bridge.openSilero(sileroAsset, control, config, cache)
+                        adapter.stream = nativeCall { bridge.openSilero(sileroAsset, control, config, cache, backend) }
                         adapter
                     }
                 }

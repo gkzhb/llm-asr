@@ -20,7 +20,7 @@ EXPECTED = {
     'transcribe': '(' + STRING * 4 + ')[B',
     'transcribeWithListener': '(' + STRING * 4 + LISTENER + ')[B',
     'observeSileroNative': '([B[BLorg/llmasr/minimal/audio/RecordingControl;)I',
-    'openSileroNative': '([B' + STRING * 2 + ')J',
+    'openSileroNative': '([B' + STRING * 2 + 'I)J',
     'stepSileroNative': '(J[SI)F',
     'closeSileroNative': '(J)V',
 }

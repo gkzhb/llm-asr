@@ -23,16 +23,18 @@ Source: https://github.com/snakers4/silero-vad/tree/63d4a2a7bfce8cd9bb39ed8fa0af
 Bundled fixed 16 kHz MNN conversion: silero-vad-v63-direct.mnn.
 SHA-256: a2bb05b566c4a3e1690d0d629b062a4625a0b02e05ad1838e669ef885454d01f
 Upstream license text included as SILERO-VAD-MIT.txt. App and IME post-stop
-observation does not gate ordinary ASR. Separately, the App-only, default-off
-CPU live recording experiment uses Silero streaming scores to select segments
-for serial ASR and ordered text append. IME does not use live segmentation.
+observation does not gate ordinary ASR. The App-only, default-off live recording
+experiment uses CPU Silero to select segments, then reuses the explicitly prepared
+CPU or OpenCL Qwen runtime for serial ASR on the same worker. Text joins in order
+with a pause-based punctuation heuristic, not semantic sentence detection. The
+recording cap remains 30 seconds. IME does not use live segmentation.
 
 Qwen3-ASR-0.6B model: Qwen team, Apache License 2.0 as declared in official model card.
 Weights are NOT included in this APK. Model import is pinned to project SHA-256 manifest.
 Model revision: 4ce9cc728b473a5aedbe7b6e1ea45646316824dc
 Source: https://modelscope.cn/models/Qwen/Qwen3-ASR-0.6B
 
-App debug version 0.25-debug is scoped to the requester's private phone test;
+App debug version 0.26-debug is scoped to the requester's private phone test;
 no public distribution claim. This edition does not include the example WAV.
 
 Kotlin standard library 2.0.21 and JetBrains JVM annotations: JetBrains and respective authors.

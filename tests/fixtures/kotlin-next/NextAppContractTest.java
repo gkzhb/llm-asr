@@ -96,6 +96,9 @@ public final class NextAppContractTest {
         return preparedAccess(root,nativeControl,new int[1]);
     }
     static ModelAccess preparedAccess(Path root,ModelResidency.Native nativeControl,int[] ioCalls) throws Exception {
+        return preparedAccess(root,nativeControl,ioCalls,null);
+    }
+    private static ModelAccess preparedAccess(Path root,ModelResidency.Native nativeControl,int[] ioCalls, InferenceBackend.Settings settings) throws Exception {
         Path models=Files.createDirectories(root.resolve("prepared-model"));Files.write(models.resolve("a"),new byte[]{1,2,3});
         Path journal=Files.createDirectories(root.resolve("prepared-proof"));
         ModelManifest manifest=new ModelManifest(Arrays.asList(new ModelEntry("a",3,"039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81")));
@@ -118,7 +121,9 @@ public final class NextAppContractTest {
         org.llmasr.minimal.modelmanagement.ModelOperationControl.Operation op=control.tryBegin(org.llmasr.minimal.modelmanagement.ModelOperationControl.Kind.VERIFY);
         ModelVerification.Token token=verification.begin(repo);repo.verifyAll();check(verification.commit(repo,token,new ModelVerification.CommitGate(){public boolean reserve(ModelReadiness.VerifyToken t){return control.tryReserveProofCommit(op,ready,t);}public boolean succeed(ModelReadiness.VerifyToken t){return control.trySucceed(op,ready,t);}}),"synthetic actual proof");control.complete(op,true);
         ModelResidency resident=new ModelResidency(nativeControl,()->true);
-        ModelAccess access=new ModelAccess(repo,ready,resident);access.prepare("synthetic-config","synthetic-cache");return access;
+        ModelAccess access=new ModelAccess(repo,ready,resident);
+        if(settings!=null){access.bindSettings(settings);access.loadBackendSettings();}
+        access.prepare("synthetic-config","synthetic-cache");return access;
     }
     static void preInputAdmission() throws Exception {
         Path root=Files.createTempDirectory("preinput-model-");
@@ -179,7 +184,7 @@ public final class NextAppContractTest {
         } finally { delete(root); }
     }
     static void liveTerminal() throws Exception {
-        for(String mode:Arrays.asList("cancel-first","success-first","io-failure","opencl-deny"))liveTerminalCase(mode);
+        for(String mode:Arrays.asList("cancel-first","success-first","io-failure","edit-before-finish","opencl-deny","opencl-reuse","release-before-start","partial-failure"))liveTerminalCase(mode);
     }
 
     private static void liveTerminalCase(String mode) throws Exception {
@@ -190,48 +195,77 @@ public final class NextAppContractTest {
         java.util.concurrent.atomic.AtomicBoolean streamClosed=new java.util.concurrent.atomic.AtomicBoolean();
         java.util.concurrent.atomic.AtomicInteger recordings=new java.util.concurrent.atomic.AtomicInteger(), commits=new java.util.concurrent.atomic.AtomicInteger();
         try {
-            ModelAccess access=preparedAccess(root);
-            if(mode.equals("opencl-deny")) {
-                access.bindSettings(new InferenceBackend.Settings(new InferenceBackend.Store(){public String read(){return "opencl";}public boolean commit(String s){throw new AssertionError("backend must not change");}}));
-                access.loadBackendSettings();
-            }
+            boolean gpu=mode.equals("opencl-reuse"), multiple=gpu||mode.equals("partial-failure");
+            InferenceBackend.Settings selected=new InferenceBackend.Settings(new InferenceBackend.Store(){public String read(){return "opencl";}public boolean commit(String s){throw new AssertionError("backend must not change");}});
+            java.util.concurrent.atomic.AtomicInteger loads=new java.util.concurrent.atomic.AtomicInteger(), requests=new java.util.concurrent.atomic.AtomicInteger();
+            ModelAccess access=preparedAccess(root,new ModelResidency.Native(){
+                public double prepare(String c,String t){throw new AssertionError("explicit backend required");}
+                public double prepare(String c,String t,InferenceBackend backend){check(backend==(gpu?InferenceBackend.OPENCL:InferenceBackend.CPU),"prepared selected backend");loads.incrementAndGet();return 0;}
+                public void release(){}
+            },new int[1],gpu?selected:null);
+            if(mode.equals("opencl-deny")){access.bindSettings(selected);access.loadBackendSettings();}
             OperationContext context=new OperationContext(){public File filesDir(){return root.toFile();}public File cacheDir(){return root.toFile();}public InputStream openAsset(String n){throw new AssertionError("unexpected asset");}public android.content.ContentResolver contentResolver(){return null;}};
             ModelManifest manifest=new ModelManifest(Arrays.asList(new ModelEntry("a",0,String.join("",Collections.nCopies(64,"0")))));
             ModelRepository repo=ModelRepository.forWorker(manifest,root.resolve("unused").toFile(),()->Long.MAX_VALUE);
             AppState state=new AppState();state.setLastText("existing");
             AppReportWriter reports=new AppReportWriter(context);
-            InferenceAdapter adapter=new InferenceAdapter(null,access::requireResidentReady,()->{},(c,w,l,t,p)->"0 1 2\nsegment".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Thread[] worker={null};
+            InferenceAdapter adapter=new InferenceAdapter(null,access::requireResidentReady,()->{throw new AssertionError("live path never loads per segment");},(c,w,l,t,p)->{
+                check(Thread.currentThread()==worker[0],"score owner must also own ASR");
+                int n=requests.incrementAndGet();
+                if(n>1 && mode.equals("partial-failure"))throw new IllegalStateException("controlled second ASR failure");
+                return ("0 1 2\n"+(n==1?"segment。":"word。")).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            },new InferenceAdapter.Session(){public Object enter()throws IOException{return access.enterRequest();}public void finish(Object t,boolean ok)throws Exception{access.finishRequest(t,ok);}
+                public InferenceBackend.Report executionReport(Object t){
+                    return InferenceBackend.Report.parse((gpu?"v1 opencl opencl cpu resident 0":"v1 cpu cpu cpu resident 0").getBytes(java.nio.charset.StandardCharsets.US_ASCII),access.executionBackend());
+                }});
             AsrOperation operation=new AsrOperation(context,coordinator,repo,state,null,adapter,reports,access);
             ForegroundRecorder.live=(control,gate,sink)->{
                 recordings.incrementAndGet();
                 try {
                     check(gate.start(()->{}),"live hardware start admitted");
-                    sink.accept(0,new short[1600],1600);sink.accept(1600,new short[64],64);
-                    control.stop();return 1664;
+                    int count=multiple?12288:1664;
+                    for(int at=0;at<count;at+=1600){int n=Math.min(1600,count-at);sink.accept(at,new short[n],n);}
+                    control.stop();return count;
                 }finally{control.captureReleased();}
             };
             reports.live=(ctx,n)->{
-                check(n==1 && streamClosed.get(),"successful report requires one segment and true stream close");
+                check(n==(gpu?2:1) && streamClosed.get(),"successful report requires exact segments and true stream close");
                 commits.incrementAndGet();reached.countDown();awaitLiveTerminal(resume);
                 if(mode.equals("io-failure"))throw new IOException("live report IO failed");
             };
             // The Kotlin internal method suffix follows the compiler module name.
             java.lang.reflect.Method entry=Arrays.stream(AsrOperation.class.getMethods()).filter(m->m.getName().startsWith("startLiveRecording$")).findFirst().orElseThrow(AssertionError::new);
-            kotlin.jvm.functions.Function3<RecordingControl,String,String,LiveRecording.ScoreStream> scorer=(control,c,t)->new LiveRecording.ScoreStream(){
-                public float score(short[] pcm,int n){return 1f;}
-                public void close(){check(control.released(),"scorer close after capture release");streamClosed.set(true);if(mode.equals("cancel-first")){reached.countDown();awaitLiveTerminal(resume);}}
+            kotlin.jvm.functions.Function4<RecordingControl,String,String,InferenceBackend,LiveRecording.ScoreStream> scorer=(control,c,t,backend)->{
+                check(backend==(gpu?InferenceBackend.OPENCL:InferenceBackend.CPU),"selected backend reaches native open port");
+                worker[0]=Thread.currentThread();
+                if(mode.equals("release-before-start"))operation.startRelease();
+                return new LiveRecording.ScoreStream(){
+                    int frame;
+                    public float score(short[] pcm,int n){check(Thread.currentThread()==worker[0],"same worker scoring");int f=frame++;return multiple&&f>=4&&f<14?0f:1f;}
+                    public void close(){check(control.released()&&Thread.currentThread()==worker[0],"scorer close after capture release on worker");streamClosed.set(true);if(mode.equals("cancel-first")){reached.countDown();awaitLiveTerminal(resume);}}
+                };
             };
             boolean admitted=(Boolean)entry.invoke(operation,"auto",(java.util.function.BooleanSupplier)()->true,scorer);
-            if(mode.equals("opencl-deny")) {
-                check(!admitted&&!coordinator.isBusy()&&recordings.get()==0&&state.lastText().equals("existing")&&state.lastStatus().contains("仅支持 CPU"),"OpenCL live refuses before request and capture");return;
+            check(admitted,"actual live task admitted");
+            if(mode.equals("opencl-deny")||mode.equals("release-before-start")||mode.equals("partial-failure")) {
+                coordinator.awaitFree();
+                check(commits.get()==0&&reports.failures==1&&!reports.lastContext.inferenceReported,"rejected or partial request not success");
+                if(mode.equals("opencl-deny"))check(recordings.get()==0&&worker[0]==null&&requests.get()==0&&state.lastText().equals("existing"),"mismatched resident refuses before open and capture");
+                if(mode.equals("release-before-start"))check(streamClosed.get()&&requests.get()==0&&state.lastText().equals("existing"),"generation/pending release rejects hardware after open");
+                if(mode.equals("partial-failure"))check(streamClosed.get()&&requests.get()==2&&state.lastText().equals("existing\nsegment"),"partial failure cannot restore pending punctuation");
+                return;
             }
-            check(admitted,"actual live task admitted");awaitLiveTerminal(reached);
+            awaitLiveTerminal(reached);
             RecordingControl control=operation.recording();
             check(control!=null&&control.released()&&coordinator.isBusy(),"request owner retained at terminal barrier");
-            try { check(control.cancel()==mode.equals("cancel-first"),"cancel winner must agree with live terminal claim"); }
-            finally{resume.countDown();}
+            try {
+                check(control.cancel()==mode.equals("cancel-first"),"cancel winner must agree with live terminal claim");
+                if(mode.equals("edit-before-finish"))check(state.applyEdit(state.resultState().currentRevision(),"user edit")>=0,"edit at report barrier");
+            }finally{resume.countDown();}
             coordinator.awaitFree();
-            check(recordings.get()==1 && streamClosed.get() && state.lastText().equals("existing\nsegment"),"preserve earlier text across all terminal outcomes");
+            String expected=gpu?"existing\nsegment word。":mode.equals("success-first")?"existing\nsegment。":mode.equals("edit-before-finish")?"user edit":"existing\nsegment";
+            check(recordings.get()==1&&streamClosed.get()&&loads.get()==1&&requests.get()==(gpu?2:1)&&state.lastText().equals(expected),"preserve text on actual terminal: "+mode+": "+state.lastText());
             if(mode.equals("cancel-first"))check(commits.get()==0&&reports.cancels==1&&!reports.lastContext.inferenceReported,"cancel winner must not write success");
             else if(mode.equals("io-failure"))check(commits.get()==1&&reports.failures==1&&reports.cause instanceof IOException&&!reports.lastContext.inferenceReported&&!state.lastStatus().contains("实时录音结束"),"report IO error is not successful completion");
             else check(commits.get()==1&&reports.failures==0&&reports.cancels==0&&reports.lastContext.inferenceReported&&state.lastStatus().contains("实时录音结束"),"single successful terminal after report IO");

@@ -68,8 +68,11 @@ struct LiveSilero {
     llm_asr_vad::Stream stream;
     const std::thread::id owner = std::this_thread::get_id();
     const jlong id;
+    Llm* const engine; // Identity only. May no longer be alive after a failed ASR request.
+    const bool gpu;
     bool failed = false;
-    LiveSilero(const uint8_t* model, std::size_t size, jlong id) : stream(model, size), id(id) {}
+    LiveSilero(const uint8_t* model, std::size_t size, jlong id, Llm* engine, bool gpu)
+        : stream(model, size), id(id), engine(engine), gpu(gpu) {}
 };
 LiveSilero* live_silero = nullptr; // Never destroyed by a process-exit destructor on another thread.
 jlong silero_generation = 0;
@@ -173,6 +176,32 @@ void RequestGraph::quarantine() noexcept {
 void requireGpuWorker() {
     if (gpu_resident && gpu_resident->worker != std::this_thread::get_id())
         throw std::runtime_error("OpenCL owner worker mismatch");
+}
+Llm* liveResident(bool gpu) {
+    if (gpu && gpu_resident && !resident) {
+        requireGpuWorker();
+        if (MNN::Express::ExecutorScope::Current() != gpu_resident->executor)
+            throw std::runtime_error("OpenCL executor scope mismatch");
+        auto* engine = gpu_resident->engine;
+        gpuPrimary(engine);
+        return engine;
+    }
+    if (!gpu && !gpu_resident && resident && LLM_ASR_PRIMARY(resident.get()) == MNN_FORWARD_CPU &&
+        LLM_ASR_PROCESSOR(resident.get()) == MNN_FORWARD_CPU) return resident.get();
+    throw std::runtime_error("Requested live ASR backend is not resident");
+}
+void checkLiveResident(const LiveSilero& owner) {
+    if (owner.failed || liveResident(owner.gpu) != owner.engine)
+        throw std::runtime_error("Live ASR resident changed or failed");
+}
+bool matchesLivePaths(bool gpu, const std::string& config, const std::string& cache) {
+    // Only called after liveResident checked the selected instance.
+    return gpu ? gpu_resident->config == config && gpu_resident->cache == cache :
+        resident_config == config && resident_cache == cache;
+}
+std::string livePath(JNIEnv* env, jstring input) {
+    if (env->ExceptionCheck()) throw std::runtime_error("Pending JNI exception");
+    return utf(env, input);
 }
 bool closeGpuResident() noexcept {
     if (!gpu_resident) return !engine_poisoned.load();
@@ -292,12 +321,20 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv
     try {
         std::lock_guard<std::mutex> lock(engine_mutex);
         healthy(); requireGpuWorker();
-        if (live_silero) ownedSilero(live_silero->id);
+        std::string c, tmp;
+        if (live_silero) {
+            const auto& owner = ownedSilero(live_silero->id);
+            checkLiveResident(owner);
+            c=livePath(env,config); tmp=livePath(env,cache);
+            if (!matchesLivePaths(owner.gpu,c,tmp)) throw std::runtime_error("Live ASR config/cache mismatch");
+        }
         std::ostringstream raw; EvictUnlessCommitted guard; last_report=nullptr;
         if (env->ExceptionCheck()) return nullptr;
-        const std::string c=utf(env,config),a=utf(env,wav),lang=utf(env,language),tmp=utf(env,cache);
+        if (!live_silero) { c=utf(env,config); }
+        const auto a=utf(env,wav),lang=utf(env,language);
+        if (!live_silero) { tmp=utf(env,cache); }
         if (lang!="Chinese" && lang!="English" && lang!="auto") throw std::runtime_error("Invalid language");
-        const bool gpu=gpu_resident && gpu_resident->config==c && gpu_resident->cache==tmp;
+        const bool gpu=live_silero ? live_silero->gpu : gpu_resident && gpu_resident->config==c && gpu_resident->cache==tmp;
         if (!gpu && (!resident || resident_config!=c || resident_cache!=tmp)) throw std::runtime_error("Model not explicitly prepared");
         const std::string languageSetting="{\"asr_language\":\""+(lang=="auto"?std::string(""):lang)+"\"}";
         PhaseNotifier notifier(env,listener);
@@ -328,7 +365,8 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv
             clearGpuEnvelope(*gpu_resident);
         }
         else {
-            if (LLM_ASR_PRIMARY(resident.get())!=MNN_FORWARD_CPU) throw std::runtime_error("CPU actual primary mismatch");
+            if (LLM_ASR_PRIMARY(resident.get())!=MNN_FORWARD_CPU || (live_silero && LLM_ASR_PROCESSOR(resident.get())!=MNN_FORWARD_CPU))
+                throw std::runtime_error("CPU actual backend mismatch");
             if (!resident->clearRequestState()) throw std::runtime_error("Native request cleanup failed");
         }
         notifier.phase(PHASE_INFERENCE_COMPLETED);
@@ -376,20 +414,22 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_observeSileroNative(JNIEnv* e
 }
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_llmasr_minimal_asr_JniNativeTranscription_openSileroNative(JNIEnv* env, jclass, jbyteArray model,
-                                                                   jstring config, jstring cache) {
+                                                                   jstring config, jstring cache, jint backend) {
     NativeEntry entry;
     try {
-        llm_asr_vad::require(entry.entered && model && env->GetArrayLength(model) == llm_asr_vad::model_size);
+        llm_asr_vad::require(entry.entered && !env->ExceptionCheck() && model && env->GetArrayLength(model) == llm_asr_vad::model_size);
         std::lock_guard<std::mutex> lock(engine_mutex);
         healthy(); requireNoSilero();
-        if (gpu_resident || !resident || LLM_ASR_PRIMARY(resident.get()) != MNN_FORWARD_CPU ||
-            resident_config != utf(env, config) || resident_cache != utf(env, cache))
-            throw std::runtime_error("CPU resident model required for live Silero");
+        if (backend != 0 && backend != 1) throw std::runtime_error("Unknown live ASR backend");
+        const bool gpu = backend == 1;
+        auto* engine = liveResident(gpu);
+        if (!matchesLivePaths(gpu, livePath(env,config), livePath(env,cache)))
+            throw std::runtime_error("Live ASR config/cache mismatch");
         std::vector<uint8_t> data(llm_asr_vad::model_size);
         env->GetByteArrayRegion(model, 0, data.size(), reinterpret_cast<jbyte*>(data.data()));
         if (env->ExceptionCheck()) return 0;
         llm_asr_vad::require(silero_generation < INT64_MAX);
-        live_silero = new LiveSilero(data.data(), data.size(), ++silero_generation);
+        live_silero = new LiveSilero(data.data(), data.size(), ++silero_generation, engine, gpu);
         return live_silero->id;
     } catch (...) { throwFailure(env, "Cannot open CPU Silero stream"); return 0; }
 }
@@ -401,7 +441,7 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_stepSileroNative(JNIEnv* env,
         llm_asr_vad::require(entry.entered);
         std::lock_guard<std::mutex> lock(engine_mutex);
         auto& owned = ownedSilero(id);
-        healthy(); llm_asr_vad::require(resident && !gpu_resident && !owned.failed);
+        healthy(); checkLiveResident(owned);
         owned.failed = true;
         constexpr auto width = static_cast<jint>(llm_asr_vad::frame_size);
         llm_asr_vad::require(frame && env->GetArrayLength(frame) == width && count > 0 && count <= width);
@@ -419,6 +459,8 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_closeSileroNative(JNIEnv* env
     try {
         llm_asr_vad::require(entry.entered);
         std::lock_guard<std::mutex> lock(engine_mutex);
+        // Only the independent CPU Interpreter is released here. In particular
+        // the resident/quarantined GPU scope remains owned by the existing graph.
         delete &ownedSilero(id);
         live_silero = nullptr;
     } catch (...) { throwFailure(env, "Cannot release CPU Silero stream"); }

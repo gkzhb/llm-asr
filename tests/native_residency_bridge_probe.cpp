@@ -14,7 +14,7 @@
 using MNN::Transformer::Llm;using MNN::Transformer::LlmStatus;
 static int creates,loads,releases,responses,cleanups;
 static bool loadBad,responseBad,cleanupBad,cleanupThrow,allocateBad,copyBad,utfBad,pending,callbackBad;
-static bool gpuMode,completionBad,terminalBad;
+static bool gpuMode,completionBad,terminalBad,primaryBad,processorBad;
 static int nonterminalCalls,terminalCalls;
 static std::vector<int> phases;
 static std::string reentry;
@@ -43,8 +43,8 @@ static void controlResponse(Llm* l,const std::string&,std::ostream* out){++respo
 static bool controlWork(Llm*){++nonterminalCalls;return !completionBad;}
 static Llm::AsrCompletion controlComplete(Llm* l){++nonterminalCalls;if(completionBad)return Llm::AsrCompletion::UNCONFIRMED;return l->clearRequestState()?Llm::AsrCompletion::COMPLETE:Llm::AsrCompletion::CLEANUP_FAILED;}
 static bool controlTerminal(Llm* l){++terminalCalls;if(terminalBad)return false;delete l;return true;}
-#define LLM_ASR_PRIMARY(engine) (gpuMode?MNN_FORWARD_OPENCL:MNN_FORWARD_CPU)
-#define LLM_ASR_PROCESSOR(engine) MNN_FORWARD_CPU
+#define LLM_ASR_PRIMARY(engine) (gpuMode && !primaryBad?MNN_FORWARD_OPENCL:MNN_FORWARD_CPU)
+#define LLM_ASR_PROCESSOR(engine) (processorBad?MNN_FORWARD_OPENCL:MNN_FORWARD_CPU)
 #define LLM_ASR_COMPLETE_WORK(engine) controlWork(engine)
 #define LLM_ASR_COMPLETE_REQUEST(engine) controlComplete(engine)
 #define LLM_ASR_DESTROY_TERMINAL(engine) controlTerminal(engine)
@@ -77,9 +77,63 @@ static void JNICALL deleteRef(JNIEnv*,jobject){}
 static jbyteArray JNICALL newBytes(JNIEnv*,jsize n){if(allocateBad){pending=true;return nullptr;}auto a=reinterpret_cast<jbyteArray>(uintptr_t(100+arrays.size()));arrays[a].resize(n);return a;}
 static void JNICALL putBytes(JNIEnv*,jbyteArray a,jsize start,jsize n,const jbyte*b){if(copyBad){pending=true;return;}std::copy(b,b+n,arrays[a].begin()+start);}
 static void require(bool b,const char*m){if(!b)throw std::runtime_error(m);}
+static jsize JNICALL arrayLength(JNIEnv*,jarray a){
+ if(a==reinterpret_cast<jarray>(uintptr_t(20)))return llm_asr_vad::model_size;
+ return llm_asr_vad::frame_size;
+}
+static void JNICALL getBytes(JNIEnv*,jbyteArray,jsize start,jsize n,jbyte* out){
+ std::ifstream file("/inputs/silero.mnn",std::ios::binary);
+ if(!file.seekg(start)||!file.read(reinterpret_cast<char*>(out),n))pending=true;
+}
+static void JNICALL getShorts(JNIEnv*,jshortArray,jsize start,jsize n,jshort* out){
+ for(int i=0;i<n;i++)out[i]=static_cast<jshort>((i+start)%13*997-6000);
+}
+static void liveProbe(JNIEnv* env,jstring c,jstring w,jstring lang,jstring cache) {
+ auto model=reinterpret_cast<jbyteArray>(uintptr_t(20)); auto frame=reinterpret_cast<jshortArray>(uintptr_t(21));
+ auto wrong=reinterpret_cast<jstring>(uintptr_t(22)); strings[wrong]="unprepared";
+ auto open=[&](int backend,jstring config,jstring tmp){return Java_org_llmasr_minimal_asr_JniNativeTranscription_openSileroNative(env,nullptr,model,config,tmp,backend);};
+ auto score=[&](jlong id,int n){return Java_org_llmasr_minimal_asr_JniNativeTranscription_stepSileroNative(env,nullptr,id,frame,n);};
+ auto close=[&](jlong id){Java_org_llmasr_minimal_asr_JniNativeTranscription_closeSileroNative(env,nullptr,id);};
+ auto asr=[&](jstring config,jstring tmp){return Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribe(env,nullptr,config,w,lang,tmp);};
+ auto scope=MNN::Express::ExecutorScope::Current(); auto* graph=gpu_resident;
+ auto retained=[&](){return gpu_resident==graph&&creates==1&&loads==1&&releases==0&&terminalCalls==0&&MNN::Express::ExecutorScope::Current()==scope;};
+ int selected=gpuMode?1:0;
+ require(open(1-selected,c,cache)==0&&pending&&retained(),"WRONG_OPEN_BACKEND_NO_FALLBACK");pending=false;
+ require(open(selected,wrong,cache)==0&&pending&&retained(),"WRONG_OPEN_CONFIG_NO_EVICT");pending=false;
+ require(open(selected,c,wrong)==0&&pending&&retained(),"WRONG_OPEN_CACHE_NO_EVICT");pending=false;
+ processorBad=true;require(open(selected,c,cache)==0&&pending&&retained(),"WRONG_ACTUAL_PROCESSOR_NO_OPEN");pending=false;processorBad=false;
+ auto id=open(selected,c,cache);require(id>0&&!pending&&retained(),"CPU_SILERO_OPEN_WITH_RESIDENT");
+ if(gpuMode){
+  require(scope==graph->executor,"GPU_SCOPE_PIN");
+  std::thread foreign([&]{require(open(selected,c,cache)==0&&pending,"FOREIGN_OPEN");pending=false;require(score(id,512)<0&&pending,"FOREIGN_STEP");pending=false;close(id);require(pending,"FOREIGN_CLOSE");pending=false;require(!asr(c,cache)&&pending,"FOREIGN_INFERENCE");pending=false;}); foreign.join();
+ }
+ require(open(selected,c,cache)==0&&pending&&retained(),"DOUBLE_STREAM");pending=false;
+ require(!asr(wrong,cache)&&pending&&retained()&&responses==0,"WRONG_LIVE_CONFIG_NO_EVICT");pending=false;
+ require(!asr(c,wrong)&&pending&&retained()&&responses==0,"WRONG_LIVE_CACHE_NO_EVICT");pending=false;
+ if(gpuMode){primaryBad=true;require(score(id,512)<0&&pending&&retained(),"WRONG_GPU_PRIMARY_REJECT");pending=false;primaryBad=false;}
+ auto first=score(id,512);require(first>=0&&first<=1&&!pending&&retained(),"REAL_FIXED_SILERO_FIRST_SCORE");
+ for(int i=0;i<3;++i){
+  require(asr(c,cache)&&!pending&&retained(),"LIVE_SEGMENT_MUST_REUSE_ACTUAL_RESIDENT");
+  auto r=Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(env,nullptr);
+  require(r&&!pending&&std::string(arrays[r].begin(),arrays[r].end())==(gpuMode?GPU_REPORT:CPU_REPORT),"LIVE_SEGMENT_EXECUTION_REPORT");
+  auto p=score(id,512);require(p>=0&&p<=1&&!pending&&retained(),"LIVE_SCORER_AFTER_ASR");
+ }
+ require(responses==3&&cleanups==3&&(!gpuMode||nonterminalCalls==4),"ACTUAL_TERMINAL_REQUESTS");
+ require(score(id,0)<0&&pending,"BAD_FRAME_FAILS_STREAM");pending=false;
+ require(!asr(c,cache)&&pending&&retained()&&responses==3,"FAILED_STREAM_VETO_WITHOUT_EVICT");pending=false;
+ close(id);require(!pending&&retained(),"CPU_ONLY_CLOSE_PRESERVES_GRAPH");
+ auto next=open(selected,c,cache);require(next>id&&!pending,"GENERATION_ADVANCES");
+ require(score(id,512)<0&&pending,"STALE_STREAM_REJECTED");pending=false;
+ require(score(next,512)==first&&!pending&&retained(),"CPU_RECURRENT_STATE_RESETS_IN_PERSISTENT_TLS");
+ if(gpuMode){
+  completionBad=true;require(!asr(c,cache)&&pending&&engine_poisoned&&quarantined_graph==graph&&!gpu_resident&&releases==0&&terminalCalls==0,"UNCONFIRMED_GPU_RETAINED");pending=false;
+  require(score(next,512)<0&&pending,"POISON_PREVENTS_STEP");pending=false;
+  close(next);require(!pending&&!live_silero&&quarantined_graph==graph&&graph->scope&&MNN::Express::ExecutorScope::Current()==scope&&releases==0&&terminalCalls==0,"CLOSE_CPU_AFTER_QUARANTINE");
+ }else{close(next);require(!pending&&retained(),"CPU_CLOSE");}
+}
 int main(int argc,char**argv){try{
  require(argc==2,"ARGS");std::string scenario=argv[1];
- JNINativeInterface_ table{};table.ExceptionCheck=exceptionCheck;table.ExceptionClear=exceptionClear;table.GetStringUTFChars=chars;table.ReleaseStringUTFChars=releaseChars;table.FindClass=findClass;table.ThrowNew=throwNew;table.GetObjectClass=getClass;table.GetMethodID=getMethod;table.CallVoidMethodV=callVoid;table.DeleteLocalRef=deleteRef;table.NewByteArray=newBytes;table.SetByteArrayRegion=putBytes;JNIEnv env{&table};
+ JNINativeInterface_ table{};table.ExceptionCheck=exceptionCheck;table.ExceptionClear=exceptionClear;table.GetStringUTFChars=chars;table.ReleaseStringUTFChars=releaseChars;table.FindClass=findClass;table.ThrowNew=throwNew;table.GetObjectClass=getClass;table.GetMethodID=getMethod;table.CallVoidMethodV=callVoid;table.DeleteLocalRef=deleteRef;table.NewByteArray=newBytes;table.SetByteArrayRegion=putBytes;table.GetArrayLength=arrayLength;table.GetByteArrayRegion=getBytes;table.GetShortArrayRegion=getShorts;JNIEnv env{&table};
  char directoryTemplate[]="/tmp/llm-asr-bridge-XXXXXX";
  char* directory=::mkdtemp(directoryTemplate);require(directory,"SYNTHETIC_GRAPH_DIRECTORY");
  const std::string graphDirectory(directory);
@@ -99,7 +153,8 @@ int main(int argc,char**argv){try{
   require(prepare()>=0&&!pending&&gpu_resident&&creates==1&&loads==1,"GPU_PREPARE_NOT_RESIDENT");
   auto* same=gpu_resident->engine;require(prepare()==0&&creates==1&&gpu_resident->engine==same,"GPU_WARM_PREPARE_RELOAD");
   phases.clear();
-  if(scenario=="gpu-normal"){
+  if(scenario=="gpu-live"){liveProbe(&env,c,w,lang,cache);}
+  else if(scenario=="gpu-normal"){
    for(int i=0;i<3;++i){require(request()&&!pending&&gpu_resident&&gpu_resident->engine==same,"GPU_WARM_GRAPH_CHANGED");require(gpu_resident->raw.str().empty()&&gpu_resident->prompt.empty()&&gpu_resident->wav.empty(),"GPU_SENSITIVE_ENVELOPE_RETAINED");}
    require(creates==1&&loads==1&&responses==3&&cleanups==3&&terminalCalls==0,"GPU_REQUEST_RELOADED_OR_STOPPED");
    require(phases==std::vector<int>({3,4,3,4,3,4}),"GPU_WARM_FAKE_LOAD_PHASES");
@@ -157,7 +212,8 @@ int main(int argc,char**argv){try{
  else{
   require(prepare()>=0&&!pending&&creates==1&&loads==1&&cleanups==0,"FRESH_PREPARE_CALLED_NORMAL_CLEANUP");
   require(phases==(reentryPhase==1?std::vector<int>({1}):std::vector<int>({1,2})),"PREPARE_PHASES");phases.clear();
-  if(!reentry.empty() || scenario=="legacy") {
+  if(scenario=="cpu-live"){liveProbe(&env,c,w,lang,cache);}
+  else if(!reentry.empty() || scenario=="legacy") {
    if(reentryPhase<=2 && !reentry.empty())require(nestedRan&&nestedRejected&&nestedPreserved&&!pending,"PREPARE_REENTRY_NOT_REJECTED_SAFELY");
    auto out=scenario=="legacy"?Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribe(&env,nullptr,c,w,lang,cache):request();
    require(out&&!pending,"OUTER_REENTRY_REQUEST_FAILED");

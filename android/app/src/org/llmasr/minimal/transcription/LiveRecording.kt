@@ -32,6 +32,12 @@ internal class LiveRecording(private val control: RecordingControl, private val 
         if (!control.tryCommitInference()) throw CancellationException("实时录音未完成；已追加文本保留")
     }
 
+    /** Report IO is outside the gate; append only after it succeeds. */
+    fun finishText(action: () -> Unit) = synchronized(control) {
+        check(control.committed())
+        action()
+    }
+
     private val handoff = Handoff()
     fun checkCapture() { handoff.failure()?.let { throw it } }
 

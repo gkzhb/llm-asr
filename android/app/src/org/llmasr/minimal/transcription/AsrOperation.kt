@@ -154,12 +154,8 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     fun cancelLiveRecording() { liveControl?.cancel() }
 
     internal fun startLiveRecording(language: String?, permission: BooleanSupplier,
-        open: (RecordingControl, String, String) -> LiveRecording.ScoreStream): Boolean {
+        open: (RecordingControl, String, String, InferenceBackend) -> LiveRecording.ScoreStream): Boolean {
         val state = appState!!
-        if (modelAccess.backendSelection().backend != InferenceBackend.CPU) {
-            state.setLastStatus("实时分段仅支持 CPU；未开始录音，未更改后端。")
-            return false
-        }
         val control = RecordingControl()
         val work = LiveRecording(control) { recording === control && permission.asBoolean }
         return runner.submit(TaskKind.INFERENCE, { ctx ->
@@ -168,14 +164,15 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
             try {
                 work.checkActive()
                 requestModel = modelAccess.pin()
-                if (modelAccess.executionBackend() != InferenceBackend.CPU) throw IOException("实时分段仅支持 CPU")
-                modelAccess.requireResidentReady()
+                val generation = modelAccess.requireLiveResidentReady()
+                val backend = modelAccess.executionBackend()
                 val config = modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath)
                 val cache = modelAccess.cachePath(context!!.cacheDir()!!.absolutePath)
-                val stream = open(control, config, cache)
+                work.checkActive()
+                val stream = open(control, config, cache, backend)
                 var primary: Throwable? = null
                 val completed = try {
-                    runLive(ctx, language, work, control, stream, config, cache, token)
+                    runLive(ctx, language, work, control, stream, config, cache, token, generation, backend)
                 } catch (failure: Throwable) {
                     primary = failure
                     throw failure
@@ -189,6 +186,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
                 }
                 work.claimSuccess()
                 reports!!.writeLiveComplete(ctx, completed)
+                work.finishText { result.finishLive(token, completed) }
                 ctx.inferenceReported = true
                 state.setLastStatus("实时录音结束 · 已完成${completed}段；实验模式，未验证识别质量。")
             } finally { result.endLive(token) }
@@ -203,8 +201,8 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     }
 
     private fun runLive(ctx: RequestContext, language: String?, work: LiveRecording, control: RecordingControl,
-        stream: LiveRecording.ScoreStream, config: String, cache: String, token: ResultState.LiveText): Int {
-        val epoch = modelAccess.captureEpoch()
+        stream: LiveRecording.ScoreStream, config: String, cache: String, token: ResultState.LiveText,
+        generation: String, backend: InferenceBackend): Int {
         val wav = File(context!!.filesDir(), "input-" + ctx.requestId + ".wav")
         ctx.inputWav = wav // RequestRunner owns final removal after actual native return/close.
         val state = appState!!
@@ -226,14 +224,15 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
             work.checkCapture()
             val response = inference!!.transcribe(RuntimeLogSource.APP, ctx.requestId, config, wav.absolutePath, language, cache)
             work.checkCapture()
-            work.publish { state.resultState().appendLive(token, segment.ordinal, response.display) }
+            work.publish { state.resultState().appendLive(token, segment.ordinal, segment.voiceStart, segment.voiceEnd, response.display) }
             completed++
             state.notifyChange()
         })
-        state.setLastStatus("正在实时录音 · CPU 实验 · 最长30秒；已完成片段按序追加")
+        state.setLastStatus("正在实时录音 · CPU 语音检测 / " + (if (backend == InferenceBackend.OPENCL) "OpenCL" else "CPU") +
+            " 驻留转写 · 最长30秒；已完成片段按序追加")
         work.run({ gate, sink ->
             ForegroundRecorder.captureLive(control, { _ -> }, { start ->
-                modelAccess.startEarlyCapture(epoch) { gate.start(start) }
+                modelAccess.startCapture(generation) { gate.start(start) }
             }, sink)
         }, segments)
         return completed

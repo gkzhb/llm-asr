@@ -66,6 +66,11 @@ public:
         config.backendConfig = &backend;
         session_ = net_->createSession(config);
         require(session_);
+        // The one ScheduleConfig above gives one direct Interpreter pipeline;
+        // verify its actual backend, independent of any Express TLS scope.
+        int32_t backendType = -1;
+        require(net_->getSessionInfo(session_, MNN::Interpreter::BACKENDS, &backendType) &&
+                (backendType == MNN_FORWARD_CPU || backendType == MNN_FORWARD_CPU_EXTENSION));
         audio_ = net_->getSessionInput(session_, "input");
         state_ = net_->getSessionInput(session_, "state");
         require(audio_ && state_);

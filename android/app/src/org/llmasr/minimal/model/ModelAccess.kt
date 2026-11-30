@@ -81,6 +81,14 @@ class ModelAccess @JvmOverloads constructor(private val repository: ModelReposit
         val resident = residency ?: throw IOException("模型内存管理未绑定")
         resident.requireReady(executionGeneration())
     }
+    /** Capture startup later rechecks this exact worker-qualified generation, without file IO. */
+    fun requireLiveResidentReady(): String {
+        val requested = executionBackend()
+        val generation = readyGeneration()
+        val resident = residency ?: throw IOException("模型内存管理未绑定")
+        resident.requireReady(executionIdentity(generation), requested)
+        return generation
+    }
     @Throws(Exception::class)
     fun prepare(config: String, cache: String): Double {
         settings?.requireConfirmed()
@@ -96,7 +104,7 @@ class ModelAccess @JvmOverloads constructor(private val repository: ModelReposit
         }
         val resident = residency ?: throw IOException("模型内存管理未绑定")
         val g = readyGeneration()
-        return resident.prepare(g, config, cache) { if (readyGeneration() != g) throw IOException("模型世代已变化") }
+        return resident.prepare(g, config, cache, executionBackend()) { if (readyGeneration() != g) throw IOException("模型世代已变化") }
     }
     /** Feature-supplied arbitration; model core never imports audio or presentation packages. */
     interface PreparationControl {

@@ -111,6 +111,7 @@ org.glassfish.jaxb:jaxb-runtime:2.3.2=classpath
 org.glassfish.jaxb:txw2:2.3.2=classpath
 org.jdom:jdom2:2.0.6=classpath
 org.jetbrains.intellij.deps:trove4j:1.0.20200330=classpath
+org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.0.21=classpath
 org.jetbrains.kotlin:kotlin-build-statistics:2.0.21=classpath
 org.jetbrains.kotlin:kotlin-build-tools-api:2.0.21=classpath
 org.jetbrains.kotlin:kotlin-compiler-embeddable:2.0.21=classpath

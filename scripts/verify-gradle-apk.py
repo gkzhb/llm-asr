@@ -54,6 +54,19 @@ def collect_build_inputs(root):
     return {relative: sha(root / relative) for relative in sorted(inputs)}
 
 
+def has_inspector_jar(names):
+    return any(Path(name).name.lower() == 'inspector.jar' for name in names)
+
+
+def has_inspection_dex(classes):
+    # The official UI runtime classes.jar contains this one marker. It is not
+    # in the embedded inspector's DEX; do not admit its package or subtypes.
+    marker = b'Landroidx/inspection/compose/ui/ProguardDetection;'
+    return any(name != marker and (name.startswith(b'Landroidx/inspection/') or
+                                   (name.startswith(b'Landroidx/compose/') and b'/inspection/' in name))
+               for name in classes)
+
+
 def check_identity(apk, baseline, reports):
     signature = (reports / 'signature.txt').read_text()
     certificates = re.findall(r'Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})', signature)
@@ -63,6 +76,8 @@ def check_identity(apk, baseline, reports):
         names = archive.namelist()
         if len(set(names)) != len(names):
             raise ValueError("Duplicate ZIP entries")
+        if has_inspector_jar(names):
+            raise ValueError('Android Studio inspector JAR in product')
         dex_files = [n for n in names if re.fullmatch(r'classes(?:\d+)?\.dex', n)]
         if not dex_files:
             raise ValueError('DEX missing')
@@ -72,6 +87,8 @@ def check_identity(apk, baseline, reports):
             if classes.intersection(definitions):
                 raise ValueError('Duplicate production/runtime owner across DEX files')
             classes.update(definitions)
+        if has_inspection_dex(classes):
+            raise ValueError('Android Studio inspection classes in product DEX')
         owners = [p.removeprefix('android/app/src/').rsplit('.', 1)[0]
                   for p in baseline['files'] if p.endswith(('.kt', '.java'))]
         for name in owners:
@@ -102,9 +119,54 @@ def check_identity(apk, baseline, reports):
     check_activity_back_policy(tree)
     check_optional_opencl(tree)
     check_private_editor(tree)
+    check_compose_manifest_budget(tree)
     for key, value in [('debuggable', 'true'), ('allowBackup', 'false'), ('extractNativeLibs', 'true')]:
         if not re.search(r'android:' + key + r'[^\n]*=' + value + r'(?:\s|$)', tree):
             raise ValueError('Manifest policy mismatch: ' + key)
+
+
+def check_compose_manifest_budget(tree):
+    """AndroidX may contribute one private provider, not new permissions or receivers."""
+    stack = []
+    nodes = []
+    for line in tree.splitlines():
+        item = re.fullmatch(r'(\s*)E: ([\w-]+)(?:\s.*)?', line)
+        if item:
+            depth, kind = len(item[1]), item[2]
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            entry = (depth, kind, {}, stack[-1] if stack else None)
+            nodes.append(entry)
+            stack.append(entry)
+        else:
+            attr = re.fullmatch(r'\s*A: (?:android:|http://schemas.android.com/apk/res/android:)([\w-]+)(?:\(0x[0-9a-fA-F]+\))?=(.*)', line)
+            if attr and stack:
+                value = attr[2]
+                quoted = re.fullmatch(r'"([^"]*)"(?: \(Raw: "\1"\))?', value)
+                attributes = stack[-1][2]
+                if attr[1] in attributes:
+                    raise ValueError('Compose manifest duplicate Android attribute: ' + attr[1])
+                attributes[attr[1]] = quoted[1] if quoted else value
+    classes = [n for n in nodes if n[1] in {'provider', 'receiver', 'permission', 'permission-tree', 'permission-group',
+                                             'uses-permission', 'uses-permission-sdk-23', 'uses-permission-sdk-m', 'service'}]
+    permissions = [n[2].get('name') for n in classes if n[1].startswith('uses-permission')]
+    if permissions != ['android.permission.RECORD_AUDIO'] or any(n[1].startswith('permission') or n[1]=='receiver' for n in classes):
+        raise ValueError('Compose manifest permission/receiver budget mismatch')
+    providers = [n for n in classes if n[1]=='provider']
+    services = [n for n in classes if n[1]=='service']
+    if len(providers)!=1 or len(services)!=1 or services[0][2].get('name')!='org.llmasr.minimal.AsrImeService':
+        raise ValueError('Compose manifest component budget mismatch')
+    provider = providers[0]
+    attrs = provider[2]
+    if (provider[3] is None or provider[3][1]!='application' or set(attrs)!={'name','authorities','exported'}
+            or attrs['name']!='androidx.startup.InitializationProvider'
+            or attrs['authorities']!='org.llmasr.minimal.androidx-startup'
+            or attrs['exported'] not in {'false','0','0x0','0x00000000'}):
+        raise ValueError('Compose manifest expected private Startup provider')
+    contents = [n for n in nodes if n[3] is provider]
+    if (len(contents)!=2 or any(n[1]!='meta-data' or set(n[2])!={'name','value'} or n[2]['value']!='androidx.startup' for n in contents)
+            or {n[2]['name'] for n in contents}!={'androidx.emoji2.text.EmojiCompatInitializer','androidx.lifecycle.ProcessLifecycleInitializer'}):
+        raise ValueError('Compose manifest unexpected Startup initializer')
 
 
 def check_optional_opencl(tree):
@@ -237,6 +299,36 @@ def check_activity_back_policy(tree):
             raise ValueError('Activity modern back opt-in missing: ' + name)
 
 
+def verify_legacy_binding(apk, report, native_build, report_names, baseline, *, source_root=ROOT):
+    # Reuse the existing actual-checker contract, with freshly collected reports
+    # bound to THIS APK. Never rewrite reports/apk or use a previous package report.
+    with tempfile.TemporaryDirectory(prefix='legacy-check-', dir=report) as temporary:
+        fixture = Path(temporary)
+        (fixture / 'dist').mkdir()
+        shutil.copyfile(apk, fixture / 'dist/qwen-asr-minimal-debug.apk')
+        destination = fixture / 'reports/apk'
+        destination.mkdir(parents=True)
+        for name in report_names:
+            shutil.copyfile(report / name, destination / name)
+        shutil.copyfile(native_build / 'artifact/native-link-provenance.json',
+                        destination / 'native-link-provenance.json')
+        compose_notice = 'android/app/assets/COMPOSE-NOTICES.txt'
+        for relative in ['android/app/assets/KOTLIN-LICENSE.txt',
+                         'android/app/assets/KOTLIN-NOTICES.txt', compose_notice, 'reports/p0/mnn-model-manifest.json']:
+            source = source_root / relative
+            path = fixture / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, path)
+            if relative == compose_notice and sha(path) != baseline['files'][relative]:
+                raise ValueError('Compose notice source pin mismatch')
+        from apk_report_binding import payload
+        binding = payload(fixture / 'dist/qwen-asr-minimal-debug.apk', destination)
+        (destination / 'apk-report-binding.json').write_text(json.dumps(binding) + '\n')
+        subprocess.run(['python3', str(ROOT / 'scripts/check-minimal-apk.py'), '--root', str(fixture)], check=True)
+        shutil.copyfile(destination / 'apk-report-binding.json', report / 'apk-report-binding.json')
+        shutil.copyfile(destination / 'native-link-provenance.json', report / 'native-link-provenance.json')
+
+
 def verify(apk_dir, report_dir, native_build):
     baseline = json.loads((ROOT / 'gradle/baseline-inputs.json').read_text())
     subprocess.run(['python3', str(ROOT / 'tests/module_owners_test.py')], check=True)
@@ -290,29 +382,7 @@ def verify(apk_dir, report_dir, native_build):
             native.write_bytes(archive.read('lib/arm64-v8a/libqwen_asr_jni.so'))
         subprocess.run(['python3', str(ROOT / 'scripts/check-jni-symbols.py'),
                         str(classes), str(native)], check=True)
-    # Reuse the existing actual-checker contract, with freshly collected reports
-    # bound to THIS APK. Never rewrite reports/apk or use a previous package report.
-    with tempfile.TemporaryDirectory(prefix='legacy-check-', dir=report) as temporary:
-        fixture = Path(temporary)
-        (fixture / 'dist').mkdir()
-        shutil.copyfile(apk, fixture / 'dist/qwen-asr-minimal-debug.apk')
-        destination = fixture / 'reports/apk'
-        destination.mkdir(parents=True)
-        for name in commands:
-            shutil.copyfile(report / name, destination / name)
-        shutil.copyfile(native_build / 'artifact/native-link-provenance.json',
-                        destination / 'native-link-provenance.json')
-        for relative in ['android/app/assets/KOTLIN-LICENSE.txt',
-                         'android/app/assets/KOTLIN-NOTICES.txt', 'reports/p0/mnn-model-manifest.json']:
-            path = fixture / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / relative, path)
-        from apk_report_binding import payload
-        binding = payload(fixture / 'dist/qwen-asr-minimal-debug.apk', destination)
-        (destination / 'apk-report-binding.json').write_text(json.dumps(binding) + '\n')
-        subprocess.run(['python3', str(ROOT / 'scripts/check-minimal-apk.py'), '--root', str(fixture)], check=True)
-        shutil.copyfile(destination / 'apk-report-binding.json', report / 'apk-report-binding.json')
-        shutil.copyfile(destination / 'native-link-provenance.json', report / 'native-link-provenance.json')
+    verify_legacy_binding(apk, report, native_build, commands, baseline)
     shutil.copyfile(native_build / 'artifact/verification.json', report / 'native-verification.json')
     for name in ('native-link.rsp', 'native-link.map', 'native-link-driver.txt'):
         shutil.copyfile(native_build / 'artifact' / name, report / name)
@@ -320,7 +390,7 @@ def verify(apk_dir, report_dir, native_build):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.27-debug', 'version_code': 27,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.28-debug', 'version_code': 28,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

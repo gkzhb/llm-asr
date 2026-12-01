@@ -70,7 +70,7 @@ public void setContentView(android.view.View v){content=v;}public android.view.W
     s['android/content/ClipboardManager.java'] = 'package android.content;public class ClipboardManager {public void setPrimaryClip(ClipData c){}}'
     s['android/provider/Settings.java'] = 'package android.provider;public class Settings {public static final String ACTION_INPUT_METHOD_SETTINGS="ime-settings";}'
     s['android/text/InputFilter.java'] = 'package android.text;public interface InputFilter {public static class LengthFilter implements InputFilter {public LengthFilter(int n){}}}'
-    s['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setMinLines(int n){}public void setFilters(android.text.InputFilter[] f){}}'
+    s['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setMinLines(int n){}public void setFreezesText(boolean b){}public void setFilters(android.text.InputFilter[] f){}}'
     s['android/widget/Spinner.java'] = 'package android.widget;public class Spinner extends android.view.View {private int selected;public Spinner(android.content.Context c){}public void setAdapter(ArrayAdapter<?> a){}public void setSelection(int n){selected=n;}public int getSelectedItemPosition(){return selected;}public void setEnabled(boolean b){}public void setMinimumHeight(int n){}}'
     s['android/widget/ScrollView.java'] = s['android/widget/ScrollView.java'].replace('public void setFillViewport', 'public boolean fullScroll(int n){return true;}public void setFillViewport')
     view = s['android/view/View.java']
@@ -83,9 +83,31 @@ public void setContentView(android.view.View v){content=v;}public android.view.W
     # Keep shared description/layout APIs; this caller intentionally drains View.post inline.
     s['android/view/View.java'] = view.replace(post, 'public boolean post(Runnable r){r.run();return true;}')
     s['android/widget/TextView.java'] = s['android/widget/TextView.java'].replace('setTextSize(int n)', 'setTextSize(float n)')
+    s['android/widget/Button.java'] = s['android/widget/Button.java'].replace('setMinimumHeight(int n){}', 'setMinimumHeight(int n){super.setMinimumHeight(n);}')
+    s['android/widget/Switch.java'] = '''package android.widget;
+public class Switch extends Button {
+public interface OnCheckedChangeListener {void onCheckedChanged(Switch button,boolean checked);}
+private OnCheckedChangeListener change;private boolean checked;public boolean saves=true;public float size;
+public Switch(android.content.Context c){super(c);} public void setOnCheckedChangeListener(OnCheckedChangeListener l){change=l;}
+public boolean isChecked(){return checked;} public void setChecked(boolean next){if(checked!=next){checked=next;if(change!=null)change.onCheckedChanged(this,next);}}
+@Override public boolean performClick(){if(!isEnabled())return false;setChecked(!checked);return true;}
+@Override public void setSaveEnabled(boolean b){saves=b;} @Override public void setTextSize(float n){size=n;}
+public void setShowText(boolean b){} public void setSwitchPadding(int n){}
+}'''
+    s['org/llmasr/minimal/AppScreen.java'] = recording_projection(s['org/llmasr/minimal/AppScreen.java'])
     s['org/llmasr/minimal/AppGraph.java'] = GRAPH
     s['org/llmasr/minimal/NavigationContractTest.java'] = HARNESS
     return s
+
+
+def recording_projection(source):
+    before = 'public void setting(Object choice,Object state,boolean enabled,Consumer<Boolean> change,Runnable retry){throw new UnsupportedOperationException();}'
+    require(source.count(before) == 1, 'test projection port')
+    return source.replace(before, '''public void setting(AppGraph.RecordingChoice c,AppGraph.RecordingChoiceState s,boolean enabled,Consumer<Boolean> change,Runnable retry){
+        Switch toggle=new Switch(null);toggle.setText(c.getLabel());toggle.setChecked(s.getEffective());toggle.setEnabled(enabled);
+        toggle.setOnCheckedChangeListener((v,target)->change.accept(target));root.addView(toggle);text(s.getMessage());
+        if(s.getRetry()!=null)secondary("重试"+c.action(s.getRetry()),enabled,retry);
+    }''')
 
 
 GRAPH = '''package org.llmasr.minimal;
@@ -97,15 +119,25 @@ public final RuntimeLogStore store=new RuntimeLogStore();public final RuntimeLog
 public AppGraph(ModelManagementController c,ModelRepository r,ModelReadiness s,TaskCoordinator o){controller=c;repository=r;ready=s;owner=o;store.append(RuntimeLogEventKind.APP_STARTUP,RuntimeLogSource.APP,null,"ok");}
 public AppState appState(){return state;}public TextExportController<android.net.Uri> textExport(){return txt;}public LogExportController<android.net.Uri> logExports(){return logs;}public RuntimeLogStore runtimeLogStore(){return store;}public RuntimeLogWorker runtimeLogWorker(){return worker;}
 public boolean observationEnabled, rejectObservation;
+private final EnumMap<RecordingChoice,RecordingChoiceState> lastChoices=new EnumMap<>(RecordingChoice.class);
 public WaveInput.Observer recordingObserver(){return observationEnabled?(pcm,control)->WaveInput.Observation.SPEECH:null;}
-public String observationStatus(){return "离线语音观察："+(observationEnabled?"开启":"关闭");}
-public boolean saveObservation(boolean enabled){return !rejectObservation&&owner.submit(()->observationEnabled=enabled);}
 public boolean startObservedRecording(String language){if(observationEnabled)asr.observed++;return asr.startRecording(language);}
 public boolean liveEnabled,imeLiveEnabled;public int liveStarts;public java.util.function.BooleanSupplier livePermission;
-public String liveRecordingStatus(){return "实时分段（主 App）："+(liveEnabled?"开启":"关闭");}
-public boolean saveLiveRecording(boolean enabled){return owner.submit(()->liveEnabled=enabled);}
-public String imeLiveRecordingStatus(){return "实时预览（输入法）："+(imeLiveEnabled?"开启":"关闭");}
-public boolean saveImeLiveRecording(boolean enabled){return owner.submit(()->imeLiveEnabled=enabled);}
+// Navigation only; durable choices and retries are exercised with the real Graph in backend_settings_activity_test.
+public enum RecordingChoice {
+    OBSERVATION("离线语音观察"),APP_LIVE("实时分段（主 App）"),IME_LIVE("实时预览（输入法）");
+    private final String label; RecordingChoice(String label){this.label=label;} public String getLabel(){return label;}
+    public String action(boolean enabled){return (enabled?"开启":"关闭")+label;}
+}
+public static class RecordingChoiceState {
+    private final boolean effective; private final String message;
+    RecordingChoiceState(boolean effective,String message){this.effective=effective;this.message=message;}
+    public boolean getEffective(){return effective;} public String getMessage(){return message;}
+    public Boolean getPending(){return null;} public Boolean getRetry(){return null;}
+}
+public RecordingChoiceState recordingChoice(RecordingChoice c){boolean effective=c==RecordingChoice.OBSERVATION?observationEnabled:c==RecordingChoice.APP_LIVE?liveEnabled:imeLiveEnabled;RecordingChoiceState old=lastChoices.get(c);if(old!=null&&old.effective==effective)return old;RecordingChoiceState next=new RecordingChoiceState(effective,c.label+"："+(effective?"开启":"关闭"));lastChoices.put(c,next);return next;}
+public boolean saveRecordingChoice(RecordingChoice c,boolean enabled){return !(c==RecordingChoice.OBSERVATION&&rejectObservation)&&owner.submit(()->{switch(c){case OBSERVATION:observationEnabled=enabled;break;case APP_LIVE:liveEnabled=enabled;break;case IME_LIVE:imeLiveEnabled=enabled;break;}});}
+public boolean retryRecordingChoice(RecordingChoice c,RecordingChoiceState expected){return false;}
 public boolean startAppRecording(String language,java.util.function.BooleanSupplier allowed){if(!liveEnabled)return startObservedRecording(language);liveStarts++;livePermission=allowed;return true;}
 public void cancelLiveRecording(){livePermission=null;}
 public ModelManagementController modelManagement(){return controller;}public ModelRepository modelRepository(){return repository;}public ModelReadiness readiness(){return ready;}public TaskCoordinator coordinator(){return owner;}public ModelPickerTickets pickerTickets(){return tickets;}public ModelAccess modelAccess(){return new ModelAccess(repository,ready);}public ModelSource modelZipSource(android.net.Uri u){return new SafModelSource(new android.content.ContentResolver(),u);}public Asr asrOperation(){return asr;}
@@ -166,24 +198,26 @@ MainActivity cap=f.main(null);click(cap,"转写");for(int n=0;n<80;n++){int coun
 static void vadOptIn()throws Exception{try(Fixture f=new Fixture()){
 MainActivity a=f.main(null);click(a,"转写");a.permission=0;
 check(find(a.content,"示例")==null&&f.g.asr.sample==0,"private trial exposes no embedded sample action");
-check(find(a.content,"开启离线语音观察")==null&&find(a.content,"关闭离线语音观察")==null,"observation actions must not be on the transcription page");
-a.onBackPressed();click(a,"推理设置");check(visibleText(a.content).contains("离线语音观察：关闭"),"VAD defaults off in shared settings");
-f.g.rejectObservation=true;click(a,"开启离线语音观察");check(!f.g.observationEnabled,"rejected save never changes effective state");
-f.g.rejectObservation=false;click(a,"开启离线语音观察");
-check(visibleText(a.content).contains("离线语音观察：关闭")&&!find(a.content,"开启离线语音观察").isEnabled()&&!find(a.content,"关闭离线语音观察").isEnabled(),"pending save does not pre-publish ON and disables both actions");
-f.drain();Handler.tick();check(visibleText(a.content).contains("离线语音观察：开启")&&f.g.asr.record==0,"successful setting does not record");
+check(find(a.content,"离线语音观察")==null,"observation switch must not be on the transcription page");
+a.onBackPressed();click(a,"推理设置");Switch observation=(Switch)find(a.content,"离线语音观察");
+check(!observation.isChecked(),"VAD defaults off in shared settings");
+f.g.rejectObservation=true;click(a,"离线语音观察");check(!f.g.observationEnabled&&!((Switch)find(a.content,"离线语音观察")).isChecked(),"rejected save never changes effective state");
+f.g.rejectObservation=false;click(a,"离线语音观察");
+Switch pending=(Switch)find(a.content,"离线语音观察");
+check(!pending.isChecked()&&!pending.isEnabled(),"pending save does not pre-publish ON and disables the setting projection");
+f.drain();Handler.tick();check(((Switch)find(a.content,"离线语音观察")).isChecked()&&f.g.asr.record==0,"successful setting does not record");
 a.onBackPressed();click(a,"转写");f.g.ready.markVerified(f.g.ready.beginVerify());Handler.tick();
 click(a,"录音");check(f.g.asr.record==1&&f.g.asr.observed==1,"shared opt-in reaches next App entry");
-a.onBackPressed();click(a,"推理设置");click(a,"关闭离线语音观察");f.drain();Handler.tick();
-check(visibleText(a.content).contains("离线语音观察：关闭"),"can turn observation off in shared settings");
+a.onBackPressed();click(a,"推理设置");click(a,"离线语音观察");f.drain();Handler.tick();
+check(!((Switch)find(a.content,"离线语音观察")).isChecked(),"can turn observation off in shared settings");
 a.onBackPressed();click(a,"转写");click(a,"录音");check(f.g.asr.record==2&&f.g.asr.observed==1,"next disabled App recording bypasses observation");
 check(!f.g.liveEnabled&&f.g.liveStarts==0,"live defaults to off independently");
-a.onBackPressed();click(a,"推理设置");click(a,"开启实时分段（主 App）");f.drain();Handler.tick();
+a.onBackPressed();click(a,"推理设置");click(a,"实时分段（主 App）");f.drain();Handler.tick();
 check(f.g.liveEnabled&&!f.g.imeLiveEnabled&&!f.g.observationEnabled,"App live selection does not alter IME or offline policy");
-a.onBackPressed();click(a,"输入法");click(a,"开启实时预览（输入法）");
-check(!f.g.imeLiveEnabled&&!find(a.content,"关闭实时预览（输入法）").isEnabled(),"saving IME live choice waits for owned worker");
+a.onBackPressed();click(a,"输入法");click(a,"实时预览（输入法）");
+check(!f.g.imeLiveEnabled&&!find(a.content,"实时预览（输入法）").isEnabled(),"saving IME live choice waits for owned worker");
 f.drain();Handler.tick();check(f.g.imeLiveEnabled&&f.g.liveEnabled&&f.g.liveStarts==0,"IME setting does not start capture or change App choice");
-click(a,"关闭实时预览（输入法）");f.drain();Handler.tick();check(!f.g.imeLiveEnabled&&f.g.liveEnabled,"IME opt-out does not disable App");
+click(a,"实时预览（输入法）");f.drain();Handler.tick();check(!f.g.imeLiveEnabled&&f.g.liveEnabled,"IME opt-out does not disable App");
 a.onBackPressed();click(a,"转写");click(a,"录音");java.util.function.BooleanSupplier gate=f.g.livePermission;
 check(f.g.liveStarts==1&&f.g.asr.record==2&&gate.getAsBoolean(),"live choice reaches separate App entry");
 a.permission=1;check(!gate.getAsBoolean(),"actual Activity permission supplier rejects revocation");
@@ -241,7 +275,7 @@ MUTATIONS = [
     ('NAV-4', 'MainActivity.java', 'if(request!=wavePending || wavePending==0 || page!=Page.TRANSCRIBE)return;', 'if(request<20 || request>99)return;', 'wave', 'stale picker must start zero transcription'),
     ('NAV-5', 'ModelManagementActivity.java', 'if (detailModel != null) { detailModel = null;', 'if (detailModel != null) { page.cancelOwn(); detailModel = null;', 'detail', 'detail back must not cancel owned import'),
     ('APP-R1', 'MainActivity.java', 'pendingEntry=isImeSettingsEntry(intent)?Page.IME_SETTINGS:Page.HOME;', 'guardCapture(() -> changePage(Page.HOME));', 'lifecycle', 'new Intent must defer HOME without background capture dialog'),
-    ('APP-R2-status', 'MainActivity.java', 'globalExportStatus.setText(exportState.phase==TextExportController.Phase.IDLE ? "" : "TXT："+TextExportController.statusText(exportState)', 'globalExportStatus.setText(true ? "" : "TXT："+TextExportController.statusText(exportState)', 'txt', 'queued export keeps visible lane until actual worker'),
+    ('APP-R2-status', 'MainActivity.java', 'ui.text(exportState.phase==TextExportController.Phase.IDLE ? "" : "TXT："+TextExportController.statusText(exportState)', 'ui.text(page==Page.HOME ? "" : exportState.phase==TextExportController.Phase.IDLE ? "" : "TXT："+TextExportController.statusText(exportState)', 'txt', 'queued export keeps visible lane until actual worker'),
     ('APP-R2-back', 'MainActivity.java', 'graph.coordinator().isBusy() || graph.textExport().state().busy()', 'graph.coordinator().isBusy()', 'txt', 'root Back must include independent TXT busy'),
     ('APP-R3-queued', 'MainActivity.java', 'revokeWave(); exportPage.destroy(); exportPage=new TextExportPage', 'revokeWave(); exportPage=new TextExportPage', 'txt', 'queued logical leave revokes before provider open'),
     ('APP-R3-model', 'ModelManagementActivity.java', 'page.cancelOwn(); returnHome();', 'returnHome();', 'model-back', 'model cancel confirmation only cancels own IMPORT VERIFY not DELETE'),

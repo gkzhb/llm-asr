@@ -1,6 +1,7 @@
 package org.llmasr.minimal.platform
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.view.View
@@ -59,7 +60,10 @@ class ActivityWindow private constructor() {
             val window = activity!!.getWindow()
             if (Build.VERSION.SDK_INT >= 30) Api30.edgeToEdge(window)
             else window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val iconFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val current = window.decorView.systemUiVisibility
+            window.decorView.systemUiVisibility = if (dark) current and iconFlags.inv() else current or iconFlags
             window.setStatusBarColor(Color.TRANSPARENT)
             window.setNavigationBarColor(Color.TRANSPARENT)
             window.setNavigationBarContrastEnforced(true)

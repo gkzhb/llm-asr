@@ -3,6 +3,7 @@ plugins {
     id("com.android.library") version "8.6.1" apply false
     id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false
     id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
 }
 
 extra["p1LintConsumerTypes"] = listOf(
@@ -28,7 +29,7 @@ extra["approvedDebugKeyFile"] = approvedDebugKeyFile
 
 // Exact source ownership, shared by real module compilers; physical paths stay
 // stable during this first extraction. No source is compiled by two modules.
-extra["appSources"] = listOf("AppGraph.kt", "AsrImeService.kt", "MainActivity.java",
+extra["appSources"] = listOf("AppGraph.kt", "AppScreen.kt", "AsrImeService.kt", "MainActivity.java",
     "LogsActivity.kt", "ModelManagementActivity.java", "ImeTextEditActivity.java", "platform/ImeTextEditDraft.java", "platform/ActivityWindow.kt", "platform/ImePanelWindow.kt",
     "transcription/AsrOperation.kt", "transcription/AppReportWriter.java")
     .map { "org/llmasr/minimal/$it" }

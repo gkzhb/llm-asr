@@ -4,13 +4,15 @@ import android.app.*;
 import android.content.*;
 import android.net.Uri;
 import android.os.*;
-import android.view.View;
 import android.view.WindowManager;
-import android.widget.*;
-import java.io.*;
-import java.util.*;
+import android.widget.EditText;
+import android.widget.Toast;
+import androidx.activity.ComponentActivity;
+import org.llmasr.minimal.AppGraph.RecordingChoice;
+import org.llmasr.minimal.AppGraph.RecordingChoiceState;
 import org.llmasr.minimal.audio.RecordingControl;
 import org.llmasr.minimal.platform.ActivityWindow;
+import org.llmasr.minimal.model.InferenceBackend;
 import org.llmasr.minimal.model.ModelReadiness;
 import org.llmasr.minimal.modelmanagement.ModelManagementState;
 import org.llmasr.minimal.modelmanagement.ModelUiText;
@@ -20,16 +22,15 @@ import org.llmasr.minimal.transcription.ResultState;
 import org.llmasr.minimal.transcription.TextExportController;
 import org.llmasr.minimal.transcription.TextExportPage;
 
-/** Three bounded logical pages; asynchronous owners remain in the shared graph. */
-public final class MainActivity extends Activity {
+/** Four logical routes; asynchronous owners remain in the shared graph. */
+public final class MainActivity extends ComponentActivity {
     static final String ACTION_IME_SETTINGS="org.llmasr.minimal.action.IME_SETTINGS";
     private static final int MIC_PERMISSION=12, WAVE_FIRST=20, WAVE_LAST=99;
     private static int waveHighWater=WAVE_FIRST-1;
     private enum Page { HOME, TRANSCRIBE, IME_SETTINGS, INFERENCE_SETTINGS }
     private volatile Page page=Page.HOME;
-    private LinearLayout home, transcriptionPage, imeSettings, inferenceSettings;
-    private TextView backendStatus, observationStatus, liveStatus, imeLiveStatus;
-    private Button cpuBackend, openclBackend, enableObservation, disableObservation, enableLive, disableLive, enableImeLive, disableImeLive;
+    private AppScreen screen;
+    private int language;
     private TextExportPage<Uri> exportPage;
     private volatile boolean foreground;
     private Page pendingEntry;
@@ -38,151 +39,144 @@ public final class MainActivity extends Activity {
     private int wavePending;
     private Uri waveDeferred;
     private boolean waveInvalid;
-    private Button stopRecording, cancelRecording, exportTXT, microphonePermission;
-    private TextView vadResult;
-    private final ArrayList<Button> buttons=new ArrayList<>();
-    private TextView status, result, modelSummary, exportStatus, globalTask, globalExportStatus;
-    private Spinner language;
     private AppGraph graph;
     private final ActivityWindow.BackRegistration windowBack = new ActivityWindow.BackRegistration(this, this::onBackPressed);
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        screen=new AppScreen(this);
+        setContentView(screen.getView()); ActivityWindow.configure(this, screen.getView());
         try { AppGraph.install(getApplicationContext()); graph=AppGraph.get(); }
-        catch (IOException ioe) {
-            TextView failure=new TextView(this); failure.setText("初始化失败，请重新安装完整应用。");
-            setContentView(failure); ActivityWindow.configure(this, failure); return;
+        catch (java.io.IOException ioe) {
+            AppScreen.Page failure=new AppScreen.Page("init"); failure.text("初始化失败，请重新安装完整应用。"); screen.show(failure); return;
         }
         restoreUi(state);
         if(state==null && isImeSettingsEntry(getIntent())) page=Page.IME_SETTINGS;
         exportPage=new TextExportPage<>(graph.textExport());
-        LinearLayout root=column(); int pad=dp(16); root.setPadding(pad,pad,pad,pad);
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.addView(root); setContentView(scroll);
-        ActivityWindow.configure(this, scroll);
-        globalTask=text(root,"",16);
-        globalExportStatus=text(root,"",16);
-        home=column(); transcriptionPage=column(); imeSettings=column();
-        inferenceSettings=column();
-        root.addView(home); root.addView(transcriptionPage); root.addView(imeSettings); root.addView(inferenceSettings);
-        text(home,"离线语音转写",24);
-        modelSummary=text(home,"",16);
-        navigation(home,"转写",() -> requestPage(Page.TRANSCRIBE));
-        navigation(home,"模型",this::openModelManagement);
-        navigation(home,"输入法",() -> requestPage(Page.IME_SETTINGS));
-        navigation(home,"日志",this::openLogs);
-        navigation(home,"推理设置",() -> requestPage(Page.INFERENCE_SETTINGS));
-        disclosure(home,"使用说明","本应用不联网；模型与推理共享内存实例。CPU 推理需要较多内存，存储空间不是 RAM。静音也会转写，可能产生幻觉。录音后可开启离线语音观察，仅供参考。系统可能在离开后结束进程，不保证后台持续运行。");
-        buildTranscribe(); buildImeSettings(); buildInferenceSettings();
-        if(state!=null) {
-            String saved=state.getString("language");
-            language.setSelection("English".equals(saved)?1:"auto".equals(saved)?2:0);
-        }
         displayPage();
     }
     private void restoreUi(Bundle state) {
         if(state==null)return;
         try { page=Page.valueOf(state.getString("page","HOME")); }
         catch(IllegalArgumentException | NullPointerException e) { page=Page.HOME; }
+        String saved=state.getString("language");
+        language="English".equals(saved)?1:"auto".equals(saved)?2:0;
         int high=state.getInt("waveHighWater",WAVE_FIRST-1);
         synchronized(MainActivity.class) {
             if(high<WAVE_FIRST-1 || high>WAVE_LAST) waveInvalid=true;
             else waveHighWater=Math.max(waveHighWater,high);
         }
     }
-    private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
-    private LinearLayout column() { LinearLayout c=new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); return c; }
-    private TextView text(LinearLayout root,String value,int size) {
-        TextView t=new TextView(this); t.setText(value); t.setTextSize(size); root.addView(t); return t;
+    private void homePage(AppScreen.Page ui) {
+        ui.title("离线语音转写");
+        String modelName="未选用";
+        for(org.llmasr.minimal.model.ModelCatalog.Row row:graph.modelManagement().catalogRows())if(row.selected)modelName=row.deployment.policy.displayName;
+        ui.text("模型："+modelName+" · "+ModelUiText.readiness(graph.readiness().state()));
+        ui.action("转写",foreground,() -> requestPage(Page.TRANSCRIBE));
+        ui.action("模型",foreground,this::openModelManagement);
+        ui.secondary("输入法",foreground,() -> requestPage(Page.IME_SETTINGS));
+        ui.secondary("日志",foreground,this::openLogs);
+        ui.secondary("推理设置",foreground,() -> requestPage(Page.INFERENCE_SETTINGS));
+        ui.disclosure("使用说明","本应用不联网；模型与推理共享内存实例。CPU 推理需要较多内存，存储空间不是 RAM。静音也会转写，可能产生幻觉。录音后可开启离线语音观察，仅供参考。系统可能在离开后结束进程，不保证后台持续运行。");
     }
-    private Button navigation(LinearLayout root,String label,Runnable action) {
-        Button b=new Button(this); b.setText(label); b.setAllCaps(false); b.setMinHeight(dp(48));
-        b.setContentDescription(label); b.setOnClickListener(v -> action.run()); root.addView(b); return b;
-    }
-    private void disclosure(LinearLayout root,String label,String value) {
-        TextView note=text(root,value,15); note.setVisibility(View.GONE);
-        navigation(root,label,() -> note.setVisibility(note.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-    }
-    private void addButton(LinearLayout root,String label,Runnable action) { buttons.add(navigation(root,label,action)); }
-    private void buildTranscribe() {
-        navigation(transcriptionPage,"返回首页",this::onBackPressed); text(transcriptionPage,"转写 · 最长30秒",22);
-        language=new Spinner(this); language.setMinimumHeight(dp(48)); language.setContentDescription("转写语言");
-        language.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"中文","英语","自动"}));
-        transcriptionPage.addView(language);
-        addButton(transcriptionPage,"录音",this::requestRecording);
-        stopRecording=navigation(transcriptionPage,"停止并转写",() -> { RecordingControl r=graph.asrOperation().recording(); if(r!=null)r.stop(); });
-        cancelRecording=navigation(transcriptionPage,"丢弃录音",() -> {
-            RecordingControl r=graph.asrOperation().recording(); if(r!=null) reportCancellation(r.cancel()); refresh();
+    private void transcriptionPage(AppScreen.Page ui, boolean busy, RecordingControl recording,
+        TextExportController.State exportState, AppState state) {
+        ui.title("转写 · 最长30秒");
+        boolean available=foreground && !busy;
+        ui.text("转写语言");
+        ui.choices(new String[]{"中文","英语","自动"},language,available,index -> {
+            if(canTranscribe()) { language=index; refresh(); }
         });
-        addButton(transcriptionPage,"选文件",() -> guardCapture(this::chooseWave));
-        status=text(transcriptionPage,"",16);
-        result=text(transcriptionPage,"",20); result.setTextIsSelectable(true);
-        vadResult=text(transcriptionPage,"",16);
-        addButton(transcriptionPage,"复制",() -> {
-            ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("ASR",result.getText()));
-            toast("已复制");
+        ui.action("录音",available,this::requestRecording);
+        boolean canStop=foreground && busy && recording!=null && !recording.cancelled() && !recording.committed();
+        ui.action("停止并转写",canStop && recording!=null && !recording.stopped(),this::stopRecording);
+        ui.secondary("丢弃录音",canStop,this::cancelRecording);
+        ui.secondary("选文件",available,() -> { if(canTranscribe())guardCapture(this::chooseWave); });
+        ui.text(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():state.lastStatus());
+        ui.selection(state.lastText());
+        org.llmasr.minimal.audio.WaveInput.Observation value=state.recordingObservation();
+        if(value!=null) ui.text("最近一次手动停录 · "+value.label+"（不影响转写）");
+        ui.secondary("复制",available,this::copyResult);
+        ui.secondary("编辑",available,() -> { if(canTranscribe())editResult(); });
+        ui.secondary("分享",available,() -> { if(canTranscribe())guardCapture(this::shareText); });
+        ui.secondary("导出 TXT",foreground && !state.lastText().isEmpty() && !exportState.busy(),() -> {
+            if(foreground && page==Page.TRANSCRIBE)guardCapture(this::beginTextExport);
         });
-        addButton(transcriptionPage,"编辑",this::editResult);
-        addButton(transcriptionPage,"分享",() -> guardCapture(this::shareText));
-        Button exportBtn=navigation(transcriptionPage,"导出 TXT",() -> guardCapture(this::beginTextExport));
-        exportTXT=exportBtn; // Independent of the ASR busy button collection.
-        exportStatus=text(transcriptionPage,"",16);
-        text(transcriptionPage,"已开始的外部写入不能撤回；失败可能留下不完整文件。",15);
-        addButton(transcriptionPage,"清除结果…",() -> new AlertDialog.Builder(this).setTitle("清除应用内结果？")
+        ui.text(TextExportController.statusText(exportState));
+        ui.text("已开始的外部写入不能撤回；失败可能留下不完整文件。");
+        ui.secondary("清除结果…",available,this::confirmClear);
+        ui.disclosure("格式与隐私","WAV：16kHz、单声道、PCM16，0.1–30秒。分享接收方或云存储提供方可能联网同步。TXT 保存当次快照；编辑但未导出的内容不持久化。离开转写页会撤销未提交的文件选择和 TXT 写入。");
+    }
+    private void stopRecording() {
+        RecordingControl r=graph.asrOperation().recording();
+        if(foreground && page==Page.TRANSCRIBE && r!=null)r.stop();
+    }
+    private void cancelRecording() {
+        RecordingControl r=graph.asrOperation().recording();
+        if(foreground && page==Page.TRANSCRIBE && r!=null) { reportCancellation(r.cancel()); refresh(); }
+    }
+    private void copyResult() {
+        if(!canTranscribe())return;
+        ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("ASR",graph.appState().lastText()));
+        toast("已复制");
+    }
+    private void confirmClear() {
+        if(!canTranscribe())return;
+        new AlertDialog.Builder(this).setTitle("清除应用内结果？")
             .setMessage("清除结果、编辑文本和遗留临时录音，撤销尚未开始的 TXT 写入。已开始的外部写入不能撤回；不删除模型、外部文件或剪贴板。删除不是安全擦除。")
-            .setNegativeButton("保留",null).setPositiveButton("清除",(d,w) -> graph.asrOperation().clearResults()).show());
-        disclosure(transcriptionPage,"格式与隐私","WAV：16kHz、单声道、PCM16，0.1–30秒。分享接收方或云存储提供方可能联网同步。TXT 保存当次快照；编辑但未导出的内容不持久化。离开转写页会撤销未提交的文件选择和 TXT 写入。");
+            .setNegativeButton("保留",null).setPositiveButton("清除",(d,w) -> graph.asrOperation().clearResults()).show();
     }
-    private void buildImeSettings() {
-        navigation(imeSettings,"返回首页",this::onBackPressed); text(imeSettings,"输入法",22);
-        text(imeSettings,"授权不开始录音；启用和选择由您在系统中决定。",16);
-        microphonePermission=navigation(imeSettings,"授权麦克风",() -> guardCapture(() -> {
+    private void imeSettingsPage(AppScreen.Page ui) {
+        ui.title("输入法");
+        ui.text("授权不开始录音；启用和选择由您在系统中决定。");
+        ui.secondary(permitted()?"已授权":"授权麦克风",foreground,() -> imeAction(() -> {
             if(!permitted())requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},MIC_PERMISSION);
             else toast("麦克风已授权");
         }));
-        navigation(imeSettings,"启用输入法",() -> guardCapture(() -> {
+        ui.secondary("启用输入法",foreground,() -> imeAction(() -> {
             try { startActivity(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)); }
             catch(ActivityNotFoundException e) { toast("请在系统设置中手动启用语音输入法。"); }
         }));
-        navigation(imeSettings,"切换键盘",() -> guardCapture(() -> {
+        ui.secondary("切换键盘",foreground,() -> imeAction(() -> {
             android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
             if(imm!=null)imm.showInputMethodPicker();
         }));
-        imeLiveStatus=text(imeSettings,"",16);
-        enableImeLive=navigation(imeSettings,"开启实时预览（输入法）",() -> selectImeLive(true));
-        disableImeLive=navigation(imeSettings,"关闭实时预览（输入法）",() -> selectImeLive(false));
-        text(imeSettings,"实验模式，默认关闭，与主 App 的开关各自独立。先准备当前模型，再录音，最长30秒。片段只在键盘内预览；结束后仍需手动确认输入。",16);
-        disclosure(imeSettings,"首次使用与隐私","1. 授权麦克风；2. 在系统设置启用；3. 切换到本输入法后手动录音。敏感输入框不可录音；临时预览需确认才输入。缺少模型时，返回首页→模型。");
+        recordingChoice(ui, Page.IME_SETTINGS, RecordingChoice.IME_LIVE);
+        ui.text("实验模式，默认关闭，与主 App 的开关各自独立。先准备当前模型，再录音，最长30秒。片段只在键盘内预览；结束后仍需手动确认输入。");
+        ui.disclosure("首次使用与隐私","1. 授权麦克风；2. 在系统设置启用；3. 切换到本输入法后手动录音。敏感输入框不可录音；临时预览需确认才输入。缺少模型时，返回首页→模型。");
     }
-    private void buildInferenceSettings() {
-        navigation(inferenceSettings,"返回首页",this::onBackPressed);
-        text(inferenceSettings,"推理设置 · App / 输入法共用",22);
-        backendStatus=text(inferenceSettings,"",16);
-        observationStatus=text(inferenceSettings,"",16);
-        enableObservation=navigation(inferenceSettings,"开启离线语音观察",() -> selectObservation(true));
-        disableObservation=navigation(inferenceSettings,"关闭离线语音观察",() -> selectObservation(false));
-        text(inferenceSettings,"只在普通录音手动停录后离线观察。主 App 和输入法共用；不影响完整录音转写。",16);
-        liveStatus=text(inferenceSettings,"",16);
-        enableLive=navigation(inferenceSettings,"开启实时分段（主 App）",() -> selectLive(true));
-        disableLive=navigation(inferenceSettings,"关闭实时分段（主 App）",() -> selectLive(false));
-        text(inferenceSettings,"实验模式 · CPU 语音检测，使用已准备的 CPU 或 OpenCL 模型，最长30秒。仅追加到 App 文本；输入法设置独立。",16);
-        cpuBackend=navigation(inferenceSettings,"CPU（默认，驻留复用）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.CPU));
-        openclBackend=navigation(inferenceSettings,"GPU · OpenCL（实验性，每次重新加载）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.OPENCL));
-        text(inferenceSettings,"切换会释放原实例，保存确认成功后需重新准备。失败时持久化状态可能不确定，暂停推理；请明确选择并重试保存。OpenCL 仅主解码运行时；音频编码为 CPU，算子可能回退 CPU。驱动可能不可用，未验证速度或质量。完成状态未确认时禁用本进程推理，须完整重启进程。",16);
+    private void imeAction(Runnable action) { if(foreground && page==Page.IME_SETTINGS)guardCapture(action); }
+    private void inferenceSettingsPage(AppScreen.Page ui, boolean busy) {
+        ui.title("推理设置 · App / 输入法共用");
+        recordingChoice(ui, Page.INFERENCE_SETTINGS, RecordingChoice.OBSERVATION);
+        ui.text("只在普通录音手动停录后离线观察。主 App 和输入法共用；不影响完整录音转写。");
+        recordingChoice(ui, Page.INFERENCE_SETTINGS, RecordingChoice.APP_LIVE);
+        ui.text("实验模式 · CPU 语音检测，使用已准备的 CPU 或 OpenCL 模型，最长30秒。仅追加到 App 文本；输入法设置独立。");
+        InferenceBackend.Selection selection=graph.modelAccess().backendSelection();
+        ui.text("当前选择："+selection.backend.id+(selection.persistenceUncertain?"；"+graph.modelAccess().settingsStatus():selection.warning?"；设置读取无效，已安全使用 CPU，未改写存储。":"")
+            +"\n"+ModelUiText.residency(graph.modelAccess().residentSnapshot())
+            +"\n"+(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():"主运行时证据仅针对当前已准备状态；不代表全部算子 GPU 或加速验收。"));
+        ui.choices(new String[]{"CPU（默认，驻留复用）","GPU · OpenCL（实验性，每次重新加载）"},
+            selection.persistenceUncertain?-1:selection.backend==InferenceBackend.OPENCL?1:0,foreground && !busy,
+            index -> selectBackend(index==1?InferenceBackend.OPENCL:InferenceBackend.CPU));
+        ui.text("切换会释放原实例，保存确认成功后需重新准备。失败时持久化状态可能不确定，暂停推理；请明确选择并重试保存。OpenCL 仅主解码运行时；音频编码为 CPU，算子可能回退 CPU。驱动可能不可用，未验证速度或质量。完成状态未确认时禁用本进程推理，须完整重启进程。");
     }
-    private void selectObservation(boolean enabled) {
-        if(!foreground || page!=Page.INFERENCE_SETTINGS || graph.coordinator().isBusy())return;
-        if(!graph.saveObservation(enabled))toast("未保存语音观察设置，请稍后重试。");
-        refresh();
+    private boolean canChangeRecordingChoice(Page owner, RecordingChoiceState state) {
+        return foreground && page==owner && !isFinishing() && !isDestroyed()
+            && !graph.coordinator().isBusy() && state.getPending()==null;
     }
-    private void selectLive(boolean enabled) {
-        if(!foreground || page!=Page.INFERENCE_SETTINGS || graph.coordinator().isBusy())return;
-        if(!graph.saveLiveRecording(enabled))toast("未保存实时分段设置，请稍后重试。");
-        refresh();
-    }
-    private void selectImeLive(boolean enabled) {
-        if(!foreground || page!=Page.IME_SETTINGS || graph.coordinator().isBusy())return;
-        if(!graph.saveImeLiveRecording(enabled))toast("未保存输入法实时预览设置，请稍后重试。");
-        refresh();
+    private void recordingChoice(AppScreen.Page ui, Page owner, RecordingChoice choice) {
+        RecordingChoiceState rendered=graph.recordingChoice(choice);
+        ui.setting(choice,rendered,canChangeRecordingChoice(owner,rendered),enabled -> {
+            RecordingChoiceState current=graph.recordingChoice(choice);
+            if(current==rendered && canChangeRecordingChoice(owner,current) && !graph.saveRecordingChoice(choice,enabled))
+                toast("未能提交："+choice.action(enabled)+"。本次未写入。");
+            refresh();
+        },() -> {
+            if(canChangeRecordingChoice(owner,rendered) && !graph.retryRecordingChoice(choice,rendered))
+                toast("未重试保存；请查看当前设置状态。");
+            refresh();
+        });
     }
     private void selectBackend(org.llmasr.minimal.model.InferenceBackend backend) {
         if(!foreground || page!=Page.INFERENCE_SETTINGS)return;
@@ -191,8 +185,8 @@ public final class MainActivity extends Activity {
     }
     private boolean permitted() { return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED; }
     private boolean canTranscribe() { return foreground && page==Page.TRANSCRIBE && !graph.coordinator().isBusy(); }
-    private String selectedLanguage() { int n=language.getSelectedItemPosition(); return n==1?"English":n==2?"auto":"Chinese"; }
-    private void requestPage(Page target) { if(page!=target)guardCapture(() -> changePage(target)); }
+    private String selectedLanguage() { return language==1?"English":language==2?"auto":"Chinese"; }
+    private void requestPage(Page target) { if(foreground && page!=target)guardCapture(() -> changePage(target)); }
     private void changePage(Page target) {
         if(target==Page.HOME)revokeCaptureDialog();
         if(page==target)return;
@@ -200,14 +194,9 @@ public final class MainActivity extends Activity {
             graph.cancelLiveRecording();
             revokeWave(); exportPage.destroy(); exportPage=new TextExportPage<>(graph.textExport());
         }
-        page=target; exportPage.foreground(foreground && page==Page.TRANSCRIBE); displayPage(); refresh();
+        page=target; exportPage.foreground(foreground && page==Page.TRANSCRIBE); displayPage();
     }
-    private void displayPage() {
-        home.setVisibility(page==Page.HOME?View.VISIBLE:View.GONE);
-        transcriptionPage.setVisibility(page==Page.TRANSCRIBE?View.VISIBLE:View.GONE);
-        imeSettings.setVisibility(page==Page.IME_SETTINGS?View.VISIBLE:View.GONE);
-        inferenceSettings.setVisibility(page==Page.INFERENCE_SETTINGS?View.VISIBLE:View.GONE);
-    }
+    private void displayPage() { refresh(); }
     /** Voluntary navigation guards before leaving; platform pause always cancels capture. */
     private void guardCapture(Runnable action) {
         RecordingControl r=graph.asrOperation().recording();
@@ -246,8 +235,8 @@ public final class MainActivity extends Activity {
     private void reportCancellation(boolean accepted) {
         graph.appState().setLastStatus(accepted?"正在取消录音，等待麦克风释放……":"已开始转写，将继续；本次操作未取消推理。");
     }
-    private void openModelManagement() { if(page==Page.HOME)guardCapture(() -> startActivity(new Intent(this,ModelManagementActivity.class))); }
-    private void openLogs() { if(page==Page.HOME)guardCapture(() -> startActivity(new Intent(this,LogsActivity.class))); }
+    private void openModelManagement() { if(foreground && page==Page.HOME)guardCapture(() -> startActivity(new Intent(this,ModelManagementActivity.class))); }
+    private void openLogs() { if(foreground && page==Page.HOME)guardCapture(() -> startActivity(new Intent(this,LogsActivity.class))); }
     private void shareText() {
         if(page!=Page.TRANSCRIBE || !foreground)return;
         if(graph.appState().lastText().isEmpty()) { graph.appState().setLastStatus("暂无文本可分享。"); return; }
@@ -292,46 +281,22 @@ public final class MainActivity extends Activity {
         ModelManagementState.Snapshot modelState=graph.modelManagement().state().current();
         String modelNotice=modelState.phase==ModelManagementState.Phase.FAILED || modelState.cleanupOutcome==ModelManagementState.Outcome.FAILED
             ? "\n模型最近状态："+ModelUiText.task(modelState) : "";
-        globalTask.setText(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():!graph.modelAccess().settingsStatus().isEmpty()?graph.modelAccess().settingsStatus():active+(importing==null?"":"\n模型导入："+ModelUiText.task(importing))+modelNotice+"\n转写最近状态："+s.lastStatus());
-        String modelName="未选用";
-        for(org.llmasr.minimal.model.ModelCatalog.Row row:graph.modelManagement().catalogRows())if(row.selected)modelName=row.deployment.policy.displayName;
-        modelSummary.setText("模型："+modelName+" · "+ModelUiText.readiness(graph.readiness().state()));
-        microphonePermission.setText(permitted()?"已授权":"授权麦克风");
-        status.setText(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():s.lastStatus()); result.setText(s.lastText()); setBusy(busy);
-        updateVad();
-        org.llmasr.minimal.model.InferenceBackend.Selection selection=graph.modelAccess().backendSelection();
-        backendStatus.setText("当前选择："+selection.backend.id+(selection.persistenceUncertain?"；"+graph.modelAccess().settingsStatus():selection.warning?"；设置读取无效，已安全使用 CPU，未改写存储。":"")
-            +"\n"+ModelUiText.residency(graph.modelAccess().residentSnapshot())
-            +"\n"+(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():"主运行时证据仅针对当前已准备状态；不代表全部算子 GPU 或加速验收。"));
-        cpuBackend.setEnabled(!busy); openclBackend.setEnabled(!busy);
+        AppScreen.Page ui=new AppScreen.Page(page.name());
+        if(page!=Page.HOME)ui.secondary("返回首页",foreground,this::onBackPressed);
+        ui.text(graph.coordinator().isPoisoned()?graph.coordinator().poisonStatus():!graph.modelAccess().settingsStatus().isEmpty()?graph.modelAccess().settingsStatus():active+(importing==null?"":"\n模型导入："+ModelUiText.task(importing))+modelNotice+"\n转写最近状态："+s.lastStatus());
         TextExportController.State exportState=graph.textExport().state();
-        globalExportStatus.setText(exportState.phase==TextExportController.Phase.IDLE ? "" : "TXT："+TextExportController.statusText(exportState)
+        ui.text(exportState.phase==TextExportController.Phase.IDLE ? "" : "TXT："+TextExportController.statusText(exportState)
             +"\n已开始的外部写入不能撤回；失败可能留下不完整文件。");
-        if(exportTXT!=null) {
-            exportTXT.setEnabled(foreground && page==Page.TRANSCRIBE && !s.lastText().isEmpty() && !exportState.busy());
-            exportStatus.setText(TextExportController.statusText(exportState));
-            appStateListener.whileExportBusy(foreground && exportState.busy());
+        switch(page) {
+            case HOME: homePage(ui); break;
+            case TRANSCRIBE: transcriptionPage(ui,busy,r,exportState,s); break;
+            case IME_SETTINGS: imeSettingsPage(ui); break;
+            case INFERENCE_SETTINGS: inferenceSettingsPage(ui,busy); break;
         }
-    }
-    private void updateVad() {
-        observationStatus.setText(graph.observationStatus());
-        boolean available=!graph.coordinator().isBusy();
-        enableObservation.setEnabled(available); disableObservation.setEnabled(available);
-        liveStatus.setText(graph.liveRecordingStatus());
-        enableLive.setEnabled(available); disableLive.setEnabled(available);
-        imeLiveStatus.setText(graph.imeLiveRecordingStatus());
-        enableImeLive.setEnabled(available); disableImeLive.setEnabled(available);
-        org.llmasr.minimal.audio.WaveInput.Observation value=graph.appState().recordingObservation();
-        vadResult.setVisibility(value==null?View.GONE:View.VISIBLE);
-        vadResult.setText(value==null?"":"最近一次手动停录 · "+value.label+"（不影响转写）");
-    }
-    private void setBusy(boolean value) {
-        for(Button b:buttons)b.setEnabled(!value); language.setEnabled(!value);
-        RecordingControl r=graph.asrOperation().recording();
-        stopRecording.setEnabled(value && r!=null && !r.stopped() && !r.cancelled() && !r.committed());
-        cancelRecording.setEnabled(value && r!=null && !r.cancelled() && !r.committed());
-        if(value)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        screen.show(ui);
+        if(foreground && busy)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        appStateListener.whileExportBusy(foreground && exportState.busy());
     }
     private void requestRecording() {
         if(!canTranscribe())return;
@@ -358,6 +323,7 @@ public final class MainActivity extends Activity {
         final ResultState.Snapshot original=graph.appState().resultState().begin();
         if(original.isEmpty()) { graph.appState().setLastStatus("暂无文本可编辑。"); return; }
         EditText editor=new EditText(this); editor.setText(original.text); editor.setMinLines(4);
+        editor.setSaveEnabled(false); editor.setFreezesText(false);
         editor.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100000)});
         new AlertDialog.Builder(this).setTitle("编辑结果（原始推理报告保留）").setView(editor)
             .setNegativeButton("取消",null).setPositiveButton("应用",(d,w) -> {
@@ -394,7 +360,7 @@ public final class MainActivity extends Activity {
         changePage(target);
     }
     @Override protected void onSaveInstanceState(Bundle out) {
-        out.putString("page",page.name()); if(language!=null)out.putString("language",selectedLanguage());
+        out.putString("page",page.name()); out.putString("language",selectedLanguage());
         synchronized(MainActivity.class) { out.putInt("waveHighWater",waveInvalid?-1:waveHighWater); }
         super.onSaveInstanceState(out);
     }
@@ -420,6 +386,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         windowBack.paused(); foreground=false; revokeCaptureDialog();
         if(graph!=null) {
+            refresh();
             graph.appState().removeListener(appStateListener); graph.coordinator().removeListener(appStateListener);
             graph.readiness().removeListener(appStateListener); graph.textExport().removeListener(appStateListener);
             graph.modelManagement().state().removeListener(appStateListener);

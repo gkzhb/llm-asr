@@ -5,6 +5,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 val generated = layout.buildDirectory.dir("controlled-inputs")
@@ -64,8 +65,8 @@ android {
         applicationId = "org.llmasr.minimal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.27-debug"
+        versionCode = 28
+        versionName = "0.28-debug"
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets.named("main") {
@@ -107,10 +108,10 @@ android {
             keepDebugSymbols += "**/libqwen_asr_jni.so"
         }
     }
-    buildFeatures { buildConfig = false }
+    buildFeatures { buildConfig = false; compose = true }
 }
 
-// Only the exact five declared app Kotlin owners may enter this compiler.
+// Only the explicitly declared app Kotlin owners may enter this compiler.
 @Suppress("UNCHECKED_CAST")
 val appKotlinSources = (rootProject.extra["appSources"] as List<String>).filter { it.endsWith(".kt") }
 kotlin.sourceSets.named("main") {
@@ -164,6 +165,11 @@ dependencies {
     implementation(project(":asr-runtime"))
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
     implementation("org.jetbrains:annotations:13.0")
+    implementation("androidx.activity:activity:1.9.3")
+    // 1.7.0 introduces the Graphics Path JNI library; retain the single-DSO product boundary.
+    implementation("androidx.compose.material3:material3:1.2.1")
+    implementation("androidx.compose.ui:ui:1.6.8")
+    implementation("androidx.compose.foundation:foundation:1.6.8")
 }
 
 androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->

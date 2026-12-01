@@ -1,14 +1,11 @@
 package org.llmasr.minimal;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,13 +13,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.view.View;
 import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.ComponentActivity;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import org.llmasr.minimal.model.ModelReadiness;
@@ -35,17 +28,13 @@ import org.llmasr.minimal.task.TaskCoordinator;
 import org.llmasr.minimal.platform.ActivityWindow;
 
 /** Same-process foreground maintenance page. All file work belongs to the shared controller. */
-public final class ModelManagementActivity extends Activity {
+public final class ModelManagementActivity extends ComponentActivity {
     private AppGraph graph;
     private final ActivityWindow.BackRegistration windowBack = new ActivityWindow.BackRegistration(this, this::onBackPressed);
     private ModelPageSession<Uri> page;
-    private TextView readiness, storage, task, files, busy, importTask;
-    private LinearLayout cards, details, listActions;
-    private TextView detailRisk;
-    private boolean filesExpanded;
+    private AppScreen screen;
+    private boolean filesExpanded, compatibilityExpanded, maintenanceExpanded;
     private String detailModel;
-    private Button select;
-    private Button choose, chooseZip, verify, restore, delete, cancel, prepare, release;
     private volatile boolean visible;
     private boolean inspectNeeded, receiverRegistered;
     private final UiRefresh invalidation = new UiRefresh(this);
@@ -58,82 +47,16 @@ public final class ModelManagementActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        screen=new AppScreen(this);
+        setContentView(screen.getView()); ActivityWindow.configure(this, screen.getView());
         try { AppGraph.install(getApplicationContext()); graph = AppGraph.get(); }
         catch (IOException e) {
-            TextView failure = new TextView(this); failure.setText("初始化失败，请重新安装完整应用。"); setContentView(failure);
-            ActivityWindow.configure(this, failure); return;
+            AppScreen.Page failure=new AppScreen.Page("init"); failure.text("初始化失败，请重新安装完整应用。"); screen.show(failure); return;
         }
         page = new ModelPageSession<>(graph.pickerTickets(), graph.modelManagement(), saved == null ? null : saved.getString("modelOperation"));
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(248, 250, 252));
-        int pad = dp(16); root.setPadding(pad,pad,pad,pad);
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(Color.rgb(248,250,252)); scroll.addView(root);
-        setContentView(scroll);
-        ActivityWindow.configure(this, scroll);
-        button(root, "返回", this::onBackPressed);
-        text(root,"模型管理",24);
-        text(root,"兼容 Qwen3-ASR-0.6B · MNN · CPU / 实验性 OpenCL。自定义模型精度为导入者声明，不代表数学验证或可信来源认证。",16);
-        cards = new LinearLayout(this); cards.setOrientation(LinearLayout.VERTICAL); root.addView(cards);
         detailModel = saved == null ? null : saved.getString("detailModel");
-        listActions = new LinearLayout(this); listActions.setOrientation(LinearLayout.VERTICAL); root.addView(listActions);
-        details = new LinearLayout(this); details.setOrientation(LinearLayout.VERTICAL); details.setVisibility(View.GONE); root.addView(details);
-        button(details,"返回模型列表",this::onBackPressed);
-        select = button(details,"选用",() -> {
-            if (detailModel != null && !graph.modelManagement().startSelect(detailModel)) rejected();
-            invalidation.onChange();
-        });
-        readiness = text(details,"",18);
-        TextView metadata = text(details, "逐文件预期 SHA-256 与检查结果见下方",14); metadata.setTextIsSelectable(true); metadata.setVisibility(View.GONE);
-        button(details,"展开 / 收起清单说明", () -> metadata.setVisibility(metadata.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        text(details,"内部存储",20); storage = text(details,"",16);
-        detailRisk = text(details,"",15);
-        busy = text(root,"",16);
-        importTask = text(root,"",16); // Global discovery has no installation identity yet.
-        cancel = button(root,"取消操作", () -> { page.cancelOwn(); invalidation.onChange(); });
-        chooseZip = button(listActions,"导入 ZIP",() -> chooseModel(ModelPickerTickets.Mode.ZIP));
-        LinearLayout compatibility = new LinearLayout(this); compatibility.setOrientation(LinearLayout.VERTICAL); listActions.addView(compatibility); compatibility.setVisibility(View.GONE);
-        button(listActions,"兼容入口",() -> compatibility.setVisibility(compatibility.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-        choose = button(compatibility,"兼容目录…",this::chooseDirectory);
-        text(listActions,"导入不自动切换模型；云来源可能联网。取消需等待读取与清理结束。",15);
-        TextView explanation = text(listActions,"ZIP 支持固定包或受控七资产变体。目录仅修复旧部署。先审核再逐文件发布，不是整包回滚；私有 ZIP 另占存储。可用存储不是 RAM。",15); explanation.setVisibility(View.GONE);
-        button(listActions,"导入说明",() -> explanation.setVisibility(explanation.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-        LinearLayout maintenance = new LinearLayout(this); maintenance.setOrientation(LinearLayout.VERTICAL); details.addView(maintenance); maintenance.setVisibility(View.GONE);
-        button(details,"维护与说明",() -> maintenance.setVisibility(maintenance.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-        text(maintenance,"恢复证明不重新计算 SHA；启动仅恢复文件证明。CPU / OpenCL 准备后 App 与输入法共享同一驻留实例；OpenCL 使用 CPU 音频编码、算子可能回退 CPU。释放忙时延后。",15);
-        restore = button(maintenance,"恢复证明", () -> {
-            org.llmasr.minimal.model.ModelDeployment target = visibleModel();
-            if (target == null || !graph.modelManagement().startRestore(target.key,target.installationId)) rejected();
-            invalidation.onChange();
-        });
-        prepare = button(details,"准备", () -> {
-            if (!graph.asrOperation().startPrepare()) rejected();
-            invalidation.onChange();
-        });
-        release = button(details,"释放",  () -> {
-            graph.asrOperation().startRelease(); invalidation.onChange();
-        });
-        verify = button(details,"校验",  () -> {
-            org.llmasr.minimal.model.ModelDeployment target = visibleModel();
-            if (target != null && graph.modelManagement().startVerify(target.key,target.installationId)) page.adoptStarted(); else rejected();
-            invalidation.onChange();
-        });
-        task = text(root,"",16); // Shared status remains visible in list and detail, never file evidence.
-        button(details,"文件详情",() -> { filesExpanded=!filesExpanded; files.setVisibility(filesExpanded?View.VISIBLE:View.GONE); });
-        files = text(details,"",15); files.setTextIsSelectable(true); files.setVisibility(View.GONE);
-        delete = button(details,"删除… / 重试删除…",this::confirmDelete);
-        text(details,"只删除受管清单与 .part；未知项保留、不递归，删除不是安全擦除。删除继续时不可撤销。",15);
+        AppScreen.Page initial=new AppScreen.Page("models"); initial.title("模型管理"); screen.show(initial);
         if (saved != null) toast("页面已重建；旧目录选择结果失效，如有需要请重新选择。");
-    }
-    private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
-    private TextView text(LinearLayout root, String value, int size) {
-        TextView v = new TextView(this); v.setText(value); v.setTextSize(size); v.setTextColor(Color.rgb(17,24,39));
-        v.setPadding(0,dp(8),0,dp(8)); root.addView(v); return v;
-    }
-    private Button button(LinearLayout root, String title, Runnable action) {
-        Button b = new Button(this); b.setText(title); b.setTextSize(16); b.setAllCaps(false);
-        b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48)); b.setSingleLine(false);
-        b.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}}, new int[]{Color.rgb(90,97,108),Color.rgb(17,24,39)}));
-        b.setContentDescription(title); b.setOnClickListener(v -> action.run()); root.addView(b, new LinearLayout.LayoutParams(-1,-2)); return b;
     }
     private boolean unlocked() {
         KeyguardManager key = (KeyguardManager)getSystemService(KEYGUARD_SERVICE);
@@ -206,39 +129,68 @@ public final class ModelManagementActivity extends Activity {
         }
         ModelUiText.PagePresentation presentation = graph.modelManagement().pagePresentation(detailModel, graph.modelAccess().residentSnapshot());
         ModelUiText.DetailPresentation detail = presentation.detail;
-        cards.removeAllViews();
-        for (ModelUiText.Card card : presentation.cards) {
-            final String key = card.key;
-            Button view = button(cards,card.text,() -> { detailModel = key; graph.modelManagement().showDetail(key); invalidation.onChange(); });
-            view.setContentDescription(card.text);
-        }
-        if (presentation.cards.isEmpty()) text(cards,"正在读取模型目录……",16);
         if (detailModel != null && detail == null) { detailModel=null; toast("模型已变化，请重新选择。"); }
-        listActions.setVisibility(detailModel == null ? View.VISIBLE : View.GONE);
-        details.setVisibility(detailModel == null ? View.GONE : View.VISIBLE);
-        cards.setVisibility(detailModel == null ? View.VISIBLE : View.GONE);
-        readiness.setText(detail == null ? "" : detail.readinessText);
-        storage.setText(detail == null ? "" : detail.storageText);
-        busy.setText(ownerBusy ? page.ownsActive() ? "本页任务占用共享任务锁；取消后仍需等待收尾。显示最近快照。"
+        AppScreen.Page ui=new AppScreen.Page(detailModel==null?"models":"model:"+detailModel);
+        ui.secondary("返回",true,this::onBackPressed);
+        ui.title("模型管理");
+        ui.text("兼容 Qwen3-ASR-0.6B · MNN · CPU / 实验性 OpenCL。自定义模型精度为导入者声明，不代表数学验证或可信来源认证。");
+        if(detailModel==null || detail==null) presentList(ui,presentation,ownerBusy);
+        else presentDetail(ui,detail,ownerBusy,detailModel);
+        ui.text(ownerBusy ? page.ownsActive() ? "本页任务占用共享任务锁；取消后仍需等待收尾。显示最近快照。"
             : "应用 / 输入法 / 另一管理页正在处理，完成后可管理模型。当前仅显示缓存概况。" : "空闲 · 所有写操作仍会重新检查共享任务锁。");
-        importTask.setVisibility(presentation.importText.isEmpty() ? View.GONE : View.VISIBLE);
-        importTask.setText(presentation.importText);
-        task.setText(presentation.taskText);
-        files.setText(detail == null ? "" : detail.filesText);
-        detailRisk.setText(detail == null ? "" : detail.riskText);
-        choose.setEnabled(!ownerBusy); chooseZip.setEnabled(!ownerBusy);
-        verify.setEnabled(!ownerBusy && detail != null && detail.canVerify);
-        restore.setEnabled(!ownerBusy && detail != null);
-        delete.setEnabled(!ownerBusy && detail != null && detail.canDelete);
-        select.setEnabled(!ownerBusy && detail != null && !detail.selected);
-        select.setText(detail != null && detail.selected ? "已选用" : "选用");
-        prepare.setEnabled(!ownerBusy && detail != null && detail.canPrepare);
-        release.setEnabled(true);
+        ui.text(presentation.importText); ui.text(presentation.taskText);
         org.llmasr.minimal.modelmanagement.ModelOperationControl.Operation active = graph.modelManagement().opControl().peekActive();
-        cancel.setVisibility(page.ownsActive() && active != null && active.kind != org.llmasr.minimal.modelmanagement.ModelOperationControl.Kind.DELETE ? View.VISIBLE : View.GONE);
-        cancel.setEnabled(page.cancellable());
+        if(page.ownsActive() && active!=null && active.kind!=org.llmasr.minimal.modelmanagement.ModelOperationControl.Kind.DELETE)
+            ui.secondary("取消操作",page.cancellable(),() -> { if(visible) { page.cancelOwn(); invalidation.onChange(); } });
+        screen.show(ui);
         if (page.ownsActive() && ownerBusy && unlocked()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    private void presentList(AppScreen.Page ui, ModelUiText.PagePresentation presentation, boolean busy) {
+        for (ModelUiText.Card card : presentation.cards) {
+            String key=card.key;
+            ui.action(card.text,true,() -> {
+                if(!visible || detailModel!=null)return;
+                detailModel=key; filesExpanded=false; maintenanceExpanded=false;
+                graph.modelManagement().showDetail(key); invalidation.onChange();
+            });
+        }
+        if(presentation.cards.isEmpty())ui.text("正在读取模型目录……");
+        ui.action("导入 ZIP",!busy,() -> chooseModel(ModelPickerTickets.Mode.ZIP));
+        ui.secondary("兼容入口",true,() -> { if(visible) { compatibilityExpanded=!compatibilityExpanded; render(); } });
+        if(compatibilityExpanded)ui.secondary("兼容目录…",!busy,this::chooseDirectory);
+        ui.text("导入不自动切换模型；云来源可能联网。取消需等待读取与清理结束。");
+        ui.disclosure("导入说明","ZIP 支持固定包或受控七资产变体。目录仅修复旧部署。先审核再逐文件发布，不是整包回滚；私有 ZIP 另占存储。可用存储不是 RAM。");
+    }
+    private boolean currentDetail(String key) { return visible && !isDestroyed() && !isFinishing() && key.equals(detailModel) && unlocked(); }
+    private void detailAction(String key,Runnable action) { if(currentDetail(key)) { action.run(); invalidation.onChange(); } }
+    private void presentDetail(AppScreen.Page ui, ModelUiText.DetailPresentation detail, boolean busy, String key) {
+        ui.secondary("返回模型列表",true,this::onBackPressed);
+        ui.action(detail.selected?"已选用":"选用",!busy && !detail.selected,() -> detailAction(key,() -> {
+            if(!graph.modelManagement().startSelect(key))rejected();
+        }));
+        ui.text(detail.readinessText);
+        ui.disclosure("展开 / 收起清单说明","逐文件预期 SHA-256 与检查结果见下方");
+        ui.title("内部存储"); ui.text(detail.storageText); ui.text(detail.riskText);
+        ui.secondary("维护与说明",true,() -> { if(currentDetail(key)) { maintenanceExpanded=!maintenanceExpanded; render(); } });
+        if(maintenanceExpanded) {
+            ui.text("恢复证明不重新计算 SHA；启动仅恢复文件证明。CPU / OpenCL 准备后 App 与输入法共享同一驻留实例；OpenCL 使用 CPU 音频编码、算子可能回退 CPU。释放忙时延后。");
+            ui.secondary("恢复证明",!busy,() -> detailAction(key,() -> restoreOrVerify(false)));
+        }
+        ui.action("准备",!busy && detail.canPrepare,() -> detailAction(key,() -> { if(!graph.asrOperation().startPrepare())rejected(); }));
+        ui.secondary("释放",true,() -> detailAction(key,() -> graph.asrOperation().startRelease()));
+        ui.secondary("校验",!busy && detail.canVerify,() -> detailAction(key,() -> restoreOrVerify(true)));
+        ui.secondary("文件详情",true,() -> { if(currentDetail(key)) { filesExpanded=!filesExpanded; render(); } });
+        if(filesExpanded)ui.selection(detail.filesText);
+        ui.secondary("删除… / 重试删除…",!busy && detail.canDelete,() -> { if(currentDetail(key))confirmDelete(); });
+        ui.text("只删除受管清单与 .part；未知项保留、不递归，删除不是安全擦除。删除继续时不可撤销。");
+    }
+    private void restoreOrVerify(boolean verify) {
+        org.llmasr.minimal.model.ModelDeployment target=visibleModel();
+        if(target==null) { rejected(); return; }
+        if(verify) {
+            if(graph.modelManagement().startVerify(target.key,target.installationId))page.adoptStarted(); else rejected();
+        } else if(!graph.modelManagement().startRestore(target.key,target.installationId))rejected();
     }
     private org.llmasr.minimal.model.ModelDeployment visibleModel() {
         return graph == null ? null : graph.modelManagement().detail(detailModel);
@@ -274,6 +226,8 @@ public final class ModelManagementActivity extends Activity {
         out.putString("detailModel",detailModel);
         super.onSaveInstanceState(out);
     }
+    // Detail Back stays in this Activity; list Back performs the controlled exit.
+    @android.annotation.SuppressLint("MissingSuperCall")
     @Override public void onBackPressed() {
         if (detailModel != null) { detailModel = null; invalidation.onChange(); return; }
         if (page != null && page.cancellable()) {

@@ -7,6 +7,8 @@ pluginManagement {
                 useModule("com.android.tools.build:gradle:8.6.1")
             "org.jetbrains.kotlin.android", "org.jetbrains.kotlin.jvm" ->
                 useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21")
+            "org.jetbrains.kotlin.plugin.compose" ->
+                useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.0.21")
         }
     }
     repositories {

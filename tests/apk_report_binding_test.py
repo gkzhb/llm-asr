@@ -26,7 +26,7 @@ manifest=(ROOT/'reports/p0/mnn-model-manifest.json').read_bytes()
 apk=work/'dist/qwen-asr-minimal-debug.apk'; reports=work/'reports/apk'
 native=b'synthetic native fixture; never executed'
 (work/'android/app/assets').mkdir(parents=True)
-licenses = {name:(ROOT/'android/app/assets'/name).read_bytes() for name in ('KOTLIN-LICENSE.txt', 'KOTLIN-NOTICES.txt', assets.MIT)}
+licenses = {name:(ROOT/'android/app/assets'/name).read_bytes() for name in ('KOTLIN-LICENSE.txt', 'KOTLIN-NOTICES.txt', 'COMPOSE-NOTICES.txt', assets.MIT)}
 model = assets.read_model(ROOT, assets.load_baseline(ROOT))
 
 for name, data in licenses.items(): (work/'android/app/assets'/name).write_bytes(data)
@@ -61,7 +61,7 @@ with zipfile.ZipFile(apk,'w') as z:
         **{'assets/'+name:data for name,data in licenses.items()}}.items():z.writestr(name,data)
 (reports/'native-link-provenance.json').write_text(json.dumps({'output_sha256':hashlib.sha256(native).hexdigest()}))
 (reports/'permissions.txt').write_text("uses-permission: name='android.permission.RECORD_AUDIO'\n")
-(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='27' versionName='0.27-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
+(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='28' versionName='0.28-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
 (reports/'signature.txt').write_text('Verifies (synthetic fixture, not signature evidence)\n')
 (reports/'manifest-tree.txt').write_text('''  E: application
     E: uses-native-library
@@ -110,11 +110,42 @@ def run(name,pass_expected,marker=''):
     require((r.returncode==0)==pass_expected and (not marker or marker in text),(name,r.returncode,text))
     print('PASS actual checker fixture',name,'exit',r.returncode)
 bind();run('bound-fixture',True)
+
+# Exercise the production temporary-root handoff, not only the manually staged
+# standalone checker. A real child checker sees the archive and report bytes;
+# signatures and other package inputs in this fixture are synthetic.
+import importlib.util
+spec=importlib.util.spec_from_file_location('agp_package_verifier',ROOT/'scripts/verify-gradle-apk.py')
+verifier=importlib.util.module_from_spec(spec);spec.loader.exec_module(verifier)
+notice=work/'android/app/assets/COMPOSE-NOTICES.txt'
+source_pin=hashlib.sha256(licenses[notice.name]).hexdigest()
+source_provenance=work/'native-fixture/artifact/native-link-provenance.json'
+source_provenance.parent.mkdir(parents=True)
+source_provenance.write_bytes((reports/source_provenance.name).read_bytes())
+for label,contents,want in [('original',licenses[notice.name],None),('missing',None,'COMPOSE-NOTICES.txt'),('wrong-bytes',b'synthetic wrong notice','source pin mismatch')]:
+    case=work/('prepared-'+label)
+    case.mkdir()
+    for name in REPORTS:
+        if name!=source_provenance.name:
+            (case/name).write_bytes((reports/name).read_bytes())
+    if contents is None: notice.unlink()
+    else: notice.write_bytes(contents)
+    try:
+        verifier.verify_legacy_binding(apk,case,source_provenance.parent.parent,
+            [n for n in REPORTS if n!=source_provenance.name],
+            {'files':{'android/app/assets/COMPOSE-NOTICES.txt':source_pin}},source_root=work)
+    except (OSError,ValueError) as error:
+        require(want is not None and want in str(error),(label,str(error)))
+    else:
+        require(want is None and (case/'apk-report-binding.json').is_file(),label)
+    finally:
+        notice.write_bytes(licenses[notice.name])
+    print('PASS actual AGP temporary checker handoff',label)
 # Keep report binding valid: each stale version field must fail the actual
 # version oracle independently, not a detached-report or unrelated ZIP check.
 badging=reports/'badging.txt';current_badging=badging.read_text()
-for label, current, stale in [('version-code', "versionCode='27'", "versionCode='26'"),
-                               ('version-name', "versionName='0.27-debug'", "versionName='0.26-debug'")]:
+for label, current, stale in [('version-code', "versionCode='28'", "versionCode='27'"),
+                               ('version-name', "versionName='0.28-debug'", "versionName='0.27-debug'")]:
     require(current_badging.count(current)==1,'unique version fixture')
     badging.write_text(current_badging.replace(current,stale));bind()
     run(label,False,'AssertionError: '+current)

@@ -587,6 +587,22 @@ public final class ImeHistoryContractTest {
     static ImeTextEditActivity localEditor()throws Exception {
         org.llmasr.minimal.platform.ImeTextEditDraft.PROCESS.begin("review local",false,null);ImeTextEditActivity a=new ImeTextEditActivity();Method m=ImeTextEditActivity.class.getDeclaredMethod("onCreate",android.os.Bundle.class);m.setAccessible(true);m.invoke(a,new Object[]{null});lifecycle(a,"onResume");android.os.Handler.pending.remove((Runnable)field(a,"timeout"));return a;
     }
+    static android.widget.Button editorAction(ImeTextEditActivity a,String label) {
+        android.widget.ScrollView host=(android.widget.ScrollView)a.content;
+        android.widget.LinearLayout root=(android.widget.LinearLayout)host.getChildAt(host.getChildCount()-1);
+        for(android.view.View v:root.children)if(v instanceof android.widget.Button && label.contentEquals(((android.widget.Button)v).getText()))return (android.widget.Button)v;
+        throw new AssertionError("editor projection missing action: " + label);
+    }
+    static void editorColors(ImeTextEditActivity owner, android.widget.EditText editor) throws Exception {
+        Method style=ImeTextEditActivity.class.getDeclaredMethod("colorEditor",android.widget.EditText.class,int.class);style.setAccessible(true);
+        String text=editor.getText().toString();int cursor=editor.selection;
+        for(int onSurface:new int[]{0xff1b1b1f,0xffe4e2e7}) {
+            style.invoke(null,editor,onSurface);
+            check(editor.textColor==onSurface&&editor.hintColor==onSurface&&editor.caret.color==onSurface&&editor.caret.width>=2
+                && editor.highlightColor==((onSurface&0xffffff)|0x42000000),"native editor follows light and dark onSurface, caret and selection tint");
+            check(text.contentEquals(editor.getText())&&editor.selection==cursor&&field(owner,"editor")==editor,"tint retains native editable identity, text and cursor");
+        }
+    }
     static void editorKeyboard()throws Exception {
         org.llmasr.minimal.platform.ImeTextEditDraft drafts=org.llmasr.minimal.platform.ImeTextEditDraft.PROCESS;
         android.view.inputmethod.InputMethodSubtype typing=new android.view.inputmethod.InputMethodSubtype("keyboard",false);
@@ -594,6 +610,7 @@ public final class ImeHistoryContractTest {
         try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()) {
             ImeTextEditActivity a=localEditor();android.widget.EditText edit=(android.widget.EditText)field(a,"editor");
             check(edit.focusRequests==1&&edit.selection==edit.length(),"modal editor must autofocus with the cursor at the end");
+            editorColors(a,edit);
             check((a.getWindow().addedFlags&8192)!=0,"modal editor retains secure window");
             a.onWindowFocusChanged(false);check(a.keyboardManager.shows==0,"keyboard cannot show before window focus");
             a.onWindowFocusChanged(true);a.onWindowFocusChanged(false);android.os.Handler.drain();
@@ -641,7 +658,7 @@ public final class ImeHistoryContractTest {
                     f.service.info=info;f.service.onStartInput(info,false);f.service.onStartInputView(info,false);
                     check(drafts.active((org.llmasr.minimal.platform.ImeTextEditDraft.Ticket)field(a,"ticket"),a),"R1 own no-learn editor must preserve live editing ticket");
                     check(field(f.service,"session")==null&&f.writes==0&&((android.widget.Button)field(f.service,"draftLoad")).getVisibility()==8,"own editor never grants host session or adoption");
-                    ((android.widget.Button)field(a,"save")).performClick();android.os.Handler.drain();android.view.inputmethod.EditorInfo savedInfo=new android.view.inputmethod.EditorInfo();edit.onCreateInputConnection(savedInfo);f.service.info=savedInfo;f.service.onStartInput(savedInfo,true);f.service.onStartInputView(savedInfo,true);check(drafts.pending(),"R1 fresh saved-source EditorInfo must preserve pending draft");
+                    editorAction(a,"保存为待接纳草稿").performClick();android.os.Handler.drain();android.view.inputmethod.EditorInfo savedInfo=new android.view.inputmethod.EditorInfo();edit.onCreateInputConnection(savedInfo);f.service.info=savedInfo;f.service.onStartInput(savedInfo,true);f.service.onStartInputView(savedInfo,true);check(drafts.pending(),"R1 fresh saved-source EditorInfo must preserve pending draft");
                     check(savedInfo!=info&&field(f.service,"session")==null&&f.writes==0,"new own no-learn connection never authorizes host session");
                     android.view.inputmethod.EditorInfo forged=new android.view.inputmethod.EditorInfo();forged.packageName=info.packageName;forged.imeOptions=info.imeOptions;f.service.info=forged;f.service.onStartInputView(forged,false);
                     check(!drafts.active((org.llmasr.minimal.platform.ImeTextEditDraft.Ticket)field(a,"ticket"),a)&&!drafts.pending(),"same package sensitive spoof clears ticket");
@@ -654,10 +671,10 @@ public final class ImeHistoryContractTest {
                 local.begin("owned",true,(text,result)->true);Object owner=new Object();org.llmasr.minimal.platform.ImeTextEditDraft.Ticket t=local.claim(owner);android.view.View originalView=new android.view.View(new android.content.Context());android.view.inputmethod.EditorInfo start=new android.view.inputmethod.EditorInfo();start.packageName="org.llmasr.minimal";local.stampEditor(t,owner,originalView,start);local.save(t,owner,"saving",(ok,message)->{});android.view.inputmethod.EditorInfo during=new android.view.inputmethod.EditorInfo();during.packageName=start.packageName;local.stampEditor(t,owner,originalView,during);check(local.ownsEditor(during),"exact current saving ticket may restamp fresh own Info");
                 android.view.inputmethod.EditorInfo wrongView=new android.view.inputmethod.EditorInfo();wrongView.packageName=start.packageName;local.stampEditor(t,owner,new android.view.View(new android.content.Context()),wrongView);check(!local.ownsEditor(wrongView),"same owner cannot stamp different editor view");local.clear();
             } else if(mode.equals("r3")) {
-                ImeTextEditActivity a=localEditor();((android.widget.Button)field(a,"save")).performClick();android.os.Handler.drain();check(drafts.pending(),"saved local draft exists before cancel");a.onBackPressed();check(!drafts.pending(),"R3 saved draft Back must cancel source-owned pending");lifecycle(a,"onDestroy");
+                ImeTextEditActivity a=localEditor();editorAction(a,"保存为待接纳草稿").performClick();android.os.Handler.drain();check(drafts.pending(),"saved local draft exists before cancel");a.onBackPressed();check(!drafts.pending(),"R3 saved draft Back must cancel source-owned pending");lifecycle(a,"onDestroy");
                 for(String choice:Arrays.asList("done","cancel","new-owner")) {
-                    ImeTextEditActivity saved=localEditor();((android.widget.Button)field(saved,"save")).performClick();android.os.Handler.drain();
-                    if(choice.equals("done")){((android.widget.Button)field(saved,"exit")).performClick();lifecycle(saved,"onDestroy");check(drafts.pending(),"Done preserves source pending draft");drafts.clear();}
+                    ImeTextEditActivity saved=localEditor();editorAction(saved,"保存为待接纳草稿").performClick();android.os.Handler.drain();
+                    if(choice.equals("done")){editorAction(saved,"完成返回").performClick();lifecycle(saved,"onDestroy");check(drafts.pending(),"Done preserves source pending draft");drafts.clear();}
                     else if(choice.equals("cancel")){Method cancel=ImeTextEditActivity.class.getDeclaredMethod("cancel");cancel.setAccessible(true);cancel.invoke(saved);check(!drafts.pending(),"saved cancel action clears source pending");lifecycle(saved,"onDestroy");}
                     else {drafts.begin("new pending",false,null);Object owner=new Object();org.llmasr.minimal.platform.ImeTextEditDraft.Ticket t=drafts.claim(owner);drafts.save(t,owner,"new saved",(s,m)->{});saved.onBackPressed();lifecycle(saved,"onDestroy");check(drafts.pending()&&drafts.adopt().equals("new saved"),"old Activity cannot cancel newer owner pending");}
                 }
@@ -695,7 +712,7 @@ public final class ImeHistoryContractTest {
             Method resume=ImeTextEditActivity.class.getDeclaredMethod("onResume");resume.setAccessible(true);resume.invoke(a);
             android.os.Handler.pending.remove((Runnable)field(a,"timeout")); // Fake drain has no wall-clock scheduler; expiry is explicitly probed.
             if(!mode.equals("recreate")) {
-                android.widget.EditText editor=(android.widget.EditText)field(a,"editor");editor.setText("activity local edited");android.widget.Button save=(android.widget.Button)field(a,"save");
+                android.widget.EditText editor=(android.widget.EditText)field(a,"editor");editor.setText("activity local edited");android.widget.Button save=editorAction(a,"保存为待接纳草稿");
                 Field listener=android.widget.Button.class.getDeclaredField("listener");listener.setAccessible(true);android.view.View.OnClickListener old=(android.view.View.OnClickListener)listener.get(save);
                 if(mode.equals("save")){save.performClick();save.performClick();android.os.Handler.drain();check(drafts.pending()&&drafts.adopt().equals("activity local edited"),"Activity save creates only one pending local draft");}
                 else {

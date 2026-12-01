@@ -19,6 +19,44 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+class ComposeManifestPolicyTests(unittest.TestCase):
+    def test_inspection_artifacts_not_runtime(self):
+        self.assertFalse(module.has_inspector_jar(['classes.dex','assets/COMPOSE-NOTICES.txt']))
+        self.assertTrue(module.has_inspector_jar(['META-INF/embedded/inspector.jar']))
+        marker = b'Landroidx/inspection/compose/ui/ProguardDetection;'
+        self.assertFalse(module.has_inspection_dex({b'Landroidx/compose/material3/SwitchKt;', marker}))
+        for inspector in (b'Landroidx/inspection/Inspector;', b'Landroidx/compose/ui/inspection/ComposeLayoutInspector;',
+                          marker[:-1] + b'$Other;'):
+            self.assertTrue(module.has_inspection_dex({inspector}))
+
+    def test_private_startup_and_negative_permissions_components(self):
+        good = '''E: manifest
+  E: uses-permission
+    A: android:name="android.permission.RECORD_AUDIO"
+  E: application
+    E: provider
+      A: android:name(0x01010003)="androidx.startup.InitializationProvider" (Raw: "androidx.startup.InitializationProvider")
+      A: android:authorities="org.llmasr.minimal.androidx-startup"
+      A: android:exported(0x01010010)=0x00000000
+      E: meta-data
+        A: android:name="androidx.emoji2.text.EmojiCompatInitializer"
+        A: android:value="androidx.startup"
+      E: meta-data
+        A: android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+        A: android:value="androidx.startup"
+    E: service
+      A: android:name="org.llmasr.minimal.AsrImeService"
+'''
+        module.check_compose_manifest_budget(good)
+        for damaged in [good.replace('RECORD_AUDIO', 'INTERNET'), good+'  E: permission\n',
+                        good+'    E: receiver\n', good+'    E: provider\n', good+'    E: service\n',
+                        good.replace('0x00000000', '0xffffffff'),
+                        good.replace('org.llmasr.minimal.androidx-startup','foreign.provider'),
+                        good.replace('androidx.lifecycle.ProcessLifecycleInitializer','androidx.profileinstaller.ProfileInstallerInitializer')]:
+            with self.assertRaisesRegex(ValueError, 'Compose manifest'):
+                module.check_compose_manifest_budget(damaged)
+
+
 class EditorPolicyTests(unittest.TestCase):
     def test_exact_private_editor_and_negative_policies(self):
         valid = ('  E: application\n'

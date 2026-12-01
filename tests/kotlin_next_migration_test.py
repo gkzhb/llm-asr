@@ -71,7 +71,6 @@ calls++;seen=u;order+="open;";if(fail)throw SENTINEL;return stream!=null?stream:
 ''',
     'android/net/Uri.java': 'package android.net;public final class Uri {public static Uri parse(String s){return new Uri();}public String getScheme(){return "content";}}',
     'android/content/ComponentCallbacks2.java': 'package android.content; public interface ComponentCallbacks2 {void onConfigurationChanged(android.content.res.Configuration c);void onLowMemory();void onTrimMemory(int level);}',
-    'android/content/res/Configuration.java': 'package android.content.res; public class Configuration {}',
     'android/content/SharedPreferences.java': '''package android.content;
 // Host-only named in-memory store, not Android durability or filesystem evidence.
 public final class SharedPreferences {
@@ -217,6 +216,8 @@ def stubs():
     result.pop('org/llmasr/minimal/AppGraph.java')
     result.pop('org/llmasr/minimal/platform/ActivityWindow.java')
     result.update(STUBS)
+    result['android/content/res/Resources.java'] = result['android/content/res/Resources.java'].replace(
+        'public class Resources {', 'public class Resources {public android.util.DisplayMetrics getDisplayMetrics(){return new android.util.DisplayMetrics();}')
     result['android/os/Looper.java'] = '''package android.os;
 public class Looper {private static final Looper MAIN=new Looper();private static final Thread main=Thread.currentThread();
 public static Looper getMainLooper(){return MAIN;}public static Looper myLooper(){return Thread.currentThread()==main?MAIN:null;}}
@@ -237,7 +238,7 @@ private final android.view.Window window=new android.view.Window();public androi
 public final android.view.inputmethod.InputMethodManager keyboardManager=new android.view.inputmethod.InputMethodManager();
 @Override public Object getSystemService(String n){return INPUT_METHOD_SERVICE.equals(n)?keyboardManager:super.getSystemService(n);}
 public android.window.OnBackInvokedDispatcher getOnBackInvokedDispatcher(){return new android.window.OnBackInvokedDispatcher();}
-public boolean isTaskRoot(){return false;}public void setContentView(android.view.View v){} public void finish(){}public boolean isFinishing(){return false;}public boolean isDestroyed(){return false;}
+public boolean isTaskRoot(){return false;}public android.view.View content;public void setContentView(android.view.View v){content=v;} public void finish(){}public boolean isFinishing(){return false;}public boolean isDestroyed(){return false;}
 protected void onCreate(android.os.Bundle b){} protected void onResume(){}protected void onPause(){}protected void onDestroy(){}
 protected void onActivityResult(int a,int b,android.content.Intent i){} public void onBackPressed(){} public static final int RESULT_OK=-1;
 public void startActivityForResult(android.content.Intent i,int c){} }
@@ -409,7 +410,7 @@ public interface OnTouchListener''')
     result['android/graphics/drawable/ColorDrawable.java'] = '''package android.graphics.drawable;public class ColorDrawable extends Drawable {public ColorDrawable(int c){}public void draw(android.graphics.Canvas c){}public void setAlpha(int a){}public void setColorFilter(android.graphics.ColorFilter f){}public int getOpacity(){return -3;}}'''
     result['android/content/res/ColorStateList.java'] = 'package android.content.res;public class ColorStateList {public static ColorStateList valueOf(int color){return new ColorStateList();}}'
     result['android/graphics/drawable/GradientDrawable.java'] = '''package android.graphics.drawable;public class GradientDrawable extends ColorDrawable {
-public static final int OVAL=1;private int shape;public GradientDrawable(){super(0);}public void setColor(int c){}
+public static final int OVAL=1;private int shape;public int color,width;public GradientDrawable(){super(0);}public void setColor(int c){color=c;}public void setSize(int w,int h){width=w;}
 public void setShape(int s){shape=s;}public int getShape(){return shape;}}'''
     result['android/graphics/drawable/RippleDrawable.java'] = '''package android.graphics.drawable;public class RippleDrawable extends ColorDrawable {
 public final Drawable content;public RippleDrawable(android.content.res.ColorStateList color,Drawable content,Drawable mask){super(0);this.content=content;}}'''
@@ -444,7 +445,7 @@ public boolean onKeyDown(int c,android.view.KeyEvent e){return false;}public boo
     result['android/app/Activity.java'] = result['android/app/Activity.java'].replace('protected void onPause(){}', 'public void onWindowFocusChanged(boolean f){}protected void onStop(){}protected void onPause(){}')
     result['android/app/KeyguardManager.java'] = 'package android.app;public class KeyguardManager {public static boolean locked;public boolean isDeviceLocked(){return locked;}}'
     result['android/os/SystemClock.java'] = 'package android.os;public class SystemClock {public static long elapsedRealtime(){return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());}}'
-    result['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setFreezesText(boolean b){}public void setInputType(int n){}public int options,selection=-1;public int length(){return getText().length();}public void setSelection(int n){selection=n;}public void setImeOptions(int n){options=n;}public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo info){info.imeOptions=options;info.inputType=1;info.packageName="org.llmasr.minimal";return(t,n)->true;}public void setImportantForAutofill(int n){}public void setMinLines(int n){}public void setEnabled(boolean b){}}'
+    result['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setFreezesText(boolean b){}public void setInputType(int n){}public int options,selection=-1;public int length(){return getText().length();}public void setSelection(int n){selection=n;}public void setImeOptions(int n){options=n;}public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo info){info.imeOptions=options;info.inputType=1;info.packageName="org.llmasr.minimal";return(t,n)->true;}public int textColor,hintColor,highlightColor;public android.graphics.drawable.GradientDrawable caret; public void setTextColor(int c){textColor=c;}public void setHintTextColor(int c){hintColor=c;}public void setHighlightColor(int c){highlightColor=c;}public void setTextCursorDrawable(android.graphics.drawable.Drawable cursor){caret=(android.graphics.drawable.GradientDrawable)cursor;}public void setImportantForAutofill(int n){}public void setMinLines(int n){}public void setEnabled(boolean b){}}'
     result['android/text/InputType.java'] = 'package android.text;public class InputType {public static final int TYPE_CLASS_TEXT=1,TYPE_TEXT_FLAG_MULTI_LINE=131072,TYPE_TEXT_FLAG_NO_SUGGESTIONS=524288;}'
     result['android/view/inputmethod/EditorInfo.java'] = result['android/view/inputmethod/EditorInfo.java'].replace('public String packageName', 'public static final int IME_FLAG_NO_PERSONALIZED_LEARNING=16777216,IME_FLAG_NO_EXTRACT_UI=268435456;public String packageName')
     result['android/view/View.java'] = result['android/view/View.java'].replace('public boolean pressed;', 'public static final int IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS=8;public void setSaveEnabled(boolean b){}public boolean pressed;')

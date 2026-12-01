@@ -1,0 +1,28 @@
+App UI libraries (llm-asr / 0.28-debug)
+
+AndroidX Activity 1.9.3, Compose UI/Foundation 1.6.8, Material 3 1.2.1,
+and the AndroidX libraries resolved with them
+    Copyright The Android Open Source Project and contributors
+    Apache License, Version 2.0 — text included in KOTLIN-LICENSE.txt
+    Source and notices: https://android.googlesource.com/platform/frameworks/support/
+    Coordinates and checksums: see this project's app dependency lock and verification metadata.
+
+Kotlinx Coroutines (the Android and JVM modules selected in the app lock)
+    Copyright JetBrains s.r.o and contributors
+    Apache License, Version 2.0 — text included in KOTLIN-LICENSE.txt
+    Source and notices: https://github.com/Kotlin/kotlinx.coroutines
+
+JetBrains annotations (the compile/runtime JAR selected in the app lock)
+    Copyright JetBrains s.r.o and contributors
+    Apache License, Version 2.0 — text included in KOTLIN-LICENSE.txt
+    Source and notices: https://github.com/JetBrains/java-annotations
+
+Google Guava ListenableFuture (com.google.guava:listenablefuture:1.0)
+    Copyright (C) 2007 The Guava Authors
+    Apache License, Version 2.0 — text included in KOTLIN-LICENSE.txt
+    Source and notices: https://github.com/google/guava/tree/v27.0/futures/listenablefuture1
+    This artifact includes the ListenableFuture interface, not the full Guava library.
+
+These Java/Kotlin/AndroidX dependencies are separate from the native and
+model assets documented in THIRD-PARTY-NOTICES.txt. No Compose compiler
+or Gradle tooling is included in the app package.

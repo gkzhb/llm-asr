@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Compile ALL Java/Kotlin Android sources only; no packaging/native/device writes.
+# Historical SDK-only compiler. Compose needs the real locked AGP app classpath.
 set -euo pipefail
 : "${ANDROID_HOME:?Use scripts/nix-env.sh apk}"
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+if [ -f android/app/src/org/llmasr/minimal/AppScreen.kt ]; then
+  echo 'BLOCKED: Compose requires the strict AGP app compiler; standalone SDK javac/kotlinc is not a product verification route' >&2
+  exit 2
+fi
 mkdir -p "$root/.work/build"
 work=$(mktemp -d "$root/.work/build/android-javac-XXXXXX")
 trap 'rm -rf "$work"' EXIT

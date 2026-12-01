@@ -9,13 +9,13 @@ mkdir -p "$out"
 # Start from a clean tree; old layout .class files break the symbol owner check.
 rm -rf "$out/classes" "$out/headers" "$out/asr_jni.o"
 mkdir -p "$out/classes" "$out/headers"
-# Standalone subset: ASR sources plus their transitive Java dependencies.
-# Full APK build separately compiles ALL Android sources and checks native owners
-# against the actual linked DSO; this object-only check makes no such claim.
-# Mixed-language dependencies must be compiled before javac generates the bridge header.
-# Header generation still uses the real Java native declarations, not a hand-written stub.
-mapfile -t jvm_files < <(find android/app/src/org/llmasr/minimal -type f \( -name '*.java' -o -name '*.kt' \) | LC_ALL=C sort)
-bash scripts/compile-jvm-sources.sh "$out/classes" "$ANDROID_HOME/platforms/android-35/android.jar" "${jvm_files[@]}"
+# Header generation is independent of UI toolchains and classes. Keep it based
+# on real production, and retain the all-application native-owner check on the
+# actual compiled module outputs in verify-gradle-apk.py (no cycle into preBuild).
+src=android/app/src/org/llmasr/minimal
+bash scripts/compile-jvm-sources.sh "$out/classes" "$ANDROID_HOME/platforms/android-35/android.jar" \
+  "$src/asr/JniNativeTranscription.java" "$src/asr/NativeTranscription.kt" "$src/asr/InferencePhase.kt" \
+  "$src/asr/InferencePhaseListener.kt" "$src/audio/RecordingControl.java" "$src/model/InferenceBackend.kt"
 javac --release 8 -encoding UTF-8 -h "$out/headers" -d "$out/classes" \
   -classpath "$out/classes:$KOTLIN_HOME/lib/kotlin-stdlib.jar" \
   android/app/src/org/llmasr/minimal/asr/JniNativeTranscription.java

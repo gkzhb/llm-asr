@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = {'AppGraph', 'AsrImeService', 'MainActivity', 'LogsActivity',
+APP = {'AppGraph', 'AppScreen', 'AsrImeService', 'MainActivity', 'LogsActivity',
        'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter'}
 RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo',
            'OperationContext', 'ImeBackend', 'LiveRecording', 'LiveRecordingSession'}
@@ -20,6 +20,7 @@ RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'Sa
 # Keep paths/extensions explicit: an arbitrary same-sized baseline is not authorization.
 REVIEWED_SOURCES = frozenset("""
 android/app/src/org/llmasr/minimal/AppGraph.kt
+android/app/src/org/llmasr/minimal/AppScreen.kt
 android/app/src/org/llmasr/minimal/AsrImeService.kt
 android/app/src/org/llmasr/minimal/LogsActivity.kt
 android/app/src/org/llmasr/minimal/ImeTextEditActivity.java
@@ -161,7 +162,7 @@ def check(root=ROOT):
                 owners.add(owner)
                 if '$' not in name:
                     direct_owners.add(owner)
-                if module == 'core' and any(x in path.read_bytes() for x in [b'android/', b'org/json/']):
+                if module == 'core' and any(x in path.read_bytes() for x in [b'android/', b'androidx/', b'org/json/']):
                     raise AssertionError('platform reference in actual core class: ' + name)
         if direct_owners != expected[module]:
             raise AssertionError(module + ' direct production owner missing/extra: ' +

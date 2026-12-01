@@ -34,6 +34,36 @@ SOURCES = tuple(DIAGNOSTICS + name for name in (
     'RuntimeLogText.kt', 'RuntimeLogEventKind.kt', 'RuntimeLogSource.kt'))
 REASON = 'picker-unavailable reason must survive foreground refresh'
 STUBS = {
+    # Activity owners are real; this test-only sink records the immutable projection
+    # and its user actions. It does not implement or test Compose semantics/layout.
+    'android/annotation/SuppressLint.java': 'package android.annotation; public @interface SuppressLint {String[] value();}',
+    'androidx/activity/ComponentActivity.java': 'package androidx.activity; public class ComponentActivity extends android.app.Activity {}',
+    'org/llmasr/minimal/AppScreen.java': '''package org.llmasr.minimal;
+import android.app.Activity;import android.view.View;import android.widget.*;import java.util.function.*;
+public final class AppScreen {
+    private final ScrollView host;
+    private View mountedEditor;
+    public AppScreen(Activity a){host=new ScrollView(a);}
+    public View getView(){return host;}
+    public void show(Page p){host.addView(p.root);if(p.editor!=null && p.editor!=mountedEditor){mountedEditor=p.editor;p.editorReady.run();}}
+    public static final class Page {
+        public final LinearLayout root;
+        private View editor; private Runnable editorReady;
+        public Page(String id){root=new LinearLayout(null);}
+        public void title(String value){text(value);}
+        public void text(String value){if(!value.isEmpty()){TextView t=new TextView(null);t.setText(value);root.addView(t);}}
+        public void selection(String value){text(value);}
+        public void action(String label,boolean available,Runnable run){Button b=new Button(null);b.setText(label);b.setContentDescription(label);b.setEnabled(available);b.setOnClickListener(v->run.run());root.addView(b);}
+        public void secondary(String label,boolean available,Runnable run){action(label,available,run);}
+        public void disclosure(String label,String value){action(label,true,()->text(value));}
+        public void scrollEnd(String label){action(label,true,()->{});}
+        public void editor(View view,Runnable ready){root.addView(view);editor=view;editorReady=ready;}
+        public void choices(String[] labels,int selected,boolean enabled,IntConsumer select){for(int i=0;i<labels.length;i++){int j=i;action(labels[i],enabled,()->select.accept(j));}}
+        // Object ports keep Logs/editor-specific fixtures independent of the recording Graph API.
+        public void setting(Object choice,Object state,boolean enabled,Consumer<Boolean> change,Runnable retry){throw new UnsupportedOperationException();}
+    }
+}
+''',
     'android/os/Bundle.java': 'package android.os; public class Bundle {}\n',
     'android/os/Looper.java': '''package android.os;
 public class Looper { public static Looper getMainLooper(){return new Looper();} }
@@ -195,9 +225,9 @@ check(io.work.isEmpty(),"no queued export at cleanup");persist.work.clear();AppG
 }
 static LinearLayout root(LogsActivity a){return (LinearLayout)((ScrollView)a.content).child;}
 static Object ui(LogsActivity a,String name){try{java.lang.reflect.Field f=LogsActivity.class.getDeclaredField(name);f.setAccessible(true);return f.get(a);}catch(Exception e){throw new AssertionError(e);}}
-static Button button(LogsActivity a){Button b=(Button)ui(a,"export");check(b.getVisibility()==android.view.View.VISIBLE&&b.getText().toString().equals("导出"),"locate actual visible export button");return b;}
-static String status(LogsActivity a){return ((TextView)ui(a,"status")).getText().toString();}
-static String body(LogsActivity a){return ((TextView)ui(a,"body")).getText().toString();}
+static Button button(LogsActivity a){for(android.view.View v:root(a).children)if(v instanceof Button && ((Button)v).getText().toString().equals("导出"))return (Button)v;throw new AssertionError("projected export action missing");}
+static String status(LogsActivity a){String value=(String)ui(a,"status");if(!value.isEmpty())check(root(a).children.stream().anyMatch(v->v instanceof TextView && value.contentEquals(((TextView)v).getText())),"Ln status is projected");return value;}
+static String body(LogsActivity a){return (String)ui(a,"body");}
 static void tick(){int before=Handler.delayed;Handler.tick();
 check(Handler.pending.size()==1 && Handler.delay==1000 && Handler.delayed==before+1,"real refresh reschedules once at 1000ms");}
 static int code(LogsActivity a){return a.requests.get(a.requests.size()-1);}
@@ -736,8 +766,8 @@ def run_suite(source, directory, skip_mutants, suffix=None):
     )
     if (suffix or ACTIVITY_SUFFIX) == '.kt':
         mutants = (
-            ('render-priority', 'status!!.setText(if (pickerUnavailable) PICKER_UNAVAILABLE else RuntimeLogText.export(state))',
-             'status!!.setText(RuntimeLogText.export(state))', REASON),
+            ('render-priority', 'status = if (pickerUnavailable) PICKER_UNAVAILABLE else RuntimeLogText.export(state)',
+             'status = RuntimeLogText.export(state)', REASON),
             ('retry-clear', 'pickerUnavailable = false\n        val intent', 'val intent', 'valid retry must clear picker notice'),
             ('pause-clear', 'windowBack.paused()', 'windowBack.paused(); pickerUnavailable = false', 'failure reason survives pause resume'),
         )

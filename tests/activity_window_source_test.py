@@ -25,11 +25,11 @@ def syntax(text, java, kotlin):
 def check_pages(pages, manifest):
     activities = ET.fromstring(manifest).find('application').findall('activity')
     for name, text in pages.items():
-        configure = syntax(text, 'ActivityWindow.configure(this, scroll);', 'ActivityWindow.configure(this, scroll)')
+        configure = syntax(text, 'ActivityWindow.configure(this, screen.getView());', 'ActivityWindow.configure(this, screen.view)')
         if configure not in text:
             raise ValueError(name + ' normal viewport missing')
-        failure_name = 'text' if name == 'LogsActivity' else 'failure'
-        if syntax(text, 'ActivityWindow.configure(this, ' + failure_name + ');', 'ActivityWindow.configure(this, ' + failure_name + ')') not in text:
+        # The same Compose viewport renders both ready and initialization-failure states.
+        if '初始化失败，请重新安装完整应用。' not in text or text.index(configure) > text.index('AppGraph.install'):
             raise ValueError(name + ' failure viewport missing')
         if syntax(text, 'new ActivityWindow.BackRegistration(this, this::onBackPressed)', 'ActivityWindow.BackRegistration(this, this::onBackPressed)') not in text:
             raise ValueError(name + ' callback must use existing back policy')
@@ -106,7 +106,8 @@ class WiringTests(unittest.TestCase):
 
     def test_real_guard_negative_fixtures(self):
         for name in self.pages:
-            for before in ['ActivityWindow.configure(this, scroll);',
+            configure = syntax(self.pages[name], 'ActivityWindow.configure(this, screen.getView());', 'ActivityWindow.configure(this, screen.view)')
+            for before in [configure,
                            'windowBack.resumed();', 'windowBack.paused();',
                            'new ActivityWindow.BackRegistration(this, this::onBackPressed)']:
                 pages = dict(self.pages)

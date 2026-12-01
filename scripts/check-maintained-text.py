@@ -16,6 +16,7 @@ INVENTORY = (
     'scripts/native_object_inventory.py',
     'native/object-inventory.json',
     'android/app/src/org/llmasr/minimal/AppGraph.kt',
+    'android/app/src/org/llmasr/minimal/AppScreen.kt',
     'android/app/src/org/llmasr/minimal/asr/JniNativeTranscription.java',
     'android/app/src/org/llmasr/minimal/asr/InferenceAdapter.kt',
     'android/app/src/org/llmasr/minimal/asr/NativeResponse.kt',

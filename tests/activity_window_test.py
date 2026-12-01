@@ -97,8 +97,11 @@ public void unregisterOnBackInvokedCallback(OnBackInvokedCallback c){
 if(c!=callback)throw new AssertionError("unregister identity"); unregistered++;callback=null; }
 }
 ''',
+    'android/content/res/Configuration.java': 'package android.content.res;public class Configuration {public static final int UI_MODE_NIGHT_MASK=48,UI_MODE_NIGHT_YES=32;public int uiMode;}',
+    'android/content/res/Resources.java': 'package android.content.res;public class Resources {public final Configuration configuration=new Configuration();public Configuration getConfiguration(){return configuration;}}',
     'android/app/Activity.java': '''package android.app;
 public class Activity { public android.view.Window window=new android.view.Window();
+public final android.content.res.Resources resources=new android.content.res.Resources();public android.content.res.Resources getResources(){return resources;}
 public android.window.OnBackInvokedDispatcher dispatcher=new android.window.OnBackInvokedDispatcher();
 public android.view.Window getWindow(){return window;}
 public android.window.OnBackInvokedDispatcher getOnBackInvokedDispatcher(){
@@ -120,6 +123,8 @@ check(v.l==42 && v.t==24 && v.r==46,"safe per-edge max and base spacing");
 check(v.b==(sdk>=30 ? 304 : 28),"IME union and legacy bottom");
 check((a.window.decor.flags & 64)!=0,"preserve unrelated flags");
 check((a.window.decor.flags & 24)==24,"dark system icons on light page");
+Activity night=new Activity();night.resources.configuration.uiMode=android.content.res.Configuration.UI_MODE_NIGHT_YES;night.window.decor.flags=64|24;ActivityWindow.configure(night,new View());
+check((night.window.decor.flags&24)==0&&(night.window.decor.flags&64)!=0,"light system icons on dark page");
 check(a.window.status==0 && a.window.nav==0 && a.window.contrast,"colors/contrast");
 check(a.window.attrs.layoutInDisplayCutoutMode==1,"cutout edge layout");
 if(sdk>=30){check(!a.window.fits,"edge-to-edge modern");check(i.requested==7,"bars/cutout/IME mask");}

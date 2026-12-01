@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.ArrayList
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 import org.llmasr.minimal.asr.InferenceAdapter
@@ -58,48 +60,100 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     private val modelManagement: ModelManagementController
     private val pickerTickets = ModelPickerTickets()
     private var recordingObserver: WaveInput.Observer? = null
-    private var observationSettings: ObservationSettings? = null
-    private var liveSettings: ObservationSettings? = null
-    private var imeLiveSettings: ObservationSettings? = null
-    fun liveRecordingStatus(): String = liveSettings?.current?.message ?: "实时分段（主 App）：关闭"
-    fun saveLiveRecording(enabled: Boolean): Boolean = saveRecordingChoice(liveSettings, enabled)
-    fun imeLiveRecordingStatus(): String = imeLiveSettings?.current?.message ?: "实时预览（输入法）：关闭"
-    fun saveImeLiveRecording(enabled: Boolean): Boolean = saveRecordingChoice(imeLiveSettings, enabled)
-    fun imeLiveRecordingEnabled(): Boolean = imeLiveSettings?.current?.enabled == true
+    enum class RecordingChoice(val label: String, internal val preference: String) {
+        OBSERVATION("离线语音观察", "recording-observation"),
+        APP_LIVE("实时分段（主 App）", "app-live-recording"),
+        IME_LIVE("实时预览（输入法）", "ime-live-recording");
+
+        fun action(enabled: Boolean): String = (if (enabled) "开启" else "关闭") + label
+        private fun status(enabled: Boolean) = "$label：" + if (enabled) "开启" else "关闭"
+        internal fun confirmed(enabled: Boolean, saved: Boolean = false) = RecordingChoiceState(
+            enabled, enabled, status(enabled) + if (saved) "（已保存，下次录音生效）" else "")
+    }
+
+    /** Last confirmed/default and effective can differ. A failed intent is not a checked state. */
+    @ConsistentCopyVisibility
+    data class RecordingChoiceState internal constructor(
+        val confirmed: Boolean?, val effective: Boolean, val message: String,
+        val pending: Boolean? = null, val retry: Boolean? = null, val persistenceUncertain: Boolean = false
+    )
+
+    private lateinit var recordingChoices: Map<RecordingChoice, RecordingSettings>
+    fun recordingChoice(choice: RecordingChoice): RecordingChoiceState = recordingChoices.getValue(choice).current
+    fun saveRecordingChoice(choice: RecordingChoice, enabled: Boolean): Boolean = submitRecordingChoice(choice, enabled)
+    /** Retry only the intent in this rendered snapshot, not the reverse of the effective value. */
+    fun retryRecordingChoice(choice: RecordingChoice, expected: RecordingChoiceState): Boolean =
+        expected.retry?.let { submitRecordingChoice(choice, it, expected) } ?: false
+
+    fun liveRecordingStatus(): String = recordingChoice(RecordingChoice.APP_LIVE).message
+    fun saveLiveRecording(enabled: Boolean): Boolean = saveRecordingChoice(RecordingChoice.APP_LIVE, enabled)
+    fun imeLiveRecordingEnabled(): Boolean = recordingChoice(RecordingChoice.IME_LIVE).effective
+    fun saveImeLiveRecording(enabled: Boolean): Boolean = saveRecordingChoice(RecordingChoice.IME_LIVE, enabled)
     fun startAppRecording(language: String?, permission: java.util.function.BooleanSupplier): Boolean =
-        if (liveSettings?.current?.enabled == true) asrOperation!!.startLiveRecording(language, permission, liveSession)
+        if (recordingChoice(RecordingChoice.APP_LIVE).effective) asrOperation!!.startLiveRecording(language, permission, liveSession)
         else startObservedRecording(language)
     fun cancelLiveRecording() { asrOperation?.cancelLiveRecording() }
     /** Null is the immutable OFF choice for this recording; never reread during capture. */
-    fun recordingObserver(): WaveInput.Observer? = if (observationSettings?.current?.enabled == true) recordingObserver else null
-    fun observationStatus(): String = observationSettings?.current?.message ?: "离线语音观察：关闭"
+    fun recordingObserver(): WaveInput.Observer? = if (recordingChoice(RecordingChoice.OBSERVATION).effective) recordingObserver else null
+    fun observationStatus(): String = recordingChoice(RecordingChoice.OBSERVATION).message
     fun startObservedRecording(language: String?): Boolean = asrOperation!!.startRecording(language) { recordingObserver() }
-    fun saveObservation(enabled: Boolean): Boolean = saveRecordingChoice(observationSettings, enabled)
-    private fun saveRecordingChoice(settings: ObservationSettings?, enabled: Boolean): Boolean = try {
-        settings != null && coordinator!!.submit { settings.save(enabled); appState!!.notifyChange() }
-    } catch (rejected: java.util.concurrent.RejectedExecutionException) { false }
+    fun saveObservation(enabled: Boolean): Boolean = saveRecordingChoice(RecordingChoice.OBSERVATION, enabled)
 
-    private class ObservationSettings(private val app: Context, private val name: String = "recording-observation",
-        private val label: String = "离线语音观察") {
-        class Selection(val enabled: Boolean, val message: String)
-        private fun prefs() = app.getSharedPreferences(name, Context.MODE_PRIVATE)
-        private fun normal(enabled: Boolean) = Selection(enabled, "$label：" + if (enabled) "开启" else "关闭")
-        @Volatile var current = try {
+    private fun submitRecordingChoice(choice: RecordingChoice, enabled: Boolean, expected: RecordingChoiceState? = null): Boolean {
+        val settings = recordingChoices.getValue(choice)
+        val before = settings.current
+        if (expected != null && before !== expected) return false
+        var attempt: RecordingSettings.Attempt? = null
+        return try {
+            val admitted = coordinator!!.submit({
+                attempt?.let { settings.save(enabled, it.previous); appState!!.notifyChange() }
+            }, {
+                attempt = settings.begin(enabled, expected)
+            }, {
+                attempt?.let { if (settings.reject(it.pending, it.previous, enabled)) appState!!.notifyChange() }
+            })
+            if (!admitted && before.pending == null && settings.reject(before, before, enabled)) appState!!.notifyChange()
+            admitted && attempt != null
+        } catch (rejected: RejectedExecutionException) { false }
+    }
+
+    private class RecordingSettings(private val app: Context, private val choice: RecordingChoice) {
+        private fun prefs() = app.getSharedPreferences(choice.preference, Context.MODE_PRIVATE)
+        private val state = AtomicReference(try {
             when (prefs().getString("silero", null)) {
-                null, "off" -> normal(false)
-                "on" -> normal(true)
+                null, "off" -> choice.confirmed(false)
+                "on" -> choice.confirmed(true)
                 else -> unreadable()
             }
-        } catch (failure: RuntimeException) { unreadable() }
-            private set
-        private fun unreadable() = Selection(false, "${label}设置读取失败或无效；本进程已关闭，未改写存储。")
+        } catch (failure: RuntimeException) { unreadable() })
+        val current: RecordingChoiceState get() = state.get()
+        private fun unreadable() = RecordingChoiceState(null, false, "${choice.label}设置读取失败或无效；本进程已关闭，未改写存储。")
+        private val uncertain = "本进程已关闭；重启后以磁盘为准。"
+        class Attempt(val previous: RecordingChoiceState, val pending: RecordingChoiceState)
+        fun begin(enabled: Boolean, expected: RecordingChoiceState?): Attempt? {
+            while (true) {
+                val previous = current
+                // Recheck at admission: a concurrently superseded retry cannot write.
+                if (expected != null && previous !== expected) return null
+                val pending = previous.copy(message = "正在保存：${choice.action(enabled)}。" +
+                    if (previous.persistenceUncertain) uncertain else "", pending = enabled, retry = null)
+                if (state.compareAndSet(previous, pending)) return Attempt(previous, pending)
+            }
+        }
+        // A concurrent rejection cannot replace a newer pending or terminal state.
+        fun reject(expected: RecordingChoiceState, previous: RecordingChoiceState, enabled: Boolean): Boolean =
+            state.compareAndSet(expected, previous.copy(message = "未能提交：${choice.action(enabled)}。本次未写入。" +
+                if (previous.persistenceUncertain) uncertain else "", retry = enabled))
         // Same shared worker admits recording and settings writes. A failed
         // commit can dirty the preferences cache; never reread it in-process.
-        fun save(enabled: Boolean) {
+        fun save(enabled: Boolean, previous: RecordingChoiceState) {
             val saved = try { prefs().edit().putString("silero", if (enabled) "on" else "off").commit() }
                         catch (failure: RuntimeException) { false }
-            current = if (saved) Selection(enabled, normal(enabled).message + "（已保存，下次录音生效）")
-                      else Selection(false, "${label}保存未确认；本进程已关闭。请重新选择开启或关闭，重启后以磁盘为准。")
+            state.set(if (saved) choice.confirmed(enabled, saved = true)
+                      else RecordingChoiceState(previous.confirmed, false,
+                          "${choice.action(enabled)}保存未确认；$uncertain" +
+                              if (enabled) "请重试开启。" else "请用下方按钮重试关闭；拨动开关会尝试开启。",
+                          retry = enabled, persistenceUncertain = true))
         }
     }
     // Lazy supplier: constructing the graph performs no history filesystem access.
@@ -248,10 +302,8 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                         else -> WaveInput.Observation.INDETERMINATE
                     }
                 }
-                built.observationSettings = ObservationSettings(app)
-                // One implementation, separate surface consent: v26 App choices never opt the IME in.
-                built.liveSettings = ObservationSettings(app, "app-live-recording", "实时分段（主 App）")
-                built.imeLiveSettings = ObservationSettings(app, "ime-live-recording", "实时预览（输入法）")
+                // One implementation, separate v27 preference files and independent surface consent.
+                built.recordingChoices = RecordingChoice.entries.associateWith { RecordingSettings(app, it) }
                 built.imeHistoryDirectory = { java.io.File(app.noBackupFilesDir, "ime-private") }
                 app.registerComponentCallbacks(object : ComponentCallbacks2 {
                     override fun onConfigurationChanged(configuration: Configuration) {}

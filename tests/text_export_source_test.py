@@ -13,14 +13,14 @@ def check_main(s):
     assert 'textExport().removeListener(appStateListener)' in pause
     assert 'exportPage.destroy()' in destroy
     assert 'TextExportController.Listener' in s
-    assert 'exportStatus.setText(TextExportController.statusText(exportState))' in s
+    assert 'ui.text(TextExportController.statusText(exportState))' in s
     assert 'final ResultState.Snapshot original' in s
     assert 'currentRevision()' not in s
     assert 'appStateListener.whileExportBusy(foreground && exportState.busy())' in s
     poll=s.split('synchronized void whileExportBusy',1)[1].split('synchronized void detach',1)[0]
     assert 'main.removeCallbacks(this)' in poll and 'if(busy)main.postDelayed(this,250L)' in poll
     assert 'appStateListener.detach()' in pause and 'appStateListener.detach()' in destroy
-    assert 'buttons.add(exportBtn)' not in s
+    assert 'ui.secondary("导出 TXT",foreground && !state.lastText().isEmpty() && !exportState.busy()' in s
     assert '已开始的外部写入不能撤回' in s
     leave=s.split('private void changePage(',1)[1].split('private void displayPage',1)[0]
     assert 'revokeWave(); exportPage.destroy(); exportPage=new TextExportPage' in leave

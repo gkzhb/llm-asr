@@ -78,6 +78,8 @@ def stage(root, output, native_path):
     # AGP8 requires namespace in DSL, not source manifest package. Keep source
     # manifest frozen for legacy checks; remove only redundant generated attributes.
     ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+    # Lint source directives and manifest-merger markers retain the tools namespace.
+    ET.register_namespace('tools', 'http://schemas.android.com/tools')
     manifest = ET.parse(root / 'android/app/AndroidManifest.xml')
     android = '{http://schemas.android.com/apk/res/android}'
     for key in ('package', android + 'versionCode', android + 'versionName'):

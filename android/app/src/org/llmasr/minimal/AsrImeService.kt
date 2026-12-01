@@ -75,6 +75,7 @@ class AsrImeService : InputMethodService() {
     private var graph: AppGraph? = null
     private var controller: ImeController? = null
     private var session: ImeSession? = null
+    private var liveRecordingGate: CaptureGate? = null
     private var rerecordFor: ImeSession? = null
     private var status: TextView? = null
     private var preview: TextView? = null
@@ -288,7 +289,7 @@ class AsrImeService : InputMethodService() {
     }
     private fun leaveForExternalUi(launch: Runnable) {
         val field = currentInputEditorInfo?.let { key(it) }
-        visible = false; session = null; recovery = null
+        visible = false; session = null; liveRecordingGate = null; recovery = null
         if (controller != null) controller!!.leaveForExternalUi({ requestHideSelf(0) }, launch)
         else {
             try { requestHideSelf(0) } catch (ignored: RuntimeException) { /* Best-effort hide; still attempt the user action. */ }
@@ -433,7 +434,7 @@ class AsrImeService : InputMethodService() {
         override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
         @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
-    private fun invalidate() { recovery = null; panelWindow?.cancelGesture(); closeHistory(); rerecordFor = null; if (controller != null) controller!!.invalidate(); session = null }
+    private fun invalidate() { recovery = null; panelWindow?.cancelGesture(); closeHistory(); rerecordFor = null; liveRecordingGate = null; if (controller != null) controller!!.invalidate(); session = null }
     private fun renewSession() {
         invalidate()
         val info = currentInputEditorInfo
@@ -500,18 +501,30 @@ class AsrImeService : InputMethodService() {
         rerecordFor = null
         if (session === expected && eligible() && isInputViewShown && permitted()) {
             val selected = when (language!!.selectedItemPosition) { 1 -> "English"; 2 -> "auto"; else -> "Chinese" }
-            controller!!.start(expected, selected, CaptureGate(this, expected)) { graph!!.recordingObserver() }
+            val graph = graph!!
+            val livePreview = graph.imeLiveRecordingEnabled()
+            val gate = CaptureGate(this, expected, livePreview)
+            if (livePreview && !gate.allowed()) { render(); return }
+            if (controller!!.start(expected, selected, gate, livePreview) { graph.recordingObserver() }) {
+                liveRecordingGate = if (livePreview) gate else null
+            }
         }
         render()
     }
     private fun commitPreview() {
+        if (Looper.myLooper() != Looper.getMainLooper()) return
         rerecordFor = null
         if (historyOpen) return
-        if (!eligible() || !isInputViewShown) { invalidate(); render(); return }
+        if (!eligible() || !isInputViewShown || liveRecordingGate?.allowed() == false) {
+            invalidate(); render(); return
+        }
         val info = currentInputEditorInfo
         val connection = currentInputConnection
         controller!!.commit(session, key(info), info!!.inputType, info.imeOptions,
-            if (connection == null) null else ImeController.Commit { text -> connection.commitText(text, 1) })
+            if (connection == null) null else ImeController.Commit { text ->
+                if (liveRecordingGate?.allowed() == false) false else connection.commitText(text, 1)
+            })
+        if (session?.preview()?.isEmpty() == true) liveRecordingGate = null
         render()
     }
     /** Manual key admission is separate from voice permission/model/owner readiness. */
@@ -540,7 +553,8 @@ class AsrImeService : InputMethodService() {
     private fun render() {
         if (status == null) return
         renderPanelMode()
-        if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()
+        if (session != null && (!eligible() || !isInputViewShown || liveRecordingGate?.allowed() == false ||
+                (!permitted() && controller?.ownsTask() == true))) invalidate()
         bindEnter()
         val allowed = eligible()
         if (!allowed || !isInputViewShown || controller?.busy() == true || deviceLocked()) closeHistory()
@@ -975,14 +989,22 @@ class AsrImeService : InputMethodService() {
     }
     /** Main-thread snapshot of the actual editor/visibility/permission after slow preparation.
      * Weak target only; a timed-out queued gate can never authorize late capture. */
-    private class CaptureGate(service: AsrImeService, private val expected: ImeSession) : ImeController.CaptureIntent {
+    private class CaptureGate @JvmOverloads constructor(service: AsrImeService, private val expected: ImeSession,
+        private val livePreview: Boolean = false) : ImeController.CaptureIntent {
         private val target = WeakReference(service)
         private val main = Handler(Looper.getMainLooper())
-        override fun start(hardwareStart: Runnable): Boolean {
+        private val viewGeneration = service.inputViewGeneration
+        private val connection = if (livePreview) WeakReference(service.currentInputConnection) else null
+        private fun eligibleNow(service: AsrImeService?, requirePermission: Boolean = true): Boolean =
+            service != null && service.session === expected && service.eligible() && service.isInputViewShown &&
+            (!requirePermission || service.permitted()) &&
+            (!livePreview || (service.inputViewGeneration == viewGeneration && service.inputView?.isAttachedToWindow == true &&
+                connection?.get()?.let { it === service.currentInputConnection } == true && !service.deviceLocked()))
+        override fun start(hardwareStart: Runnable): Boolean = dispatch(hardwareStart, true)
+        override fun publishLive(result: Runnable): Boolean = dispatch(result, true)
+        private fun dispatch(hardwareStart: Runnable, requirePermission: Boolean): Boolean {
             fun invoke(): Boolean {
-                val service = target.get()
-                if (service == null || service.session !== expected || !service.eligible() ||
-                    !service.isInputViewShown || !service.permitted()) return false
+                if (!eligibleNow(target.get(), requirePermission)) return false
                 hardwareStart.run() // Same main turn as final platform eligibility; no worker/main snapshot gap.
                 return true
             }
@@ -1019,15 +1041,13 @@ class AsrImeService : InputMethodService() {
         }
         // Publish under the same main-thread platform admission as actual start,
         // not on the worker after a stale allowed() snapshot.
-        override fun publish(result: Runnable) { start(result) }
+        override fun publish(result: Runnable) { dispatch(result, true) }
         override fun allowed(): Boolean {
             val result = AtomicBoolean(false)
             val done = CountDownLatch(1)
             val check = Runnable {
                 try {
-                    val service = target.get()
-                    result.set(service != null && service.session === expected && service.eligible() &&
-                        service.isInputViewShown && service.permitted())
+                    result.set(eligibleNow(target.get()))
                 } finally { done.countDown() }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) check.run()

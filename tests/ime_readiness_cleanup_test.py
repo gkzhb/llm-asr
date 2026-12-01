@@ -40,9 +40,7 @@ def case(module, *, primary=None, ledger='valid', restore_failure=None, probe_fa
         stdlib.parent.mkdir(); stdlib.write_bytes(b'fake-stdlib')
         target = root / 'evidence/AsrImeService.kt'
         original = (b' && !busy && wired\n'
-                    b'override fun start(hardwareStart: Runnable): Boolean {\n'
-                    b'!service.isInputViewShown || !service.permitted()) return false\n'
-                    b'override fun publish(result: Runnable) { start(result) }\n'
+                    b'override fun publish(result: Runnable) { dispatch(result, true) }\n'
                     b'stage + (if (allowed && presentation.detail.isNotEmpty()) "\\n" + presentation.detail else "")\n')
         calls = []
         active = False

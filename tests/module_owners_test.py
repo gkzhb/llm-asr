@@ -11,8 +11,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = {'AppGraph', 'AsrImeService', 'MainActivity', 'LogsActivity',
-       'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter', 'LiveRecording'}
-RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo', 'OperationContext', 'ImeBackend'}
+       'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter'}
+RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo',
+           'OperationContext', 'ImeBackend', 'LiveRecording', 'LiveRecordingSession'}
 
 
 # Reviewed source inventory (including the core-only speech segmenter).
@@ -96,7 +97,10 @@ android/app/src/org/llmasr/minimal/transcription/AppReportWriter.java
 android/app/src/org/llmasr/minimal/transcription/AppRequestPolicy.java
 android/app/src/org/llmasr/minimal/transcription/AppState.kt
 android/app/src/org/llmasr/minimal/transcription/AsrOperation.kt
+android/app/src/org/llmasr/minimal/transcription/LiveParagraph.java
+android/app/src/org/llmasr/minimal/transcription/LiveRecordingEvents.kt
 android/app/src/org/llmasr/minimal/transcription/LiveRecording.kt
+android/app/src/org/llmasr/minimal/transcription/LiveRecordingSession.kt
 android/app/src/org/llmasr/minimal/transcription/ResultFiles.kt
 android/app/src/org/llmasr/minimal/transcription/ResultState.java
 android/app/src/org/llmasr/minimal/transcription/TextExportController.kt

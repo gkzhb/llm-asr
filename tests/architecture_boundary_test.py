@@ -33,6 +33,7 @@ PACKAGE_MAP = {
     'AppState': 'transcription', 'ResultState': 'transcription',
     'TextExportController': 'transcription', 'TextExportPage': 'transcription',
     'AsrOperation': 'transcription', 'AppRequestPolicy': 'transcription', 'LiveRecording': 'transcription',
+    'LiveRecordingEvents': 'transcription', 'LiveRecordingSession': 'transcription', 'LiveParagraph': 'transcription',
     'AppReportWriter': 'transcription', 'ResultFiles': 'transcription',
     'ImeSession': 'ime', 'ImeFieldPolicy': 'ime', 'ImeController': 'ime', 'ImeBackend': 'ime',
     'ImeCapture': 'ime', 'ImeHistory': 'ime', 'ImeHistoryStore': 'ime',
@@ -125,7 +126,7 @@ def adapter_constructions(source):
     # Narrow Java/Kotlin construction spelling; literals/comments cannot add or hide a call.
     code = IGNORED.sub(' ', source)
     return len(re.findall(r'\b(?:new\s+)?InferenceAdapter\s*\(', code))
-for name in ['AsrOperation', 'ImeBackend']:
+for name in ['AsrOperation', 'ImeBackend', 'LiveRecordingSession']:
     check_inference_caller(path_of(name).read_text())
 for fixture in ['MainActivity.invokeTranscribe();', 'AppGraph graph;', 'JSONObject r;',
                 'MessageDigest digest;', 'System.loadLibrary("x");']:
@@ -143,8 +144,8 @@ ASSEMBLY = [
     ('new InferenceAdapter(logStore, access::requireResidentReady,', 'InferenceAdapter(logStore, access::requireResidentReady,'),
     ('null, bridge, new InferenceAdapter.Session()', 'null, checkedBridge, object : InferenceAdapter.Session'),
     ('inference, new AppReportWriter(opCtx)', 'inference, AppReportWriter(opCtx)'),
-    ('logStore, logWorker, inference)', 'logStore, logWorker, inference)'),
-    ('new ImeBackend(context, modelRepository, inference, modelAccess)', 'ImeBackend(context, modelRepository, inference, modelAccess!!)'),
+    ('logStore, logWorker, inference)', 'logStore, logWorker, imeBackend, liveSession)'),
+    ('new ImeBackend(context, modelRepository, inference, modelAccess)', 'ImeBackend(opCtx, repository, inference, access, liveSession)'),
 ]
 def check_assembly(source, kotlin):
     require_adapter_contract(adapter_constructions(source) == 1, 'graph must construct exactly one inference adapter')
@@ -221,6 +222,11 @@ def check_package(package, text, owner=None):
     # Never grant the platform package access to other IME authority owners.
     if owner == 'ImePanelWindow' and package == 'platform':
         checked_refs = checked_refs - {'ImePanelGeometry'}
+    # IME consumes only recording-local contracts, not App text/report/presentation authority.
+    if owner == 'ImeController' and package == 'ime':
+        checked_refs = checked_refs - {'LiveRecordingEvents', 'LiveParagraph'}
+    if owner == 'ImeBackend' and package == 'ime':
+        checked_refs = checked_refs - {'LiveRecordingEvents', 'LiveRecordingSession'}
     destinations = {pkg_of(name) for name in checked_refs & PACKAGE_MAP.keys()}
     forbidden = destinations - {package} - ALLOWED[package]
     require_architecture(not forbidden, f'{package} forbidden dependencies: {sorted(forbidden)}')
@@ -276,6 +282,8 @@ edge_negatives += [('platform', 'ImePanelGeometry geometry;', 'UnknownOwner', 't
                    ('platform', 'String text="http://safe"; ImeController authority;', 'ImePanelWindow',
                     "platform forbidden dependencies: ['ime']"),
                    ('ime', 'AppState state;', 'ImePanelGeometry', "ime forbidden dependencies: ['transcription']"),
+                   ('ime', 'AppState state;', 'ImeController', "ime forbidden dependencies: ['transcription']"),
+                   ('ime', 'AppReportWriter reports;', 'ImeBackend', "ime forbidden dependencies: ['transcription']"),
                    ('ime', 'AppGraph graph;', 'ImePanelGeometry', "ime forbidden dependencies: ['root']")]
 for package, text, owner, diagnostic in edge_negatives:
     try:

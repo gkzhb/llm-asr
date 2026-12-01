@@ -28,8 +28,8 @@ public final class MainActivity extends Activity {
     private enum Page { HOME, TRANSCRIBE, IME_SETTINGS, INFERENCE_SETTINGS }
     private volatile Page page=Page.HOME;
     private LinearLayout home, transcriptionPage, imeSettings, inferenceSettings;
-    private TextView backendStatus, observationStatus, liveStatus;
-    private Button cpuBackend, openclBackend, enableObservation, disableObservation, enableLive, disableLive;
+    private TextView backendStatus, observationStatus, liveStatus, imeLiveStatus;
+    private Button cpuBackend, openclBackend, enableObservation, disableObservation, enableLive, disableLive, enableImeLive, disableImeLive;
     private TextExportPage<Uri> exportPage;
     private volatile boolean foreground;
     private Page pendingEntry;
@@ -147,6 +147,10 @@ public final class MainActivity extends Activity {
             android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
             if(imm!=null)imm.showInputMethodPicker();
         }));
+        imeLiveStatus=text(imeSettings,"",16);
+        enableImeLive=navigation(imeSettings,"开启实时预览（输入法）",() -> selectImeLive(true));
+        disableImeLive=navigation(imeSettings,"关闭实时预览（输入法）",() -> selectImeLive(false));
+        text(imeSettings,"实验模式，默认关闭，与主 App 的开关各自独立。先准备当前模型，再录音，最长30秒。片段只在键盘内预览；结束后仍需手动确认输入。",16);
         disclosure(imeSettings,"首次使用与隐私","1. 授权麦克风；2. 在系统设置启用；3. 切换到本输入法后手动录音。敏感输入框不可录音；临时预览需确认才输入。缺少模型时，返回首页→模型。");
     }
     private void buildInferenceSettings() {
@@ -158,9 +162,9 @@ public final class MainActivity extends Activity {
         disableObservation=navigation(inferenceSettings,"关闭离线语音观察",() -> selectObservation(false));
         text(inferenceSettings,"只在普通录音手动停录后离线观察。主 App 和输入法共用；不影响完整录音转写。",16);
         liveStatus=text(inferenceSettings,"",16);
-        enableLive=navigation(inferenceSettings,"开启实时分段（仅 App）",() -> selectLive(true));
-        disableLive=navigation(inferenceSettings,"关闭实时分段（仅 App）",() -> selectLive(false));
-        text(inferenceSettings,"实验模式 · CPU 语音检测，使用已准备的 CPU 或 OpenCL 模型，最长30秒。仅追加到 App 文本；不改变输入法。",16);
+        enableLive=navigation(inferenceSettings,"开启实时分段（主 App）",() -> selectLive(true));
+        disableLive=navigation(inferenceSettings,"关闭实时分段（主 App）",() -> selectLive(false));
+        text(inferenceSettings,"实验模式 · CPU 语音检测，使用已准备的 CPU 或 OpenCL 模型，最长30秒。仅追加到 App 文本；输入法设置独立。",16);
         cpuBackend=navigation(inferenceSettings,"CPU（默认，驻留复用）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.CPU));
         openclBackend=navigation(inferenceSettings,"GPU · OpenCL（实验性，每次重新加载）",() -> selectBackend(org.llmasr.minimal.model.InferenceBackend.OPENCL));
         text(inferenceSettings,"切换会释放原实例，保存确认成功后需重新准备。失败时持久化状态可能不确定，暂停推理；请明确选择并重试保存。OpenCL 仅主解码运行时；音频编码为 CPU，算子可能回退 CPU。驱动可能不可用，未验证速度或质量。完成状态未确认时禁用本进程推理，须完整重启进程。",16);
@@ -173,6 +177,11 @@ public final class MainActivity extends Activity {
     private void selectLive(boolean enabled) {
         if(!foreground || page!=Page.INFERENCE_SETTINGS || graph.coordinator().isBusy())return;
         if(!graph.saveLiveRecording(enabled))toast("未保存实时分段设置，请稍后重试。");
+        refresh();
+    }
+    private void selectImeLive(boolean enabled) {
+        if(!foreground || page!=Page.IME_SETTINGS || graph.coordinator().isBusy())return;
+        if(!graph.saveImeLiveRecording(enabled))toast("未保存输入法实时预览设置，请稍后重试。");
         refresh();
     }
     private void selectBackend(org.llmasr.minimal.model.InferenceBackend backend) {
@@ -310,6 +319,8 @@ public final class MainActivity extends Activity {
         enableObservation.setEnabled(available); disableObservation.setEnabled(available);
         liveStatus.setText(graph.liveRecordingStatus());
         enableLive.setEnabled(available); disableLive.setEnabled(available);
+        imeLiveStatus.setText(graph.imeLiveRecordingStatus());
+        enableImeLive.setEnabled(available); disableImeLive.setEnabled(available);
         org.llmasr.minimal.audio.WaveInput.Observation value=graph.appState().recordingObservation();
         vadResult.setVisibility(value==null?View.GONE:View.VISIBLE);
         vadResult.setText(value==null?"":"最近一次手动停录 · "+value.label+"（不影响转写）");

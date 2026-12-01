@@ -62,7 +62,8 @@ public final class NextAppContractTest {
                  AutoCloseable waitForLog=()->awaitTerminal(log,millis,"log")) {
                 try (AutoCloseable closeLog=()->graph.runtimeLogWorker().close()) { awaitTerminal(shared,millis,"shared"); }
             }
-            if(graph.coordinator().isBusy())throw new IOException("shared graph still owns work; retain "+root);
+            if(graph.coordinator().isBusy()&&!graph.coordinator().isPoisoned())throw new IOException("shared graph still owns work; retain "+root);
+            // Poison is sticky busy even after the executor has actually terminated.
             check(singleton.get(null)==graph,"graph ownership changed before reset");
             singleton.set(null,null);graph=null;
         }
@@ -236,17 +237,18 @@ public final class NextAppContractTest {
             };
             // The Kotlin internal method suffix follows the compiler module name.
             java.lang.reflect.Method entry=Arrays.stream(AsrOperation.class.getMethods()).filter(m->m.getName().startsWith("startLiveRecording$")).findFirst().orElseThrow(AssertionError::new);
-            kotlin.jvm.functions.Function4<RecordingControl,String,String,InferenceBackend,LiveRecording.ScoreStream> scorer=(control,c,t,backend)->{
+            LiveRecordingSession.Scorer scorer=(control,c,t,backend)->{
                 check(backend==(gpu?InferenceBackend.OPENCL:InferenceBackend.CPU),"selected backend reaches native open port");
                 worker[0]=Thread.currentThread();
                 if(mode.equals("release-before-start"))operation.startRelease();
-                return new LiveRecording.ScoreStream(){
+                return new LiveRecordingSession.ScoreStream(){
                     int frame;
                     public float score(short[] pcm,int n){check(Thread.currentThread()==worker[0],"same worker scoring");int f=frame++;return multiple&&f>=4&&f<14?0f:1f;}
                     public void close(){check(control.released()&&Thread.currentThread()==worker[0],"scorer close after capture release on worker");streamClosed.set(true);if(mode.equals("cancel-first")){reached.countDown();awaitLiveTerminal(resume);}}
                 };
             };
-            boolean admitted=(Boolean)entry.invoke(operation,"auto",(java.util.function.BooleanSupplier)()->true,scorer);
+            boolean admitted=(Boolean)entry.invoke(operation,"auto",(java.util.function.BooleanSupplier)()->true,
+                new LiveRecordingSession(access,adapter,coordinator,scorer));
             check(admitted,"actual live task admitted");
             if(mode.equals("opencl-deny")||mode.equals("release-before-start")||mode.equals("partial-failure")) {
                 coordinator.awaitFree();
@@ -1098,7 +1100,7 @@ public final class NextAppContractTest {
         try(FirstUse f=new FirstUse()){
             // Obtain the actual Service gate; no copy of production dispatch/arbitration logic.
             Class<?> type=Class.forName("org.llmasr.minimal.AsrImeService$CaptureGate");
-            java.lang.reflect.Constructor<?> ctor=type.getDeclaredConstructors()[0];ctor.setAccessible(true);
+            java.lang.reflect.Constructor<?> ctor=type.getDeclaredConstructor(AsrImeService.class,ImeSession.class);ctor.setAccessible(true);
             ImeController.CaptureIntent intent=(ImeController.CaptureIntent)ctor.newInstance(f.service,field(f.service,"session"));
             for(String mode:Arrays.asList("queued-cancel","queued-timeout","throw","running-interrupt")){
                 android.os.Handler.pending.clear();android.os.Handler.posted.drainPermits();

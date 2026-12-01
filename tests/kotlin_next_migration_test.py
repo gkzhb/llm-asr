@@ -27,7 +27,7 @@ def load(name, path):
 owned = load('_next_owned', ROOT / 'tests/logs_activity_picker_test.py')
 window = load('_next_window_fixtures', ROOT / 'tests/activity_window_test.py')
 SELECTED = ('modelmanagement/ModelManagementController', 'AppGraph', 'transcription/AsrOperation',
-            'transcription/LiveRecording', 'audio/SpeechSegmenter',
+            'transcription/LiveRecording', 'transcription/LiveRecordingSession', 'audio/SpeechSegmenter',
             'AsrImeService', 'LogsActivity', 'ImeTextEditActivity', 'platform/ImeTextEditDraft', 'platform/ActivityWindow', 'platform/ImePanelWindow')
 APP_BASE = ROOT / 'android/app/src/org/llmasr/minimal'
 STUBS = {
@@ -185,13 +185,14 @@ calls++;try{beforeStart.run();boolean started=gate==null?c.start(()->{starts++;}
 import org.llmasr.minimal.task.RequestContext; import org.llmasr.minimal.asr.NativeResponse;
 public final class AppReportWriter implements AppRequestPolicy.Reports {
 public Throwable cause;public boolean failSuccess,reportedAtSuccess;public int successes,failures;public RequestContext lastContext;
+public java.util.function.Consumer<Throwable> failed=t->{};
 public AppReportWriter(org.llmasr.minimal.platform.OperationContext c){}
 public interface LiveReport{void run(RequestContext c,int count)throws java.io.IOException;}
 public LiveReport live=(c,n)->{throw new AssertionError("live report fixture not installed");};
 public int cancels;
 public void writePending(RequestContext c){} public void writeTerminal(RequestContext c){}public void writeCancel(RequestContext c){cancels++;lastContext=c;}
 public void writeLiveComplete(RequestContext c,int segments)throws java.io.IOException{lastContext=c;live.run(c,segments);}
-public void writeFailure(RequestContext c,Throwable t){cause=t;failures++;lastContext=c;}
+public void writeFailure(RequestContext c,Throwable t){cause=t;failures++;lastContext=c;failed.accept(t);}
 public void writeSuccess(RequestContext c,NativeResponse r,java.io.File f,double s,String l,String source)throws java.io.IOException {
 successes++;reportedAtSuccess=c.inferenceReported;lastContext=c;if(failSuccess)throw new java.io.IOException("synthetic report failure");}}
 ''',
@@ -480,10 +481,11 @@ def prepare(directory):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
         sources.append(target)
-    fixture = ROOT / 'tests/fixtures/kotlin-next/NextAppContractTest.java'
-    target = directory / 'callers' / fixture.name
-    shutil.copyfile(fixture, target)
-    sources.append(target)
+    for fixture_name in ('NextAppContractTest.java', 'SharedLiveCallersTest.java'):
+        fixture = ROOT / 'tests/fixtures/kotlin-next' / fixture_name
+        target = directory / 'callers' / fixture.name
+        shutil.copyfile(fixture, target)
+        sources.append(target)
     for name, text in stubs().items():
         target = directory / 'fakes' / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -521,6 +523,10 @@ def suite(directory, green_only):
         return classes
 
     baseline_classes = compile_run('green')
+    shared = owned.execute(['java', '-cp', str(baseline_classes) + ':' + str(stdlib), 'SharedLiveCallersTest'],
+                           directory, 'shared-live-callers', 65)
+    require(shared.returncode == 0 and b'PASS shared live App and IME callers' in shared.stdout,
+            'shared live real caller contract failed\n' + shared.stderr.decode())
     abi = owned.execute(['java', '-cp', str(baseline_classes) + ':' + str(stdlib), 'KotlinMigrationTest'],
                         directory, 'controller-java-abi', 45)
     require(abi.returncode == 0 and b'PASS next Controller Java ABI/nullable wiring' in abi.stdout,
@@ -774,15 +780,9 @@ def ime_model_ready_suite(directory, service_source=None, expect_red=False, muta
          'first-use record must be enabled without proof or resident'),
         # Mutate only permission at result publication. Leave hardware start,
         # allowed(), the main-thread dispatch, visibility and editor policy intact.
-        ('stale-click-admission', (
-            ('override fun start(hardwareStart: Runnable): Boolean {',
-             'override fun start(hardwareStart: Runnable): Boolean = startChecked(hardwareStart, true)\n'
-             '        private fun startChecked(hardwareStart: Runnable, requirePermission: Boolean): Boolean {'),
-            ('!service.isInputViewShown || !service.permitted()) return false',
-             '!service.isInputViewShown || (requirePermission && !service.permitted())) return false'),
-            ('override fun publish(result: Runnable) { start(result) }',
-             'override fun publish(result: Runnable) { startChecked(result, false) }'),
-        ), None, 'permission change during prepare must prevent publication'),
+        ('stale-click-admission', 'override fun publish(result: Runnable) { dispatch(result, true) }',
+         'override fun publish(result: Runnable) { dispatch(result, false) }',
+         'permission change during prepare must prevent publication'),
         ('own-busy-priority', 'stage + (if (allowed && presentation.detail.isNotEmpty()) "\\n" + presentation.detail else "")',
          '"模型未准备，请返回首页→模型。"',
          'owned IME task must retain session progress while resident active'),

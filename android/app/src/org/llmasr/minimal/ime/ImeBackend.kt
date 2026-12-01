@@ -13,10 +13,13 @@ import org.llmasr.minimal.model.ModelAccess
 import org.llmasr.minimal.model.ModelReadiness
 import org.llmasr.minimal.platform.OperationContext
 import org.llmasr.minimal.task.RequestContext
+import org.llmasr.minimal.transcription.LiveRecordingEvents
+import org.llmasr.minimal.transcription.LiveRecordingSession
 
 /** Application-context-only adapter; no Service, View, report or text store. */
-class ImeBackend(private val context: OperationContext?, private val modelRepository: ModelRepository?,
-                 private val inference: InferenceAdapter?, private val modelAccess: ModelAccess) : ImeController.Backend {
+class ImeBackend @JvmOverloads constructor(private val context: OperationContext?, private val modelRepository: ModelRepository?,
+    private val inference: InferenceAdapter?, private val modelAccess: ModelAccess,
+    private val liveSession: LiveRecordingSession? = null) : ImeController.Backend {
     private var modelBinding: ModelAccess.Binding? = null
     private var generation: String? = null
     private var captureEpoch = 0L
@@ -49,6 +52,15 @@ class ImeBackend(private val context: OperationContext?, private val modelReposi
             modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath),
             modelAccess.cachePath(context!!.cacheDir()!!.absolutePath)) { progress.update(it) }
         if (generation != modelAccess.readyGeneration()) throw IOException("模型世代已变化")
+    }
+    override fun captureLive(request: RequestContext, control: RecordingControl, language: String?, events: LiveRecordingEvents) {
+        // ImeController qualified, pinned and prepared this same selection on this worker.
+        if (generation != modelAccess.readyGeneration()) throw IOException("模型世代已变化")
+        val session = liveSession ?: throw IOException("实时预览不可用，未开始录音")
+        session.run(request, RuntimeLogSource.IME, language, { context!!.filesDir() }, {
+            modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath) to
+                modelAccess.cachePath(context!!.cacheDir()!!.absolutePath)
+        }, control, { true }, events) // CaptureGate + controller turn checks are in the events, not under a worker lock.
     }
     @Throws(IOException::class)
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")

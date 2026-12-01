@@ -28,6 +28,8 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
     private var releaseEpoch = 0L
     private var maintenance = 0
     private var active: Any? = null
+    private var liveScorerScope = false
+    private var failedLiveRequest = false
     fun snapshot(): Snapshot = synchronized(monitor) { Snapshot(state, pending, backend, !poisoned && (readyState() || state == State.ACTIVE)) }
     private fun workerOnly() { if (!worker.isWorker()) throw IOException("模型操作必须在共享工作线程执行") }
 
@@ -123,16 +125,44 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
     @Throws(Exception::class)
     fun finish(token: Any, success: Boolean) {
         workerOnly()
-        synchronized(monitor) {
+        val drain = synchronized(monitor) {
             healthy()
             if (active !== token || state != State.ACTIVE) throw IOException("模型请求租约失效")
             active = null
-            if (!success) { pending = true; generation = null; state = State.EVICTING }
-            else state = State.LOADED
+            if (!success) {
+                pending = true; generation = null; state = State.EVICTING
+                if (liveScorerScope) failedLiveRequest = true
+            } else state = State.LOADED
+            !success && !liveScorerScope
         }
-        // Success + pending waits for outer RequestRunner/coordinator completion.
-        // Failed parse/bridge must evict before this adapter can return.
-        if (!success) drainRelease()
+        // The same failure immediately closes admission. Only the physical unload
+        // waits for the owning live scorer to close; whole requests drain here.
+        if (drain) drainRelease()
+    }
+
+    /** Worker scope ends only after scorer close, or after the caller poisons on unconfirmed close. */
+    fun <T> withLiveScorer(action: () -> T): T {
+        workerOnly()
+        synchronized(monitor) {
+            healthy()
+            check(!liveScorerScope)
+            liveScorerScope = true
+        }
+        var primary: Throwable? = null
+        try { return action() }
+        catch (failure: Throwable) { primary = failure; throw failure }
+        finally {
+            val drain = synchronized(monitor) {
+                liveScorerScope = false
+                (failedLiveRequest && !poisoned).also { failedLiveRequest = false }
+            }
+            if (drain) {
+                try { drainRelease() } catch (cleanup: Throwable) {
+                    if (primary == null) throw cleanup
+                    suppress(primary, cleanup)
+                }
+            }
+        }
     }
     fun requestRelease() { synchronized(monitor) { releaseEpoch++; pending = true } }
     @Throws(Exception::class)
@@ -143,7 +173,7 @@ class ModelResidency(private val native: Native, private val worker: Worker) : M
             healthy()
             if (!pending) return
             drainingEpoch = releaseEpoch
-            if (state == State.LOADING || state == State.ACTIVE) throw IOException("模型仍在执行，等待实际收尾")
+            if (liveScorerScope || state == State.LOADING || state == State.ACTIVE) throw IOException("模型仍在执行，等待实际收尾")
             if (state == State.EMPTY) { pending = false; generation = null; false }
             else { state = State.EVICTING; generation = null; true }
         }

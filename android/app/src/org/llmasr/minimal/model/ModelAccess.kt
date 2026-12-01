@@ -192,6 +192,9 @@ class ModelAccess @JvmOverloads constructor(private val repository: ModelReposit
         settings?.requireConfirmed()
         return (residency ?: throw IOException("模型内存管理未绑定")).startCapture(executionIdentity(generation), start)
     }
+    /** The worker keeps its existing inference adapter; only physical failed-request drain is scoped. */
+    fun <T> withLiveScorer(action: () -> T): T =
+        (residency ?: throw IOException("模型内存管理未绑定")).withLiveScorer(action)
     fun requestRelease() { residency?.requestRelease() }
     @Throws(Exception::class)
     fun release() { residency?.drainRelease() }

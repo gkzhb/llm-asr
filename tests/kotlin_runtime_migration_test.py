@@ -18,6 +18,7 @@ _spec = importlib.util.spec_from_file_location('runtime_owned', ROOT / 'tests/lo
 owned = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(owned)
 FAMILY = ('audio/ForegroundRecorder', 'ime/ImeBackend', 'model/SafModelSource', 'platform/OperationContext')
+SHARED_LIVE = ('transcription/LiveRecording', 'transcription/LiveRecordingSession', 'audio/SpeechSegmenter')
 FAKES = {'android/annotation/NonNull.java': 'package android.annotation; '
                                     '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS) '
                                     '@java.lang.annotation.Target({java.lang.annotation.ElementType.METHOD,java.lang.annotation.ElementType.PARAMETER}) '
@@ -152,7 +153,7 @@ def source(name):
 def prepare(directory):
     body, = re.findall(r'^host_classes=\(\n(.*?)^\)', (ROOT / 'scripts/test-minimal-apk.sh').read_text(), re.M | re.S)
     production = [source(name.replace('.', '/')) for name in body.split()]
-    for name in FAMILY:
+    for name in FAMILY + SHARED_LIVE:
         if source(name) not in production:
             production.append(source(name))
     paths = []

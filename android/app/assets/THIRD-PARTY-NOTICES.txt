@@ -34,7 +34,7 @@ Weights are NOT included in this APK. Model import is pinned to project SHA-256 
 Model revision: 4ce9cc728b473a5aedbe7b6e1ea45646316824dc
 Source: https://modelscope.cn/models/Qwen/Qwen3-ASR-0.6B
 
-App debug version 0.26-debug is scoped to the requester's private phone test;
+App debug version 0.27-debug is scoped to the requester's private phone test;
 no public distribution claim. This edition does not include the example WAV.
 
 Kotlin standard library 2.0.21 and JetBrains JVM annotations: JetBrains and respective authors.

@@ -23,7 +23,7 @@ trap cleanup_classes EXIT
 sources=()
 host_classes=(
   task.TaskKind task.RequestContext task.TaskCoordinator task.RequestRunner
-  transcription.AppRequestPolicy transcription.AppState transcription.ResultState
+  transcription.AppRequestPolicy transcription.AppState transcription.ResultState transcription.LiveParagraph transcription.LiveRecordingEvents
   model.FileSafety
   model.ModelEntry model.ModelManifest model.ModelReports model.ModelSource model.ModelRepository
   model.FixedModelPackage model.ModelPackagePolicy model.ModelDeployment model.ModelCatalog model.ModelZipArchive model.ModelZipSource

@@ -12,22 +12,22 @@ def require_contract(condition, diagnostic):
     if not condition:
         raise AssertionError(diagnostic)
 
-require_contract(manifest.get(ns+'versionName') == '0.26-debug', 'manifest/package contract assertion')
-require_contract(manifest.get(ns+'versionCode') == '26', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionName') == '0.27-debug', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionCode') == '27', 'manifest/package contract assertion')
 def check_version_declarations(source, xml):
     # AGP owns final package version after staging removes the source attributes.
     code = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', source, re.M)
     name = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', source, re.M)
-    if code != ['26'] or name != ['0.26-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
-        raise AssertionError('App version declarations must agree at 26 / 0.26-debug')
+    if code != ['27'] or name != ['0.27-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
+        raise AssertionError('App version declarations must agree at 27 / 0.27-debug')
 dsl = (android / 'build.gradle.kts').read_text()
 check_version_declarations(dsl, manifest)
-for before, after in [('versionCode = 26', 'versionCode = 25'), ('versionName = "0.26-debug"', 'versionName = "0.25-debug"')]:
+for before, after in [('versionCode = 27', 'versionCode = 26'), ('versionName = "0.27-debug"', 'versionName = "0.26-debug"')]:
     require_contract(dsl.count(before) == 1, 'unique version declaration fixture')
     try:
         check_version_declarations(dsl.replace(before, after), manifest)
     except AssertionError as failure:
-        require_contract(str(failure) == 'App version declarations must agree at 26 / 0.26-debug', 'manifest/package contract assertion')
+        require_contract(str(failure) == 'App version declarations must agree at 27 / 0.27-debug', 'manifest/package contract assertion')
     else:
         raise AssertionError('version declaration guard accepted independent stale field')
 require_contract([p.get(ns+'name') for p in manifest.findall('uses-permission')] == ['android.permission.RECORD_AUDIO'], 'manifest/package contract assertion')
@@ -68,7 +68,7 @@ PACKAGE_MAP = {
     'AppState': 'transcription', 'ResultState': 'transcription',
     'TextExportController': 'transcription', 'TextExportPage': 'transcription',
     'AsrOperation': 'transcription', 'AppRequestPolicy': 'transcription',
-    'AppReportWriter': 'transcription', 'ResultFiles': 'transcription',
+    'AppReportWriter': 'transcription', 'ResultFiles': 'transcription', 'LiveRecordingSession': 'transcription',
     'ImeSession': 'ime', 'ImeFieldPolicy': 'ime', 'ImeController': 'ime', 'ImeBackend': 'ime',
     'ModelOperationControl': 'modelmanagement', 'ModelManagementState': 'modelmanagement',
     'ModelManagementController': 'modelmanagement', 'ModelPageSession': 'modelmanagement',
@@ -113,8 +113,6 @@ APP_ENTRIES = (
     ('open fun startSample(', ('requestModel = modelAccess.pin()', 'modelAccess.requireResidentReady()', 'context!!.openAsset("sample.wav")')),
     ('open fun startWave(', ('requestModel = modelAccess.pin()', 'modelAccess.requireResidentReady()', 'context!!.contentResolver()', 'cr!!.openInputStream(')),
     ('fun startRecording(language: String?, selectObserver:', ('requestModel = modelAccess.pin()', 'modelAccess.requireResidentReady()', 'ForegroundRecorder.capture(')),
-    ('internal fun startLiveRecording(', ('requestModel = modelAccess.pin()', 'val generation = modelAccess.requireLiveResidentReady()',
-                                          'val backend = modelAccess.executionBackend()', 'context!!.cacheDir()', 'val stream = open(', 'runLive(ctx,')),
 )
 
 def check_app_resident_entries(source):
@@ -131,10 +129,18 @@ def check_app_resident_entries(source):
         require_contract(re.search(r'^ +'+re.escape(gate)+r' *$', block, re.M), 'App resident gate must execute directly: ' + marker)
         indent = re.search(r'^( +)'+re.escape(gate)+r' *$', block,re.M).group(1)
         require_contract(re.search(r'^'+indent+re.escape(actions[0])+r' *$', block, re.M), 'App resident gate must share the pin scope: ' + marker)
-    live = source[source.index('private fun runLive('):source.index('private fun clearRecording(')]
-    require_contract(live.count('ForegroundRecorder.captureLive(')==1 and live.count('modelAccess.startCapture(generation) { gate.start(start) }')==1 and
-                     live.index('ForegroundRecorder.captureLive(')<live.index('modelAccess.startCapture(generation) { gate.start(start) }'),
-                     'live hardware must still admit on the prepared model generation')
+
+def check_live_entries(app_source, shared):
+    live = app_source[app_source.index('internal fun startLiveRecording('):app_source.index('private fun clearRecording(')]
+    pin, entry = 'requestModel = modelAccess.pin()', 'session.run(ctx, RuntimeLogSource.APP'
+    require_contract(live.count(pin) == live.count(entry) == 1 and live.index(pin) < live.index(entry),
+                     'App live pin must precede shared session')
+    steps = ('val generation = access.requireLiveResidentReady()', 'val backend = access.executionBackend()',
+             'val (config, cache) = paths()', 'val stream = open.open(', 'ForegroundRecorder.captureLive(',
+             'events.start { access.startCapture(generation) { gate.start(start) } }')
+    require_contract(all(shared.count(s) == 1 for s in steps) and
+                     [shared.index(s) for s in steps] == sorted(shared.index(s) for s in steps),
+                     'live resident/backend admission must precede scorer and actual start')
 
 operation_source = java('AsrOperation')
 check_app_resident_entries(operation_source)
@@ -157,7 +163,17 @@ for marker, actions in APP_ENTRIES:
             require_contract(str(bad)==why+marker, 'wrong App resident/input mutation diagnostic: '+str(bad))
         else:
             raise AssertionError('App resident gate mutation accepted: '+marker)
-print('PASS exact four App resident/input entry guards, omission and wrong-order negatives')
+shared_source = java('LiveRecordingSession')
+check_live_entries(operation_source, shared_source)
+for anchor, diagnostic in [('val generation = access.requireLiveResidentReady()', 'live resident/backend admission must precede scorer and actual start'),
+                           ('events.start { access.startCapture(generation) { gate.start(start) } }', 'live resident/backend admission must precede scorer and actual start')]:
+    try:
+        check_live_entries(operation_source, shared_source.replace(anchor, 'removedLiveGuard'))
+    except AssertionError as bad:
+        require_contract(str(bad) == diagnostic, 'wrong shared live mutation diagnostic')
+    else:
+        raise AssertionError('shared live entry accepted omission')
+print('PASS App resident/input entries and shared live pin/generation gates, omission and wrong-order negatives')
 require_contract('modelAccess.requireResidentReady()' in java('ImeBackend'), 'manifest/package contract assertion')
 # Only the explicit user-intent preparation helper may hash; ordinary adapter gates remain light.
 access = java('ModelAccess')

@@ -1,4 +1,4 @@
-"""Exact private v26 asset and native NOTICE admission; never selects models or builds."""
+"""Exact private v27 asset and native NOTICE admission; never selects models or builds."""
 import hashlib
 import json
 import os
@@ -55,10 +55,10 @@ def validate_notice_pins(root, baseline):
             or sha(mit.read_bytes()) != MIT_SHA256):
         raise ValueError('Fixed Silero MIT notice missing or changed')
     if 'sample' in baseline or (assets / 'sample.wav').exists() or (assets / 'sample.wav').is_symlink():
-        raise ValueError('Bundled sample.wav is forbidden for the private v26 phone trial')
+        raise ValueError('Bundled sample.wav is forbidden for the private v27 phone trial')
     record = baseline.get('native_notices')
     if not isinstance(record, dict) or set(record) != {'elf_sha256', 'assets'}:
-        raise ValueError('App native NOTICE attribution not adopted for v26')
+        raise ValueError('App native NOTICE attribution not adopted for v27')
     elf = record['elf_sha256']
     if elf != REVIEWED_PHONE_ELF or elf != baseline['native']['sha256']:
         raise ValueError('App native NOTICE ELF identity mismatch')
@@ -97,5 +97,5 @@ if __name__ == '__main__':
         validate_notice_pins(ROOT, baseline)
         read_model(ROOT, baseline)
     except (OSError, ValueError, KeyError) as error:
-        raise SystemExit('BLOCKED v26 package inputs: ' + str(error)) from error
-    print('PASS v26 exact model and ELF-bound App native NOTICE inputs')
+        raise SystemExit('BLOCKED v27 package inputs: ' + str(error)) from error
+    print('PASS v27 exact model and ELF-bound App native NOTICE inputs')

@@ -134,7 +134,12 @@ public static void main(String[] args)throws Exception{String mode=args.length==
 MUTATIONS = [
     ('Enter-child-attached', 'AsrImeService', 'if (alive && inputView === stage && enter === view) bindEnter()', 'if (false && alive && inputView === stage && enter === view) bindEnter()', 'enter-reattach', 'same current stage reattachment must reenable Enter'),
     ('Enter-reattach-generation', 'AsrImeService', 'if (inputView === view) { inputViewGeneration++; enter?.isEnabled = false }', 'if (inputView === view) { enter?.isEnabled = false }', 'enter-reattach', 'pre-detach listener must remain stale after reattach'),
-    ('Enter-render-order', 'AsrImeService', '        if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()\n        bindEnter()', '        bindEnter()\n        if (session != null && (!eligible() || !isInputViewShown || (!permitted() && controller?.ownsTask() == true))) invalidate()', 'enter-render', 'same render invalidating owned session must disable Enter'),
+    ('Enter-render-order', 'AsrImeService',
+     '        if (session != null && (!eligible() || !isInputViewShown || liveRecordingGate?.allowed() == false ||\n'
+     '                (!permitted() && controller?.ownsTask() == true))) invalidate()\n        bindEnter()',
+     '        bindEnter()\n        if (session != null && (!eligible() || !isInputViewShown || liveRecordingGate?.allowed() == false ||\n'
+     '                (!permitted() && controller?.ownsTask() == true))) invalidate()',
+     'enter-render', 'same render invalidating owned session must disable Enter'),
     ('Enter-literal', 'AsrImeService', 'connection.commitText("\\n", 1) // False/throw', 'connection.commitText("sent instead", 1) // False/throw', 'enter', 'Enter must commit literal newline only'),
     ('Enter-permission', 'AsrImeService', 'if (!enterAllowed(view, generation, expected)) return\n            val connection', 'if (!permitted() || !enterAllowed(view, generation, expected)) return\n            val connection', 'enter', 'two explicit Enter taps use only current connection'),
     ('Enter-session', 'AsrImeService', '!view.isAttachedToWindow || expected == null || session !== expected || !expected.valid()', '!view.isAttachedToWindow || expected == null || false', 'enter-stale', 'Enter stale listener or reentrant getter cannot write: renew'),
@@ -164,9 +169,7 @@ def run_suite(out, mutation_names=None):
     # Presentation-only facade: production Service/controller/coordinator remain real.
     # The separate NextApp caller requires a production Graph and is not used here.
     graph_source, = [p for p in sources if p.stem == 'AppGraph']
-    next_caller, = [p for p in sources if p.name == 'NextAppContractTest.java']
-    sources.remove(graph_source)
-    sources.remove(next_caller)
+    sources = [p for p in sources if p != graph_source and p.name not in ('NextAppContractTest.java', 'SharedLiveCallersTest.java')]
     graph_fake = out / 'fakes/org/llmasr/minimal/AppGraph.java'
     graph_fake.parent.mkdir(parents=True, exist_ok=True)
     graph_fake.write_text('''package org.llmasr.minimal;
@@ -179,6 +182,7 @@ public org.llmasr.minimal.task.TaskCoordinator coordinator(){return owner;}
 public org.llmasr.minimal.model.ModelAccess modelAccess(){return new org.llmasr.minimal.model.ModelAccess(null,null);}
 public org.llmasr.minimal.model.ModelReadiness readiness(){return new org.llmasr.minimal.model.ModelReadiness();}
 public org.llmasr.minimal.ime.ImeController.Backend imeBackend(){return null;}
+public boolean imeLiveRecordingEnabled(){return false;}
 public org.llmasr.minimal.audio.WaveInput.Observer recordingObserver(){return null;}
 public org.llmasr.minimal.ime.ImeHistoryStore imeHistory(){return null;}
 public org.llmasr.minimal.transcription.AppState appState(){return null;}

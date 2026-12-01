@@ -45,8 +45,8 @@ def suite(directory):
 
     mutants = [
         ('intent', 'AsrImeService',
-         'if (service == null || service.session !== expected || !service.eligible() ||\n                    !service.isInputViewShown || !service.permitted()) return false',
-         'if (service == null) return false', 'start-intent', 'R1 post-gate invalidation must reject actual microphone start'),
+         'if (!eligibleNow(target.get(), requirePermission)) return false',
+         'if (target.get() == null) return false', 'start-intent', 'R1 post-gate invalidation must reject actual microphone start'),
         ('resident', 'ModelResidency',
          'if (epoch != releaseEpoch || pending || maintenance != 0 || state == State.ACTIVE || state == State.EVICTING)',
          'if (maintenance != 0 || state == State.ACTIVE || state == State.EVICTING)',

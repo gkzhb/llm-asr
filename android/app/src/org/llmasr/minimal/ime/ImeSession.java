@@ -13,6 +13,7 @@ public final class ImeSession {
     volatile String status = "点击录音，最长30秒；转写后确认输入。";
     volatile long revision;
     boolean consumed;
+    boolean liveAttempt;
 
     ImeSession(long token, String fieldKey) { this.token = token; this.fieldKey = fieldKey; }
     public String preview() { return preview; }

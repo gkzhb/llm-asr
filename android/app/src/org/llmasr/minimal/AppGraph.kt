@@ -42,7 +42,7 @@ import org.llmasr.minimal.platform.OperationContext
 import org.llmasr.minimal.task.TaskCoordinator
 import org.llmasr.minimal.transcription.AppReportWriter
 import org.llmasr.minimal.transcription.AppState
-import org.llmasr.minimal.transcription.LiveRecording
+import org.llmasr.minimal.transcription.LiveRecordingSession
 import org.llmasr.minimal.transcription.AsrOperation
 import org.llmasr.minimal.transcription.TextExportController
 
@@ -52,20 +52,22 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     private val textExport: TextExportController<android.net.Uri>?, private val asrOperation: AsrOperation?,
     private val readiness: ModelReadiness?, private val modelAccess: ModelAccess?, private val catalog: ModelCatalog?,
     private val runtimeLogStore: RuntimeLogStore?, private val runtimeLogWorker: RuntimeLogWorker?,
-    inference: InferenceAdapter?) {
+    private val imeBackend: ImeBackend, private val liveSession: LiveRecordingSession) {
     private val modelState = ModelManagementState()
     private val modelControl = ModelOperationControl()
     private val modelManagement: ModelManagementController
     private val pickerTickets = ModelPickerTickets()
-    private val imeBackend: ImeBackend
     private var recordingObserver: WaveInput.Observer? = null
     private var observationSettings: ObservationSettings? = null
     private var liveSettings: ObservationSettings? = null
-    private var openLive: ((String?, java.util.function.BooleanSupplier) -> Boolean)? = null
-    fun liveRecordingStatus(): String = liveSettings?.current?.message ?: "实时分段（仅 App）：关闭"
+    private var imeLiveSettings: ObservationSettings? = null
+    fun liveRecordingStatus(): String = liveSettings?.current?.message ?: "实时分段（主 App）：关闭"
     fun saveLiveRecording(enabled: Boolean): Boolean = saveRecordingChoice(liveSettings, enabled)
+    fun imeLiveRecordingStatus(): String = imeLiveSettings?.current?.message ?: "实时预览（输入法）：关闭"
+    fun saveImeLiveRecording(enabled: Boolean): Boolean = saveRecordingChoice(imeLiveSettings, enabled)
+    fun imeLiveRecordingEnabled(): Boolean = imeLiveSettings?.current?.enabled == true
     fun startAppRecording(language: String?, permission: java.util.function.BooleanSupplier): Boolean =
-        if (liveSettings?.current?.enabled == true) openLive?.invoke(language, permission) ?: false
+        if (liveSettings?.current?.enabled == true) asrOperation!!.startLiveRecording(language, permission, liveSession)
         else startObservedRecording(language)
     fun cancelLiveRecording() { asrOperation?.cancelLiveRecording() }
     /** Null is the immutable OFF choice for this recording; never reread during capture. */
@@ -130,7 +132,6 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     }
     private val logExports: LogExportController<android.net.Uri>
     init {
-        imeBackend = ImeBackend(context, modelRepository, inference, modelAccess!!)
         logExports = LogExportController { target -> context!!.contentResolver()!!.openOutputStream(unchanged<android.net.Uri>(target), "wt") }
         modelManagement = ModelManagementController(coordinator, modelRepository, readiness, modelControl, modelState, runtimeLogStore)
         if (catalog != null) modelManagement.bindCatalog(catalog)
@@ -229,9 +230,17 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                         return nativeCall { InferenceBackend.Report.parse(bridge.executionReport(), access.executionBackend()) }
                     }
                 })
-                val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access)
-                val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, inference)
                 val sileroAsset = JniNativeTranscription.SileroAsset(opCtx::openAsset)
+                val liveSession = LiveRecordingSession(access, inference, coordinator) { control, config, cache, backend ->
+                    val stream = nativeCall { bridge.openSilero(sileroAsset, control, config, cache, backend) }
+                    object : LiveRecordingSession.ScoreStream {
+                        override fun score(frame: ShortArray, count: Int): Float = nativeCall { stream.score(frame, count) }
+                        override fun close() = stream.close() // Also close after ASR reports poison.
+                    }
+                }
+                val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access)
+                val imeBackend = ImeBackend(opCtx, repository, inference, access, liveSession)
+                val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, imeBackend, liveSession)
                 built.recordingObserver = WaveInput.Observer { pcm, control ->
                     when (bridge.observeSilero(sileroAsset, pcm, control)) {
                         1 -> WaveInput.Observation.SPEECH
@@ -240,18 +249,9 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                     }
                 }
                 built.observationSettings = ObservationSettings(app)
-                built.liveSettings = ObservationSettings(app, "app-live-recording", "实时分段（仅 App）")
-                built.openLive = { language, permission ->
-                    ops.startLiveRecording(language, permission) { control, config, cache, backend ->
-                        val adapter = object : LiveRecording.ScoreStream {
-                            lateinit var stream: JniNativeTranscription.SileroStream
-                            override fun score(frame: ShortArray, count: Int): Float = nativeCall { stream.score(frame, count) }
-                            override fun close() = stream.close() // Also close after ASR reports poison.
-                        }
-                        adapter.stream = nativeCall { bridge.openSilero(sileroAsset, control, config, cache, backend) }
-                        adapter
-                    }
-                }
+                // One implementation, separate surface consent: v26 App choices never opt the IME in.
+                built.liveSettings = ObservationSettings(app, "app-live-recording", "实时分段（主 App）")
+                built.imeLiveSettings = ObservationSettings(app, "ime-live-recording", "实时预览（输入法）")
                 built.imeHistoryDirectory = { java.io.File(app.noBackupFilesDir, "ime-private") }
                 app.registerComponentCallbacks(object : ComponentCallbacks2 {
                     override fun onConfigurationChanged(configuration: Configuration) {}

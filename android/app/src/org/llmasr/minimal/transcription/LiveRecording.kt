@@ -10,7 +10,6 @@ import org.llmasr.minimal.audio.SpeechSegmenter
 
 /** One capture producer; one existing inference worker. Only the latter owns the scorer and sink. */
 internal class LiveRecording(private val control: RecordingControl, private val eligible: () -> Boolean) {
-    interface ScoreStream : AutoCloseable { fun score(frame: ShortArray, count: Int): Float }
     fun checkActive() = synchronized(control) {
         if (control.cancelled() || !eligible()) {
             control.cancel()
@@ -30,12 +29,6 @@ internal class LiveRecording(private val control: RecordingControl, private val 
         checkActive()
         checkCapture()
         if (!control.tryCommitInference()) throw CancellationException("实时录音未完成；已追加文本保留")
-    }
-
-    /** Report IO is outside the gate; append only after it succeeds. */
-    fun finishText(action: () -> Unit) = synchronized(control) {
-        check(control.committed())
-        action()
     }
 
     private val handoff = Handoff()
@@ -59,7 +52,7 @@ internal class LiveRecording(private val control: RecordingControl, private val 
             } catch (failure: Throwable) {
                 handoff.end(0, failure)
             }
-        }, "app-live-capture")
+        }, "live-recording-capture")
         producer.start()
         try {
             handoff.consume(segmenter)

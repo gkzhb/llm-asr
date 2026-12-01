@@ -9,8 +9,6 @@ import java.util.Locale
 import java.util.concurrent.CancellationException
 import org.llmasr.minimal.asr.InferenceAdapter
 import org.llmasr.minimal.audio.ForegroundRecorder
-import org.llmasr.minimal.audio.PcmWave
-import org.llmasr.minimal.audio.SpeechSegmenter
 import java.util.function.BooleanSupplier
 import org.llmasr.minimal.audio.RecordingControl
 import org.llmasr.minimal.audio.WaveInput
@@ -154,41 +152,41 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     fun cancelLiveRecording() { liveControl?.cancel() }
 
     internal fun startLiveRecording(language: String?, permission: BooleanSupplier,
-        open: (RecordingControl, String, String, InferenceBackend) -> LiveRecording.ScoreStream): Boolean {
+        session: LiveRecordingSession): Boolean {
         val state = appState!!
         val control = RecordingControl()
-        val work = LiveRecording(control) { recording === control && permission.asBoolean }
         return runner.submit(TaskKind.INFERENCE, { ctx ->
             val result = state.resultState()
             val token = result.beginLive()
             try {
-                work.checkActive()
-                requestModel = modelAccess.pin()
-                val generation = modelAccess.requireLiveResidentReady()
-                val backend = modelAccess.executionBackend()
-                val config = modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath)
-                val cache = modelAccess.cachePath(context!!.cacheDir()!!.absolutePath)
-                work.checkActive()
-                val stream = open(control, config, cache, backend)
-                var primary: Throwable? = null
-                val completed = try {
-                    runLive(ctx, language, work, control, stream, config, cache, token, generation, backend)
-                } catch (failure: Throwable) {
-                    primary = failure
-                    throw failure
-                } finally {
-                    try { stream.close() } catch (cleanup: Throwable) {
-                        modelAccess.poison()
-                        coordinator!!.poison()
-                        if (primary == null) throw cleanup
-                        if (primary !== cleanup) primary.addSuppressed(cleanup)
+                synchronized(control) {
+                    if (control.cancelled() || recording !== control || !permission.asBoolean) {
+                        control.cancel()
+                        throw CancellationException("已停止实时录音或发布；已追加文本保留")
                     }
                 }
-                work.claimSuccess()
-                reports!!.writeLiveComplete(ctx, completed)
-                work.finishText { result.finishLive(token, completed) }
-                ctx.inferenceReported = true
-                state.setLastStatus("实时录音结束 · 已完成${completed}段；实验模式，未验证识别质量。")
+                requestModel = modelAccess.pin()
+                session.run(ctx, RuntimeLogSource.APP, language, { context!!.filesDir() }, {
+                    modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath) to
+                        modelAccess.cachePath(context!!.cacheDir()!!.absolutePath)
+                }, control, { recording === control && permission.asBoolean }, object : LiveRecordingEvents {
+                    override fun capturing(backend: InferenceBackend) {
+                        state.setLastStatus("正在实时录音 · CPU 语音检测 / " + (if (backend == InferenceBackend.OPENCL) "OpenCL" else "CPU") +
+                            " 驻留转写 · 最长30秒；已完成片段按序追加")
+                    }
+                    override fun segment(segment: LiveRecordingEvents.Segment, publish: (() -> Boolean) -> Unit) {
+                        publish { result.appendLive(token, segment.ordinal, segment.voiceStart, segment.voiceEnd, segment.text) }
+                        state.notifyChange()
+                    }
+                    override fun complete(segments: Int, claim: () -> Unit) {
+                        claim()
+                        reports!!.writeLiveComplete(ctx, segments)
+                        // The recording was committed before IO; only this unedited result token can finish.
+                        result.finishLive(token, segments)
+                        ctx.inferenceReported = true
+                        state.setLastStatus("实时录音结束 · 已完成${segments}段；实验模式，未验证识别质量。")
+                    }
+                })
             } finally { result.endLive(token) }
         }, {
             liveControl = control
@@ -198,44 +196,6 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
             if (liveControl === control) liveControl = null
             clearRecording(control)
         })
-    }
-
-    private fun runLive(ctx: RequestContext, language: String?, work: LiveRecording, control: RecordingControl,
-        stream: LiveRecording.ScoreStream, config: String, cache: String, token: ResultState.LiveText,
-        generation: String, backend: InferenceBackend): Int {
-        val wav = File(context!!.filesDir(), "input-" + ctx.requestId + ".wav")
-        ctx.inputWav = wav // RequestRunner owns final removal after actual native return/close.
-        val state = appState!!
-        var completed = 0
-        // Experimental mechanics, not calibrated VAD thresholds or a quality claim.
-        val policy = SpeechSegmenter.Policy(.65f, .35f, 2, 8, 512, 1024, 1600, 96000)
-        val segments = SpeechSegmenter(policy, { frame, count ->
-            work.checkActive()
-            work.checkCapture()
-            stream.score(frame, count)
-        }, { segment ->
-            work.checkActive()
-            work.checkCapture()
-            if (segment.pcm.size < PcmWave.MIN_SAMPLES) throw IOException("部分失败：有效语音段不足0.1秒；已追加文本保留")
-            val pcm = PcmWave()
-            check(pcm.append(segment.pcm, segment.pcm.size) == segment.pcm.size)
-            wav.writeBytes(pcm.finish())
-            work.checkActive()
-            work.checkCapture()
-            val response = inference!!.transcribe(RuntimeLogSource.APP, ctx.requestId, config, wav.absolutePath, language, cache)
-            work.checkCapture()
-            work.publish { state.resultState().appendLive(token, segment.ordinal, segment.voiceStart, segment.voiceEnd, response.display) }
-            completed++
-            state.notifyChange()
-        })
-        state.setLastStatus("正在实时录音 · CPU 语音检测 / " + (if (backend == InferenceBackend.OPENCL) "OpenCL" else "CPU") +
-            " 驻留转写 · 最长30秒；已完成片段按序追加")
-        work.run({ gate, sink ->
-            ForegroundRecorder.captureLive(control, { _ -> }, { start ->
-                modelAccess.startCapture(generation) { gate.start(start) }
-            }, sink)
-        }, segments)
-        return completed
     }
 
     private fun clearRecording(control: RecordingControl) { if (recording === control) { recording = null; appState!!.notifyChange() } }

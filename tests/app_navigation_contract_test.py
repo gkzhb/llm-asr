@@ -101,9 +101,11 @@ public WaveInput.Observer recordingObserver(){return observationEnabled?(pcm,con
 public String observationStatus(){return "离线语音观察："+(observationEnabled?"开启":"关闭");}
 public boolean saveObservation(boolean enabled){return !rejectObservation&&owner.submit(()->observationEnabled=enabled);}
 public boolean startObservedRecording(String language){if(observationEnabled)asr.observed++;return asr.startRecording(language);}
-public boolean liveEnabled;public int liveStarts;public java.util.function.BooleanSupplier livePermission;
-public String liveRecordingStatus(){return "实时分段（仅 App）："+(liveEnabled?"开启":"关闭");}
+public boolean liveEnabled,imeLiveEnabled;public int liveStarts;public java.util.function.BooleanSupplier livePermission;
+public String liveRecordingStatus(){return "实时分段（主 App）："+(liveEnabled?"开启":"关闭");}
 public boolean saveLiveRecording(boolean enabled){return owner.submit(()->liveEnabled=enabled);}
+public String imeLiveRecordingStatus(){return "实时预览（输入法）："+(imeLiveEnabled?"开启":"关闭");}
+public boolean saveImeLiveRecording(boolean enabled){return owner.submit(()->imeLiveEnabled=enabled);}
 public boolean startAppRecording(String language,java.util.function.BooleanSupplier allowed){if(!liveEnabled)return startObservedRecording(language);liveStarts++;livePermission=allowed;return true;}
 public void cancelLiveRecording(){livePermission=null;}
 public ModelManagementController modelManagement(){return controller;}public ModelRepository modelRepository(){return repository;}public ModelReadiness readiness(){return ready;}public TaskCoordinator coordinator(){return owner;}public ModelPickerTickets pickerTickets(){return tickets;}public ModelAccess modelAccess(){return new ModelAccess(repository,ready);}public ModelSource modelZipSource(android.net.Uri u){return new SafModelSource(new android.content.ContentResolver(),u);}public Asr asrOperation(){return asr;}
@@ -176,8 +178,12 @@ a.onBackPressed();click(a,"推理设置");click(a,"关闭离线语音观察");f.
 check(visibleText(a.content).contains("离线语音观察：关闭"),"can turn observation off in shared settings");
 a.onBackPressed();click(a,"转写");click(a,"录音");check(f.g.asr.record==2&&f.g.asr.observed==1,"next disabled App recording bypasses observation");
 check(!f.g.liveEnabled&&f.g.liveStarts==0,"live defaults to off independently");
-a.onBackPressed();click(a,"推理设置");click(a,"开启实时分段（仅 App）");f.drain();
-check(f.g.liveEnabled&&!f.g.observationEnabled,"live selection does not alter offline policy");
+a.onBackPressed();click(a,"推理设置");click(a,"开启实时分段（主 App）");f.drain();Handler.tick();
+check(f.g.liveEnabled&&!f.g.imeLiveEnabled&&!f.g.observationEnabled,"App live selection does not alter IME or offline policy");
+a.onBackPressed();click(a,"输入法");click(a,"开启实时预览（输入法）");
+check(!f.g.imeLiveEnabled&&!find(a.content,"关闭实时预览（输入法）").isEnabled(),"saving IME live choice waits for owned worker");
+f.drain();Handler.tick();check(f.g.imeLiveEnabled&&f.g.liveEnabled&&f.g.liveStarts==0,"IME setting does not start capture or change App choice");
+click(a,"关闭实时预览（输入法）");f.drain();Handler.tick();check(!f.g.imeLiveEnabled&&f.g.liveEnabled,"IME opt-out does not disable App");
 a.onBackPressed();click(a,"转写");click(a,"录音");java.util.function.BooleanSupplier gate=f.g.livePermission;
 check(f.g.liveStarts==1&&f.g.asr.record==2&&gate.getAsBoolean(),"live choice reaches separate App entry");
 a.permission=1;check(!gate.getAsBoolean(),"actual Activity permission supplier rejects revocation");

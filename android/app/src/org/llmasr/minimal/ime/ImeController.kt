@@ -1,14 +1,18 @@
 package org.llmasr.minimal.ime
 
 import java.io.IOException
+import java.nio.file.Files
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import org.llmasr.minimal.audio.RecordingControl
 import org.llmasr.minimal.audio.WaveInput
+import org.llmasr.minimal.model.InferenceBackend
 import org.llmasr.minimal.task.RequestContext
 import org.llmasr.minimal.task.RequestRunner
 import org.llmasr.minimal.task.TaskCoordinator
 import org.llmasr.minimal.task.TaskKind
+import org.llmasr.minimal.transcription.LiveParagraph
+import org.llmasr.minimal.transcription.LiveRecordingEvents
 
 /** Private voice IME transaction. Worker results retain editor and request identity. */
 class ImeController(private val coordinator: TaskCoordinator?, private val backend: Backend?, private val changed: Runnable?,
@@ -22,6 +26,9 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         @Throws(IOException::class) fun capture(control: RecordingControl?, progress: Progress?): ByteArray?
         @Throws(IOException::class) fun captureWithStart(control: RecordingControl, progress: Progress, gate: RecordingControl.StartGate): ByteArray? = capture(control, progress)
         @Throws(Exception::class) fun transcribe(request: RequestContext?, wav: ByteArray?, language: String?): String?
+        @Throws(Exception::class) fun captureLive(request: RequestContext, control: RecordingControl, language: String?, events: LiveRecordingEvents) {
+            throw IOException("实时预览不可用，未开始录音")
+        }
         @Throws(IOException::class) fun cleanup(request: RequestContext?)
     }
     fun interface Progress { fun update(seconds: Double) }
@@ -30,6 +37,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         fun allowed(): Boolean
         fun start(hardwareStart: Runnable): Boolean { if (!allowed()) return false; hardwareStart.run(); return true }
         fun publish(result: Runnable) { if (allowed()) result.run() }
+        fun publishLive(result: Runnable): Boolean = start(result)
     }
     enum class Phase { IDLE, PREPARING, CAPTURING, TRANSCRIBING }
     private var phase = Phase.IDLE
@@ -48,6 +56,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         val state = when {
             owned && recording!!.cancelled() -> UiState.CANCELLING
             owned && phase == Phase.PREPARING -> UiState.PREPARING
+            owned && phase == Phase.CAPTURING && recording!!.released() && taskSession?.liveAttempt == true -> UiState.TRANSCRIBING
             owned && phase == Phase.CAPTURING && !capturing() -> UiState.PREPARING
             owned && phase == Phase.CAPTURING -> UiState.RECORDING
             owned && phase == Phase.TRANSCRIBING -> UiState.TRANSCRIBING
@@ -112,7 +121,10 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun start(session: ImeSession?, language: String?): Boolean = start(session, language, CaptureIntent { true })
     fun start(session: ImeSession?, language: String?, intent: CaptureIntent): Boolean = start(session, language, intent) { null }
-    fun start(session: ImeSession?, language: String?, intent: CaptureIntent, selectObserver: () -> WaveInput.Observer?): Boolean {
+    fun start(session: ImeSession?, language: String?, intent: CaptureIntent, selectObserver: () -> WaveInput.Observer?): Boolean =
+        start(session, language, intent, false, selectObserver)
+    fun start(session: ImeSession?, language: String?, intent: CaptureIntent, livePreview: Boolean,
+        selectObserver: () -> WaveInput.Observer?): Boolean {
         if (session == null || (language != "Chinese" && language != "English" && language != "auto")) return false
         val rev = synchronized(this) {
             if (session !== current || !session.valid || coordinator!!.isBusy()) return false
@@ -123,16 +135,25 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         val policy = object : RequestRunner.Lifecycle {
             override fun admitted(ctx: RequestContext) { status(session, rev, "正在准备模型，可丢弃取消；尚未录音……") }
             override fun rejected(ctx: RequestContext) { failure(session, rev, "任务执行器已关闭，无法启动新任务。") }
-            override fun cancelled(ctx: RequestContext) { status(session, rev, "已取消录音，音频已丢弃。") }
-            override fun failed(ctx: RequestContext, failure: Throwable) { failure(session, rev, "失败：" + failure.message + "；模型缺失或损坏请返回首页→模型。") }
+            override fun cancelled(ctx: RequestContext) {
+                if (livePreview) discardPartial(session, rev)
+                status(session, rev, "已取消录音，音频已丢弃。")
+            }
+            override fun failed(ctx: RequestContext, failure: Throwable) {
+                if (livePreview) discardPartial(session, rev)
+                failure(session, rev, "失败：" + failure.message + "；模型缺失或损坏请返回首页→模型。")
+            }
             override fun cleanupFailed(ctx: RequestContext, failure: Throwable) {
                 synchronized(this@ImeController) { failure(session, rev, session.status + "\n临时文件清理失败：" + failure.message) }
             }
         }
         val cleanupBackend = backend!! // Java bound method reference dereferences before runner construction.
         val runner = RequestRunner(coordinator, { 0 }, policy, { request -> cleanupBackend.cleanup(request) })
-        return runner.submit(TaskKind.INFERENCE, { ctx -> runRequest(ctx, session, rev, control, language, intent, observer) }, {
-            observer = selectObserver()
+        return runner.submit(TaskKind.INFERENCE, { ctx ->
+            if (livePreview) runLiveRequest(ctx, session, rev, control, language, intent)
+            else runRequest(ctx, session, rev, control, language, intent, observer)
+        }, {
+            if (!livePreview) observer = selectObserver()
             synchronized(this@ImeController) {
                 if (session !== current || !session.valid || session.revision + 1 != rev) control.cancel()
                 session.revision = rev
@@ -140,7 +161,8 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
                 taskSession = session
                 session.preview = ""
                 session.observation = null
-                session.consumed = false
+                session.liveAttempt = livePreview
+                session.consumed = livePreview
                 recording = control
                 phase = Phase.PREPARING
             }
@@ -172,6 +194,76 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         val text = backend.transcribe(ctx, wav, language)
         intent.publish { publishResult(session, rev, text, observation) }
     }
+    private fun runLiveRequest(ctx: RequestContext, session: ImeSession, rev: Long, control: RecordingControl,
+        language: String?, intent: CaptureIntent) {
+        requireCaptureIntent(session, rev, control, intent)
+        backend!!.qualify(control) { stage -> status(session, rev, stage) }
+        requireCaptureIntent(session, rev, control, intent)
+        backend.prepare(control) { stage ->
+            status(session, rev, "实时预览：先准备模型，尚未录音。\n$stage")
+        }
+        requireCaptureIntent(session, rev, control, intent)
+        backend.captureLive(ctx, control, language, LiveEvents(ctx, session, rev, control, intent))
+    }
+
+    @Synchronized private fun discardPartial(session: ImeSession, rev: Long) {
+        if (live(session, rev) && session.consumed) { session.preview = ""; notifyChanged() }
+    }
+
+    private inner class LiveEvents(private val request: RequestContext, private val session: ImeSession, private val rev: Long,
+        private val control: RecordingControl, private val intent: CaptureIntent) : LiveRecordingEvents {
+        private val paragraph = LiveParagraph()
+        override fun capturing(backend: InferenceBackend) {
+            status(session, rev, "实时预览 · CPU 语音检测 / ${backend.id} 驻留转写；不会自动输入。")
+        }
+        // Always dispatch before taking controller/recording/model monitors. The callback runs
+        // in the same main turn as CaptureGate's editor, visibility and permission checks.
+        private fun withIntent(starting: Boolean = false, action: () -> Boolean): Boolean {
+            var accepted = false
+            val admitted = Runnable {
+                synchronized(this@ImeController) {
+                    if (live(session, rev) && recording === control && !control.cancelled()) accepted = action()
+                }
+            }
+            val allowed = if (starting) intent.start(admitted) else intent.publishLive(admitted)
+            if (!allowed || !accepted) control.cancel()
+            return allowed && accepted
+        }
+        override fun start(hardware: () -> Boolean): Boolean = withIntent(starting = true) {
+            if (!hardware()) false else {
+                phase = Phase.CAPTURING
+                notifyChanged()
+                true
+            }
+        }
+        override fun segment(segment: LiveRecordingEvents.Segment, publish: (() -> Boolean) -> Unit) {
+            if (!withIntent {
+                publish {
+                    if (paragraph.append(segment.ordinal, segment.voiceStart, segment.voiceEnd, segment.text) == null) false
+                    else { session.preview = paragraph.snapshot(); true }
+                }
+                if (control.released()) phase = Phase.TRANSCRIBING
+                notifyChanged()
+                true
+            }) throw CancellationException()
+        }
+        override fun complete(segments: Int, claim: () -> Unit) {
+            // Worker-only after scorer and mic close, before synchronous main dispatch.
+            // No exists() probe (which can hide access errors); absent is expected for zero segments.
+            val wav = checkNotNull(request.inputWav)
+            try { Files.deleteIfExists(wav.toPath()) }
+            catch (failure: IOException) { throw IOException("无法删除临时录音；未完成实时预览", failure) }
+            request.inputWav = null // Failure leaves the path owned by outer cleanup, which still unpins.
+            if (!withIntent {
+                claim()
+                check(paragraph.finish(segments) != null) { "实时预览段序不完整" }
+                session.consumed = false
+                publishResult(session, rev, paragraph.snapshot(), null)
+                true
+            }) throw CancellationException()
+        }
+    }
+
     private fun requireCaptureIntent(session: ImeSession, rev: Long, control: RecordingControl, intent: CaptureIntent) {
         if (control.cancelled() || !intent.allowed()) control.cancel()
         synchronized(this) {

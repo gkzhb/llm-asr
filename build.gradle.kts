@@ -30,10 +30,11 @@ extra["approvedDebugKeyFile"] = approvedDebugKeyFile
 // stable during this first extraction. No source is compiled by two modules.
 extra["appSources"] = listOf("AppGraph.kt", "AsrImeService.kt", "MainActivity.java",
     "LogsActivity.kt", "ModelManagementActivity.java", "ImeTextEditActivity.java", "platform/ImeTextEditDraft.java", "platform/ActivityWindow.kt", "platform/ImePanelWindow.kt",
-    "transcription/AsrOperation.kt", "transcription/AppReportWriter.java", "transcription/LiveRecording.kt")
+    "transcription/AsrOperation.kt", "transcription/AppReportWriter.java")
     .map { "org/llmasr/minimal/$it" }
 extra["runtimeSources"] = listOf("asr/JniNativeTranscription.java", "audio/ForegroundRecorder.kt",
-    "model/SafModelSource.kt", "model/SafModelZipSource.kt", "model/AndroidModelVerificationIo.kt", "platform/OperationContext.kt", "ime/ImeBackend.kt")
+    "model/SafModelSource.kt", "model/SafModelZipSource.kt", "model/AndroidModelVerificationIo.kt", "platform/OperationContext.kt", "ime/ImeBackend.kt",
+    "transcription/LiveRecording.kt", "transcription/LiveRecordingSession.kt")
     .map { "org/llmasr/minimal/$it" }
 
 // javac otherwise implicitly recompiles excluded .java files from a shared

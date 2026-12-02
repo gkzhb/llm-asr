@@ -244,33 +244,53 @@ class AsrImeService : InputMethodService() {
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
-        super.onStartInput(info, restarting); renewSession(); render(); handoffLocalEditor(info)
+        super.onStartInput(info, restarting); checkDraftEditor(info); renewSession(); render(); handoffLocalEditor(info)
     }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
-        super.onStartInputView(info, restarting); visible = true; renewSession(); panelWindow?.retryFloating(); render(); handoffLocalEditor(info)
+        super.onStartInputView(info, restarting); checkDraftEditor(info)
+        visible = true; renewSession(); panelWindow?.retryFloating(); render(); handoffLocalEditor(info)
     }
     private fun handoffLocalEditor(info: EditorInfo?) {
-        if (!alive || info == null || !ImeTextEditDraft.PROCESS.ownsEditor(info)) return
-        // Defer until the framework finishes binding; a newer editor invalidates the capability.
+        if (info == null || !localEditorCurrent(info)) return
+        val connection = localEditorConnection() ?: return
+        if (!localEditorCurrent(info)) return
+        // Neither the EditorInfo nor its capability can authorize a different actual connection.
         historyMain.post {
-            if (!alive || currentInputEditorInfo !== info || !ImeTextEditDraft.PROCESS.ownsEditor(info) || deviceLocked()) return@post
+            if (!localEditorCurrent(info, connection) || !ImeTextEditDraft.PROCESS.claimKeyboardHandoff(info)) return@post
+            try {
+                if (switchToPreviousInputMethod()) return@post
+            } catch (ignored: RuntimeException) { /* A rejected previous-method request may use the typed fallback. */ }
+            if (!localEditorCurrent(info, connection)) return@post
             try {
                 val manager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager? ?: return@post
-                val keyboard = manager.enabledInputMethodList.asSequence()
-                    .filter { it.packageName != packageName }
+                val others = manager.enabledInputMethodList.filter { it.packageName != packageName }
                     .sortedByDescending { it.serviceInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
-                    .mapNotNull { ime ->
-                        manager.getEnabledInputMethodSubtypeList(ime, true).firstOrNull {
-                            it.mode.equals("keyboard", ignoreCase = true) && !it.isAuxiliary
-                        }?.let { ime.id to it }
-                    }
-                    .firstOrNull() ?: return@post // The modal keeps a system picker as a fallback.
-                if (!alive || currentInputEditorInfo !== info || deviceLocked() || !ImeTextEditDraft.PROCESS.claimKeyboardHandoff(info)) return@post
-                switchInputMethod(keyboard.first, keyboard.second)
-            } catch (ignored: RuntimeException) { /* OEM policy may reject switching; keep the picker. */ }
+                val keyboard = others.firstNotNullOfOrNull { ime ->
+                    manager.getEnabledInputMethodSubtypeList(ime, true).firstOrNull {
+                        it.mode.equals("keyboard", ignoreCase = true) && !it.isAuxiliary
+                    }?.let { ime.id to it }
+                }
+                if (!localEditorCurrent(info, connection)) return@post
+                if (keyboard != null) switchInputMethod(keyboard.first, keyboard.second)
+                // No safe typed fallback: leave switching to the system keyboard affordance.
+            } catch (ignored: RuntimeException) { /* No automatic picker or stale editor reopen. */ }
         }
     }
+    private fun localEditorCurrent(info: EditorInfo): Boolean =
+        alive && currentInputEditorInfo === info && ImeTextEditDraft.PROCESS.ownsEditor(info) && !deviceLocked()
+
+    private fun localEditorConnection(): InputConnection? = try { currentInputConnection } catch (ignored: RuntimeException) { null }
+
+    private fun localEditorCurrent(info: EditorInfo, connection: InputConnection): Boolean =
+        localEditorCurrent(info) && localEditorConnection() === connection && localEditorCurrent(info)
+
+    private fun checkDraftEditor(info: EditorInfo?) {
+        val drafts = ImeTextEditDraft.PROCESS
+        // Only a genuine bind, not teardown/repaint of a defocused no-learn modal, establishes a new field.
+        if (info != null && ImeFieldPolicy.isSensitive(info.inputType, info.imeOptions) && !drafts.ownsEditor(info)) drafts.clear()
+    }
+
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open override fun onWindowShown() { super.onWindowShown(); panelWindow?.retryFloating(); render() }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open override fun onFinishInputView(finishingInput: Boolean) { visible = false; invalidate(); render(); super.onFinishInputView(finishingInput) }
@@ -435,8 +455,7 @@ class AsrImeService : InputMethodService() {
     private fun editingKeys(): List<ImeKey> {
         val admission = ++draftAdmissionGeneration
         val drafts = ImeTextEditDraft.PROCESS
-        val info = try { currentInputEditorInfo } catch (ignored: RuntimeException) { null }
-        if (deviceLocked() || (info != null && ImeFieldPolicy.isSensitive(info.inputType, info.imeOptions) && !drafts.ownsEditor(info))) drafts.clear()
+        if (deviceLocked()) drafts.clear()
         val expected = session
         val revision = expected?.revision() ?: -1L
         val generation = inputViewGeneration

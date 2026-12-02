@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.EditText
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,7 +49,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.launch
 
 /** Java-facing page renderer. Activities retain intent/lifecycle authority and publish snapshots. */
-class AppScreen(activity: Activity) {
+class AppScreen @JvmOverloads constructor(activity: Activity, private val dialog: Boolean = false) {
     companion object {
         private val Light = lightColorScheme(primary = Color(0xFF365761), onPrimary = Color.White)
         private val Dark = darkColorScheme(primary = Color(0xFFA5CEDA), onPrimary = Color(0xFF08343E))
@@ -107,11 +108,13 @@ class AppScreen(activity: Activity) {
 
     @Composable
     private fun PageContent(page: Snapshot) {
-        Surface(Modifier.fillMaxSize()) {
+        val container = if (dialog) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+        val scheme = MaterialTheme.colorScheme
+        Surface(container, color = if (dialog) Color.Transparent else scheme.surface, contentColor = scheme.onSurface) {
             key(page.id) {
                 val scroll = rememberScrollState()
                 val scope = rememberCoroutineScope()
-                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
+                Column(container.verticalScroll(scroll).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (item in page.items) key(identity(item)) {
                         if (item is PageItem.ScrollEnd) PageAction(item.label, true, false) {
@@ -134,12 +137,10 @@ class AppScreen(activity: Activity) {
     @Composable
     private fun Render(item: PageItem) {
         when (item) {
-            is PageItem.TextLine -> when {
-                item.heading -> Text(item.value, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                item.copyable -> SelectionContainer { Text(item.value) }
-                else -> Text(item.value)
+            is PageItem.TextLine -> ReadableEditorContent { TextLine(item) }
+            is PageItem.Action -> ReadableEditorContent(padding = false) {
+                PageAction(item.label, item.enabled, item.emphasis, item.run::run)
             }
-            is PageItem.Action -> PageAction(item.label, item.enabled, item.emphasis, item.run::run)
             is PageItem.Disclosure -> {
                 var open by remember { mutableStateOf(false) }
                 TextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -160,10 +161,28 @@ class AppScreen(activity: Activity) {
             is PageItem.BoolSetting -> RecordingSetting(item)
             is PageItem.PlatformEditor -> {
                 val foreground = MaterialTheme.colorScheme.onSurface.toArgb()
-                AndroidView(factory = { item.view.also { view -> view.post(item.ready) } }, modifier = Modifier.fillMaxWidth(),
-                    update = { field -> ImeTextEditActivity.colorEditor(field, foreground) })
+                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+                    AndroidView(factory = { item.view.also { view -> view.post(item.ready) } }, modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        update = { field -> ImeTextEditActivity.colorEditor(field, foreground) })
+                }
             }
             is PageItem.ScrollEnd -> Unit // The owning viewport renders this action.
+        }
+    }
+
+    @Composable
+    private fun ReadableEditorContent(padding: Boolean = true, content: @Composable () -> Unit) {
+        if (dialog) Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            Box(if (padding) Modifier.padding(8.dp) else Modifier) { content() }
+        } else content()
+    }
+
+    @Composable
+    private fun TextLine(item: PageItem.TextLine) {
+        when {
+            item.heading -> Text(item.value, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            item.copyable -> SelectionContainer { Text(item.value) }
+            else -> Text(item.value)
         }
     }
 

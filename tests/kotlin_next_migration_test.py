@@ -239,7 +239,9 @@ private final android.view.Window window=new android.view.Window();public androi
 public final android.view.inputmethod.InputMethodManager keyboardManager=new android.view.inputmethod.InputMethodManager();
 @Override public Object getSystemService(String n){return INPUT_METHOD_SERVICE.equals(n)?keyboardManager:super.getSystemService(n);}
 public android.window.OnBackInvokedDispatcher getOnBackInvokedDispatcher(){return new android.window.OnBackInvokedDispatcher();}
-public boolean isTaskRoot(){return false;}public android.view.View content;public void setContentView(android.view.View v){content=v;} public void finish(){}public boolean isFinishing(){return false;}public boolean isDestroyed(){return false;}
+public boolean isTaskRoot(){return false;}public android.view.View content;public void setContentView(android.view.View v){content=v;}
+public boolean finishing,finishOnTouchOutside=true;public void finish(){finishing=true;}public boolean isFinishing(){return finishing;}public boolean isDestroyed(){return false;}
+public void setFinishOnTouchOutside(boolean enable){finishOnTouchOutside=enable;}
 protected void onCreate(android.os.Bundle b){} protected void onResume(){}protected void onPause(){}protected void onDestroy(){}
 protected void onActivityResult(int a,int b,android.content.Intent i){} public void onBackPressed(){} public static final int RESULT_OK=-1;
 public void startActivityForResult(android.content.Intent i,int c){} }
@@ -408,7 +410,7 @@ public interface OnTouchListener''')
     result['android/content/Context.java'] = result['android/content/Context.java'].replace('public static final String INPUT_METHOD_SERVICE', 'public static final String KEYGUARD_SERVICE="keyguard";public static final String CLIPBOARD_SERVICE="clipboard";public static final String INPUT_METHOD_SERVICE').replace('return new android.view.inputmethod.InputMethodManager();', 'return n.equals(KEYGUARD_SERVICE)?new android.app.KeyguardManager():n.equals(CLIPBOARD_SERVICE)?new android.content.ClipboardManager():new android.view.inputmethod.InputMethodManager();')
     result['android/graphics/Rect.java'] = '''package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(){}public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public int width(){return right-left;}public int height(){return bottom-top;}public boolean intersect(int l,int t,int r,int b){left=Math.max(left,l);top=Math.max(top,t);right=Math.min(right,r);bottom=Math.min(bottom,b);return right>left&&bottom>top;}}'''
     result['android/graphics/Region.java'] = '''package android.graphics;public class Region {public Rect rect;public void setEmpty(){rect=null;}public boolean set(Rect r){rect=new Rect(r.left,r.top,r.right,r.bottom);return true;}public boolean contains(int x,int y){return rect!=null&&x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom;}}'''
-    result['android/graphics/drawable/ColorDrawable.java'] = '''package android.graphics.drawable;public class ColorDrawable extends Drawable {public ColorDrawable(int c){}public void draw(android.graphics.Canvas c){}public void setAlpha(int a){}public void setColorFilter(android.graphics.ColorFilter f){}public int getOpacity(){return -3;}}'''
+    result['android/graphics/drawable/ColorDrawable.java'] = '''package android.graphics.drawable;public class ColorDrawable extends Drawable {public final int color;public ColorDrawable(int c){color=c;}public void draw(android.graphics.Canvas c){}public void setAlpha(int a){}public void setColorFilter(android.graphics.ColorFilter f){}public int getOpacity(){return -3;}}'''
     result['android/content/res/ColorStateList.java'] = 'package android.content.res;public class ColorStateList {public static ColorStateList valueOf(int color){return new ColorStateList();}}'
     result['android/graphics/drawable/GradientDrawable.java'] = '''package android.graphics.drawable;public class GradientDrawable extends ColorDrawable {
 public static final int OVAL=1;private int shape;public int color,width;public GradientDrawable(){super(0);}public void setColor(int c){color=c;}public void setSize(int w,int h){width=w;}
@@ -451,8 +453,8 @@ public boolean onKeyDown(int c,android.view.KeyEvent e){return false;}public boo
     result['android/view/inputmethod/EditorInfo.java'] = result['android/view/inputmethod/EditorInfo.java'].replace('public String packageName', 'public static final int IME_FLAG_NO_PERSONALIZED_LEARNING=16777216,IME_FLAG_NO_EXTRACT_UI=268435456;public String packageName')
     result['android/view/View.java'] = result['android/view/View.java'].replace('public boolean pressed;', 'public static final int IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS=8;public void setSaveEnabled(boolean b){}public boolean pressed;')
     result['android/app/Activity.java'] = result['android/app/Activity.java'].replace('protected void onCreate(android.os.Bundle b){}', 'protected void onSaveInstanceState(android.os.Bundle b){}protected void onCreate(android.os.Bundle b){}')
-    result['android/view/Window.java'] = result['android/view/Window.java'].replace('public int width=-1', 'public int addedFlags;public void addFlags(int f){addedFlags|=f;}public int width=-1')
-    result['android/view/WindowManager.java'] = result['android/view/WindowManager.java'].replace('public static final int', 'public static final int FLAG_SECURE=8192;public static final int', 1)
+    result['android/view/Window.java'] = result['android/view/Window.java'].replace('public int width=-1', 'public int addedFlags,clearedFlags;public void addFlags(int f){addedFlags|=f;}public void clearFlags(int f){clearedFlags|=f;}public int width=-1')
+    result['android/view/WindowManager.java'] = result['android/view/WindowManager.java'].replace('public static final int', 'public static final int FLAG_SECURE=8192,FLAG_DIM_BEHIND=2;public static final int', 1)
     return result
 
 

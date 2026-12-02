@@ -40,6 +40,7 @@ INVENTORY = (
     'tests/ime_card_gesture_test.py',
     'tests/ime_compose_contract_test.py',
     'tests/ime_compose_service_test.py',
+    'tests/ime_modal_revision_source_test.py',
     'tests/fixtures/kotlin-next/ImeCardGestureTest.java',
     'tests/fixtures/kotlin-next/ImeComposeServiceTest.java',
     'tests/fixtures/kotlin-next/ImePanelUiHost.kt.in',

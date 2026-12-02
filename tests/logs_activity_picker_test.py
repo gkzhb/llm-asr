@@ -43,7 +43,8 @@ import android.app.Activity;import android.view.View;import android.widget.*;imp
 public final class AppScreen {
     private final ScrollView host;
     private View mountedEditor;
-    public AppScreen(Activity a){host=new ScrollView(a);}
+    public AppScreen(Activity a){this(a,false);}
+    public AppScreen(Activity a,boolean dialog){host=new ScrollView(a);}
     public View getView(){return host;}
     public void show(Page p){host.addView(p.root);if(p.editor!=null && p.editor!=mountedEditor){mountedEditor=p.editor;p.editorReady.run();}}
     public static final class Page {

@@ -269,5 +269,7 @@ timeout 90 python3 tests/apk_report_binding_test.py
 ime_compose_evidence=$(mktemp -d "$root/.work/build/ime-compose-XXXXXX")
 timeout 15 python3 -B tests/ime_compose_contract_test.py
 timeout 15 python3 -O -B tests/ime_compose_contract_test.py
+timeout 15 python3 -B tests/ime_modal_revision_source_test.py
+timeout 15 python3 -O -B tests/ime_modal_revision_source_test.py
 timeout 330 python3 -B tests/ime_card_gesture_test.py
 timeout 1020 python3 -B tests/ime_compose_service_test.py --evidence-dir "$ime_compose_evidence/current" --fault

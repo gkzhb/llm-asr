@@ -292,8 +292,8 @@ private fun Glyph(icon: ImeIcon) {
                 ImeIcon.ENTER -> path(20, 5, 20, 14, 4, 14, 9, 9, 4, 14, 9, 19)
                 ImeIcon.DELETE_ALL -> { line(4, 6, 20, 6); line(9, 3, 15, 3); path(6, 6, 7, 21, 17, 21, 18, 6); line(10, 10, 10, 17); line(14, 10, 14, 17) }
                 ImeIcon.GRIP -> { line(4, 10, 20, 10); line(4, 14, 20, 14) }
-                ImeIcon.RESIZE_LEFT -> { line(4, 20, 20, 4); line(4, 14, 14, 4) }
-                ImeIcon.RESIZE_RIGHT -> { line(4, 4, 20, 20); line(10, 4, 20, 14) }
+                ImeIcon.RESIZE_LEFT -> { line(4, 4, 20, 20); line(4, 10, 14, 20) }
+                ImeIcon.RESIZE_RIGHT -> { line(4, 20, 20, 4); line(10, 20, 20, 10) }
             }
         }
     }

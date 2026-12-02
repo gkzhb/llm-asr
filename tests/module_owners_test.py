@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = {'AppGraph', 'AppScreen', 'AsrImeService', 'MainActivity', 'LogsActivity',
+APP = {'AppGraph', 'AppScreen', 'AsrImeService', 'ImeCardGesture', 'ImePanelContent', 'ImePanelUi', 'MainActivity', 'LogsActivity',
        'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter'}
 RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo',
            'OperationContext', 'ImeBackend', 'LiveRecording', 'LiveRecordingSession'}
@@ -22,6 +22,9 @@ REVIEWED_SOURCES = frozenset("""
 android/app/src/org/llmasr/minimal/AppGraph.kt
 android/app/src/org/llmasr/minimal/AppScreen.kt
 android/app/src/org/llmasr/minimal/AsrImeService.kt
+android/app/src/org/llmasr/minimal/ImeCardGesture.kt
+android/app/src/org/llmasr/minimal/ImePanelContent.kt
+android/app/src/org/llmasr/minimal/ImePanelUi.kt
 android/app/src/org/llmasr/minimal/LogsActivity.kt
 android/app/src/org/llmasr/minimal/ImeTextEditActivity.java
 android/app/src/org/llmasr/minimal/platform/ImeTextEditDraft.java

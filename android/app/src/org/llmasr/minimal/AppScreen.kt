@@ -49,14 +49,14 @@ import kotlinx.coroutines.launch
 
 /** Java-facing page renderer. Activities retain intent/lifecycle authority and publish snapshots. */
 class AppScreen(activity: Activity) {
-    private companion object {
-        val Light = lightColorScheme(primary = Color(0xFF365761), onPrimary = Color.White)
-        val Dark = darkColorScheme(primary = Color(0xFFA5CEDA), onPrimary = Color(0xFF08343E))
-    }
+    companion object {
+        private val Light = lightColorScheme(primary = Color(0xFF365761), onPrimary = Color.White)
+        private val Dark = darkColorScheme(primary = Color(0xFFA5CEDA), onPrimary = Color(0xFF08343E))
 
-    @Composable
-    private fun AppMaterial(content: @Composable () -> Unit) {
-        MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+        @Composable
+        internal fun AppMaterial(content: @Composable () -> Unit) {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+        }
     }
 
     internal sealed interface PageItem {

@@ -233,6 +233,9 @@ class ImePanelWindow(private val window: Window, private val geometry: ImePanelG
         val changedVisibility = content.visibility != visibility
         if (changedVisibility) content.visibility = visibility
         if (moved || resized || changedVisibility) host?.requestApplyInsets()
+        // toggle() published while the new floating panel was invisible. Refresh action
+        // availability when placement actually reveals it, not on every move/resize.
+        if (changedVisibility && show) changed.run()
     }
     private fun laidOutInsideViewport(content: View): Boolean {
         val bounds = lastViewport ?: return false

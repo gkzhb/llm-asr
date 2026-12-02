@@ -29,7 +29,8 @@ extra["approvedDebugKeyFile"] = approvedDebugKeyFile
 
 // Exact source ownership, shared by real module compilers; physical paths stay
 // stable during this first extraction. No source is compiled by two modules.
-extra["appSources"] = listOf("AppGraph.kt", "AppScreen.kt", "AsrImeService.kt", "MainActivity.java",
+extra["appSources"] = listOf("AppGraph.kt", "AppScreen.kt", "AsrImeService.kt", "ImeCardGesture.kt",
+    "ImePanelContent.kt", "ImePanelUi.kt", "MainActivity.java",
     "LogsActivity.kt", "ModelManagementActivity.java", "ImeTextEditActivity.java", "platform/ImeTextEditDraft.java", "platform/ActivityWindow.kt", "platform/ImePanelWindow.kt",
     "transcription/AsrOperation.kt", "transcription/AppReportWriter.java")
     .map { "org/llmasr/minimal/$it" }

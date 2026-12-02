@@ -12,7 +12,7 @@
 | 日志 | 摘要、正文、滚动到最新、导出与状态 | 原日志留存/隐私，原 SAF 请求码、前台准入和单导出 lane |
 | 私有浮动编辑器 | 标题、隐私说明、状态和动作 | `FLAG_SECURE` 与原窗口；只有必须产生并标记平台 `InputConnection` 的 `EditText` 走 `AndroidView`；原票据、完成/取消、焦点、时限均属 Activity；原生输入框文字、提示、光标和选择颜色跟随 Compose 表面 |
 
-Compose 渲染只投影当次状态；不因重组、页面重建或系统恢复自动写设置、开麦、导入文件或持久保存文本。四个 Activity 使用 `ComponentActivity` 提供 `ViewTreeLifecycleOwner` 和 saved-state owners，组合随 ViewTree 生命周期销毁。系统 SAF/权限/键盘选择器、`InputMethodService` 键盘及浮动面板不改用 Compose。对于大字号、TalkBack、真实系统权限/SAF、键盘焦点、切换、旋转与实际磁盘耐久，仍需设备验证。
+Compose 渲染只投影当次状态；不因重组、页面重建或系统恢复自动写设置、开麦、导入文件或持久保存文本。四个 Activity 使用 `ComponentActivity` 提供 `ViewTreeLifecycleOwner` 和 saved-state owners，组合随 ViewTree 生命周期销毁。系统 SAF/权限/键盘选择器不改用 Compose。`0.28-debug` 当轮未改键盘；后续 v29 的输入法迁移见[输入法 Compose 界面](ime-compose.md)。对于大字号、TalkBack、真实系统权限/SAF、键盘焦点、切换、旋转与实际磁盘耐久，仍需设备验证。
 
 ## 构建和依赖
 

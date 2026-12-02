@@ -25,7 +25,7 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
     attempts = []
     compiles = 0
     jvms = 0
-    sources = mixed.prepare(out)
+    sources = mixed.prepare_current(out)
     fixture = mixed.ROOT / 'tests/fixtures/kotlin-next/ImeHistoryContractTest.java'
     target = out / 'callers' / fixture.name
     target.write_bytes(fixture.read_bytes())
@@ -63,9 +63,13 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
                 return False
         return True
 
-    def compile_sources(label):
+    def compile_sources(label, historical_views=False):
+        inputs = sources
+        if historical_views:
+            inputs = mixed.frozen_view_callers(out, [p for p in sources if p != out / 'fakes' / mixed.PANEL_FAKE_PATH])
+            mixed.owned.write_json(out / (label + '-view-inputs.json'), [mixed.identity(p) for p in inputs])
         classes = out / ('classes-' + label)
-        execute(['bash', str(mixed.ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '', *map(str, sources)], label + '-compile', 270)
+        execute(['bash', str(mixed.ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '', *map(str, inputs)], label + '-compile', 270)
         return history.trusted_classpath(classes)
 
     def run(cp, label, *args, diagnostic=None):
@@ -78,7 +82,7 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
         if cards_red_only:
             # Always replay the frozen pre-card production input, even after the implementation exists.
             service.write_bytes(subprocess.check_output(['git', 'show', 'e3ac34736050548a714c52779ce777bff59e079f:android/app/src/org/llmasr/minimal/AsrImeService.kt'], cwd=mixed.ROOT))
-            cp = compile_sources('cards-old')
+            cp = compile_sources('cards-old', historical_views=True)
             run(cp, 'cards-old-red', 'cards-target', diagnostic='history cards must use two equal columns')
             run(cp, 'tap-old-red', 'tap-target', diagnostic='history card explicitly commits once without replacing preview')
             mixed.owned.write_json(out / 'result.json', {'target_red': True, 'attempts': attempts, 'device': 'NOT RUN'})
@@ -94,7 +98,7 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
                 old = subprocess.check_output(['git', 'show', source], cwd=mixed.ROOT)
                 service.write_bytes(old)
                 mixed.owned.write_json(out / 'prior-service-source.json', {'source': source, 'sha256': hashlib.sha256(old).hexdigest()})
-                old_cp = compile_sources('prior-service')
+                old_cp = compile_sources('prior-service', historical_views=True)
                 for label, route, diagnostic in old_cases:
                     run(old_cp, label, route, diagnostic=diagnostic)
             finally:
@@ -116,7 +120,7 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
                     mixed.require(prior.is_file(), 'missing exact pre-review product input')
                     target.write_bytes(prior.read_bytes()); product.append(mixed.identity(prior))
                 mixed.owned.write_json(out / 'pre-review-product.json', product)
-            cp = compile_sources('review-repair')
+            cp = compile_sources('review-repair', historical_views=repair_red)
             if repair_red:
                 for mode, diagnostic in [('r1', 'R1 own no-learn editor must preserve live editing ticket'), ('r2', 'R2 locked retained history click must not input'), ('r3', 'R3 saved draft Back must cancel source-owned pending'), ('r4', 'R4 picker then ordinary stop must revoke editor'), ('r5', 'R5 new non-touch click after menu cancel must work')]:
                     run(cp, mode + '-old-red', mode, diagnostic=diagnostic)
@@ -134,7 +138,7 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
                 ('ImeHistoryStore', 'current.originalText.equals(original.originalText)', 'true', 'editing-store', 'stale old-value edit refused without rewrite'),
                 ('ImeTextEditDraft', 'ticket.owner == owner && !ticket.saving', 'true', 'editing-draft', 'draft claim requires exact single Activity owner'),
                 ('ImeTextEditActivity', 'editor.requestFocus();', '/* omit initial focus */', 'editor-keyboard', 'modal editor must autofocus with the cursor at the end'),
-                ('AsrImeService', 'popup.showAsDropDown(anchor, 0, 0, android.view.Gravity.START)', 'historyPanel?.addView(menu, 0)', 'history-popover', 'history actions must open a popover without shifting rows'),
+                ('AsrImeService', 'historyMenu = ImeHistoryMenuUi(epoch, entry.id, dismiss, listOf(', 'historyBodyVersion++\n        historyMenu = ImeHistoryMenuUi(epoch, entry.id, dismiss, listOf(', 'history-popover', 'history actions must open a menu without replacing rows'),
             ]
             saved = {}
             try:
@@ -161,9 +165,12 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
             run(cp, 'cards-policy-green', 'cards-policy')
             run(cp, 'panel-regression-green', 'panel-restart')
             mutations = [
-                ('index % 2 == 0', 'index % 1 == 0', 'cards-target', 'history cards must use two equal columns'),
-                ('makeMeasureSpec(ordinaryHeight, View.MeasureSpec.EXACTLY)', 'makeMeasureSpec(ordinaryHeight + dp(80), View.MeasureSpec.EXACTLY)', 'cards-height', 'history uses current ordinary panel height even before async layout'),
-                ('if (clickAllowed && admitted())', 'if (admitted())', 'cards-policy', 'swipe vertical cancel multitouch must never commit'),
+                ('ImeHistoryCardUi(entry, index + 1, true,', 'ImeHistoryCardUi(entry, index, true,', 'cards-target', 'history cards project exact order and sequence'),
+                ('{ if (admitted()) confirmHistory(entry, expected, revision, epoch) }',
+                 '{ if (admitted() && historyMenu != null) confirmHistory(entry, expected, revision, epoch) }',
+                 'tap-target', 'history card explicitly commits once without replacing preview'),
+                ('{ if (admitted()) requestHistory(entry.id) }', '{ if (admitted()) requestHistory("") }',
+                 'cards-policy', 'card removal uses stable selected ID'),
             ]
             mutated = current.decode()
             for before, after, _, _ in mutations:
@@ -189,7 +196,7 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
             old = subprocess.check_output(['git', 'show', '87a8a1e2fab8ec48d61609a1843ea86d0545f458:android/app/src/org/llmasr/minimal/AsrImeService.kt'], cwd=mixed.ROOT)
             service.write_bytes(old)
             mixed.owned.write_json(out / 'old-layout-source.json', {'base': '87a8a1e2fab8ec48d61609a1843ea86d0545f458', 'sha256': hashlib.sha256(old).hexdigest()})
-            cp = compile_sources('old-layout')
+            cp = compile_sources('old-layout', historical_views=True)
             run(cp, 'old-layout-red', 'layout-target', diagnostic='history viewport must replace root content below toolbar')
         finally:
             lifecycle.guard(out)
@@ -221,17 +228,17 @@ def suite(out, cards_red_only=False, cards_only=False, editing_only=False, repai
         metadata_anchor = 'catch (NoSuchFileException missing) { return false; }\n    }\n    private void load()'
         mixed.require(window_bytes.decode().count(grip_anchor) == 1 and store_bytes.decode().count(metadata_anchor) == 1,
                       'unique compiled grip/metadata mutation anchors')
-        anchor = 'voiceBody?.visibility = normal; voiceActions?.visibility = normal'
+        anchor = 'ui.publish(voice, historyUi(generation), floating)'
         mixed.require(current.decode().count(anchor) == 1, 'unique layout visibility mutant')
         try:
-            service.write_text(current.decode().replace(anchor, 'voiceBody?.visibility = View.VISIBLE; voiceActions?.visibility = normal', 1))
+            service.write_text(current.decode().replace(anchor, 'ui.publish(voice, null, floating)', 1))
             window.write_text(window_bytes.decode().replace(grip_anchor, 'canManipulate(token)', 1))
             store.write_text(store_bytes.decode().replace(metadata_anchor, 'catch (IOException missing) { return false; }\n    }\n    private void load()', 1))
             mixed.owned.write_json(out / 'repair-mutations.json', {'grip_before': grip_anchor,
                 'metadata_before': metadata_anchor, 'grip_sha256': hashlib.sha256(window_bytes).hexdigest(),
                 'store_sha256': hashlib.sha256(store_bytes).hexdigest(), 'visibility_before': anchor})
             mutant = compile_sources('visibility-mutant')
-            run(mutant, 'visibility-mutant-red', 'panel-restart', diagnostic='history exclusively replaces voice body and primary actions')
+            run(mutant, 'visibility-mutant-red', 'panel-restart', diagnostic='history must project only while open')
             run(mutant, 'repair-mutants-red', 'repair-mutants', diagnostic='hidden grip and metadata uncertainty mutants rejected by production caller')
         finally:
             lifecycle.guard(out)

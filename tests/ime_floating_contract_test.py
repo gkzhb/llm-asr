@@ -33,13 +33,17 @@ public class ImeFloatingContractTest {
 static void check(boolean v,String s){if(!v)throw new AssertionError(s);}
 static Object field(Object x,String n)throws Exception{return NextAppContractTest.field(x,n);}
 static void render(AsrImeService s)throws Exception{NextAppContractTest.renderIme(s);}
-static View find(View v,String d){if(d.equals(String.valueOf(v.getContentDescription())))return v;if(v instanceof ViewGroup)for(View c:((ViewGroup)v).children){View r=find(c,d);if(r!=null)return r;}return null;}
+// Window adapter owns the actual grip binding. No Compose child layout is simulated.
+static View grip(NextAppContractTest.ImeFixture f,int index){
+ImePanelUi p=NextAppContractTest.panel(f.service);
+return index==0?p.getDragHandle():index==1?p.getLeftGrip():p.getRightGrip();}
+static NextAppContractTest.PanelKey key(NextAppContractTest.ImeFixture f,String d){return f.key(d);}
 static MotionEvent event(int a,int id,float x,float y){return new MotionEvent(a,0,new int[]{id},new float[]{x},new float[]{y});}
 static void pump(){android.os.Handler.drain();}
 static void configure(NextAppContractTest.ImeFixture f,int api)throws Exception{
 android.os.Build.VERSION.SDK_INT=api;View stage=f.root;stage.width=800;stage.height=600;stage.windowX=11;stage.windowY=17;
 View decor=f.service.getWindow().getWindow().decor;decor.width=900;decor.height=700;
-if(find(stage,"悬浮输入法")!=null)((Button)find(stage,"悬浮输入法")).performClick();pump();stage.dispatchLayout();
+if(key(f,"悬浮输入法")!=null)key(f,"悬浮输入法").tap();pump();stage.dispatchLayout();
 stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(700,View.MeasureSpec.AT_MOST));
 check(stage.height==700,"floating stage must measure current bounded parent height");stage.height=600;actualLayout(f.root);
 }
@@ -60,7 +64,7 @@ for(int direction:new int[]{View.LAYOUT_DIRECTION_RTL,View.LAYOUT_DIRECTION_LTR}
 f.root.setLayoutDirection(direction);int reads=f.service.connectionReads,captures=f.captures,writes=f.writes;
 for(int cycle=0;cycle<2;cycle++){configure(f,35);actualLayout(f.root);
 View p=f.root.getChildAt(0);check(p.left==0&&p.top==0,"R1 panel must use physical top-left origin after every transition");regionMatchesVisible(f,"R1 RTL visible panel must equal touchable region");
-((Button)find(f.root,"停靠输入法")).performClick();actualLayout(f.root);check(f.service.getWindow().getWindow().height==-2,"RTL dock restores window");}
+key(f,"停靠输入法").tap();actualLayout(f.root);check(f.service.getWindow().getWindow().height==-2,"RTL dock restores window");}
 check(f.service.connectionReads==reads&&f.captures==captures&&f.writes==writes,"RTL layout never invokes voice or connection");
 }}
 static void collapsedStage(boolean width)throws Exception{try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
@@ -72,28 +76,24 @@ InputMethodService.Insets in=new InputMethodService.Insets();f.service.onCompute
 check(in.touchableRegion.rect==null&&!in.touchableRegion.contains(at[0]+1,at[1]+1),width?"R2 zero-width stage must have empty region":"R2 zero-height stage must have empty region");
 f.root.width=800;f.root.height=600;actualLayout(f.root);regionMatchesVisible(f,"reexpanded stage restores current visible region");
 f.root.width=450;f.root.height=450;actualLayout(f.root);regionMatchesVisible(f,"region clips panel to current stage and decor");
-View handle=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020002,null);handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020004,null);actualLayout(f.root);
+View handle=grip(f,0);handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020002,null);handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020004,null);actualLayout(f.root);
 // Shrink without traversal: old visible320dp content extends beyond this current stage.
 f.root.width=380;f.root.height=350;f.service.onComputeInsets(in);regionMatchesVisible(f,"transient region is actual panel intersection with stage");
 panel.setVisibility(View.GONE);f.service.onComputeInsets(in);check(in.touchableRegion.rect==null,"non-visible panel region empty");panel.setVisibility(View.VISIBLE);
 }}
 static void contract()throws Exception{
 for(int api:new int[]{29,35})try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
-ViewGroup stage=f.root;View panel=stage.getChildAt(0);View handle=find(stage,"拖动悬浮输入法，可使用无障碍移动操作");
+ViewGroup stage=f.root;View panel=stage.getChildAt(0);View handle=grip(f,0);
 android.view.Window w=f.service.getWindow().getWindow();Object background=w.background;ImeSession session=(ImeSession)field(f.service,"session");
 int reads=f.service.connectionReads,captures=f.captures,writes=f.writes;check(!stage.clickable&&!stage.focusable,"transparent stage must not intercept focus or outside clicks");
 configure(f,api);check(w.height==-1&&w.background!=background,"floating stage requests full height and transparent background");
 InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);
 check(in.contentTopInsets==700&&in.visibleTopInsets==700,"float must report zero bottom occlusion");
-check(in.touchableInsets==3&&in.touchableRegion.contains((int)panel.translationX+12,(int)panel.translationY+18)&&!in.touchableRegion.contains(1,1),"outside panel must not be touchable: visible="+panel.isShown()+" size="+panel.width+"x"+panel.height+" at="+panel.translationX+","+panel.translationY+" floating="+geometry(f.service).getFloating());
+check(in.touchableInsets==3&&in.touchableRegion.contains((int)panel.translationX+12,(int)panel.translationY+18)&&!in.touchableRegion.contains(1,1),"outside panel must not be touchable");
 check(api<30?w.decor.rootInsets.requested==0:w.decor.rootInsets.requested==(1|2),"must use system bars cutout not own IME or horizontal gesture inset");
-check(handle.minimumHeight>=48&&find(stage,"停靠输入法")!=null,"handle and dock remain reachable");
-ViewGroup actualPanel=(ViewGroup)panel;check(actualPanel.getChildAt(0).layoutParams.height==48&&actualPanel.getChildAt(2).layoutParams.height==64,"header and primary row retain fixed reachable targets");
-ViewGroup footer=(ViewGroup)actualPanel.getChildAt(actualPanel.getChildCount()-1);
-check(footer.layoutParams.height==48&&footer.getChildCount()==3&&footer.getChildAt(1)==handle&&footer.getChildAt(0).layoutParams.width==48&&footer.getChildAt(1).layoutParams.width==0&&((LinearLayout.LayoutParams)footer.getChildAt(1).layoutParams).weight==1f&&footer.getChildAt(2).layoutParams.width==48,"fixed footer has left resize center move right resize outside scroll");
-check(((ViewGroup)actualPanel.getChildAt(0)).getChildCount()==5,"single toolbar contains five targets with settings rightmost");
+check(handle.touch!=null&&key(f,"停靠输入法")!=null,"handle is bound and dock action is projected");
+check(NextAppContractTest.voice(f.service).getTools().size()==5,"single toolbar projection contains five targets");
 check(panel.width==320&&panel.height==320,"initial float uses compact320 actual content");
-check(((android.widget.LinearLayout.LayoutParams)actualPanel.getChildAt(1).layoutParams).weight==1f,"body scroll yields height to fixed actions");
 android.view.accessibility.AccessibilityNodeInfo moveInfo=new android.view.accessibility.AccessibilityNodeInfo();handle.accessibilityDelegate.onInitializeAccessibilityNodeInfo(handle,moveInfo);check(moveInfo.actions.size()==5&&moveInfo.actions.get(0).label.toString().contains("移动"),"named TalkBack movement actions");
 handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020001,null);
 handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020005,null);
@@ -105,8 +105,8 @@ check(in.touchableRegion.contains(x,y)&&!in.touchableRegion.contains(850,650),"r
 int measured=panel.width;panel.width=100;f.service.onComputeInsets(in);check(!in.touchableRegion.contains(x+101,y),"region never exceeds actual measured panel");panel.width=measured;
 handle.touch.onTouch(handle,event(3,7,0,0));float old=panel.translationX;handle.touch.onTouch(handle,event(2,7,10000,10000));check(panel.translationX==old,"cancelled gesture cannot continue");
 handle.touch.onTouch(handle,event(0,7,10,10));stage.width=600;stage.dispatchLayout();old=panel.translationX;handle.touch.onTouch(handle,event(2,7,10000,10000));check(panel.translationX==old,"viewport resize cancels pointer");
-check(find(stage,"输入预览文本")!=null&&find(stage,"重新录音")!=null&&find(stage,"返回上一输入法")!=null,"primary preview and external actions retained");
-((Button)find(stage,"停靠输入法")).performClick();check(w.height==-2&&w.background==background,"dock must restore ordinary window");
+check(key(f,"输入预览文本")!=null&&key(f,"重新录音")!=null&&key(f,"返回上一输入法")!=null,"primary preview and external actions retained");
+key(f,"停靠输入法").tap();check(w.height==-2&&w.background==background,"dock must restore ordinary window");
 f.service.onComputeInsets(in);check(f.service.defaultInsets>0&&in.contentTopInsets==123,"dock restores default framework insets");
 check(session==(ImeSession)field(f.service,"session")&&session.valid()&&session.preview().equals("synthetic preview"),"presentation must preserve live preview session");
 check(f.service.connectionReads==reads&&f.captures==captures&&f.writes==writes,"presentation cannot read connection record or commit");
@@ -114,13 +114,13 @@ View.OnTouchListener detached=handle.touch;stage.attached=false;for(View.OnAttac
 check(!detached.onTouch(handle,event(0,4,100,100)),"detached view cannot drag");stage.attached=true;
 for(View.OnAttachStateChangeListener l:stage.attachListeners.toArray(new View.OnAttachStateChangeListener[0]))l.onViewAttachedToWindow(stage);pump();
 // Confirm resolves the current, not an old connection; only the explicit action writes once.
-final int[] currentWrites={0};f.service.connection=(text,n)->{currentWrites[0]++;return true;};((Button)find(stage,"输入预览文本")).performClick();((Button)find(stage,"输入预览文本")).performClick();check(currentWrites[0]==1&&f.service.connectionReads==reads+1,"explicit confirm current connection once");
+final int[] currentWrites={0};f.service.connection=(text,n)->{currentWrites[0]++;return true;};key(f,"输入预览文本").tap();key(f,"输入预览文本").tap();check(currentWrites[0]==1&&f.service.connectionReads==reads+1,"explicit confirm current connection once");
 }
 }
 static void reusedGripGeneration()throws Exception{try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
 configure(f,35);actualLayout(f.root);
 ViewGroup previous=f.root;View panel=previous.getChildAt(0);
-View handle=find(panel,"拖动悬浮输入法，可使用无障碍移动操作"),left=find(panel,"从左下角调整悬浮输入法大小"),right=find(panel,"从右下角调整悬浮输入法大小");
+View handle=grip(f,0),left=grip(f,1),right=grip(f,2);
 View.OnTouchListener old=handle.touch;View.AccessibilityDelegate oldAction=handle.accessibilityDelegate;
 ImePanelWindow adapter=(ImePanelWindow)field(f.service,"panelWindow");
 // Reuse the exact real bound content/grips through public detach/attach, after removing
@@ -137,7 +137,7 @@ check(handle.touch.onTouch(handle,event(0,3,100,100)),"current same-grip generat
 check(panel.translationX<before,"same-grip positive control must move through current bound listener");
 }}
 static void stale()throws Exception{reusedGripGeneration();try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
-configure(f,35);View handle=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");View.OnTouchListener old=handle.touch;
+configure(f,35);View handle=grip(f,0);View.OnTouchListener old=handle.touch;
 ViewGroup next=(ViewGroup)f.service.onCreateInputView();pump();
 next.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY));actualLayout(next);
 View panel=next.getChildAt(0);check(panel.isShown()&&geometry(f.service).getFloating(),"stale listener test requires live visible replacement");float before=panel.translationX;
@@ -154,7 +154,7 @@ ImeController c=new ImeController(owner,new ImeController.Backend(){public void 
 NextAppContractTest.set(f.service,"controller",c);f.service.onStartInputView(f.service.info,false);ImeSession old=(ImeSession)field(f.service,"session");check(c.start(old,"Chinese"),"busy controller admitted");
 Thread worker=new Thread(()->{try{jobs.remove(0).run();}catch(Throwable t){failure.set(t);}},"floating-synthetic-native");worker.start();
 try{check(nativeEntered.await(5,java.util.concurrent.TimeUnit.SECONDS),"actual worker entered synthetic native");int reads=f.service.connectionReads;
-configure(f,35);View h=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");h.touch.onTouch(h,event(0,1,100,100));h.touch.onTouch(h,event(2,1,150,150));((Button)find(f.root,"停靠输入法")).performClick();
+configure(f,35);View h=grip(f,0);h.touch.onTouch(h,event(0,1,100,100));h.touch.onTouch(h,event(2,1,150,150));key(f,"停靠输入法").tap();
 check(owner.isBusy()&&c.ownsTask()&&calls.get(0)==1&&calls.get(1)==1&&calls.get(2)==0&&f.service.connectionReads==reads,"busy layout cannot start stop commit or release owner");
 f.service.onConfigurationChanged(new android.content.res.Configuration());f.service.onStartInputView(f.service.info,false);ImeSession next=(ImeSession)field(f.service,"session");
 check(!old.valid()&&owner.isBusy()&&!c.start(next,"Chinese"),"configuration invalidates but retains real native owner");
@@ -163,7 +163,7 @@ release.countDown();worker.join(5000);check(!worker.isAlive()&&failure.get()==nu
 }}
 static void smallWindow()throws Exception{try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
 configure(f,35);f.root.width=200;f.root.height=180;f.root.dispatchLayout();
-check(f.service.getWindow().getWindow().height==-2&&find(f.root,"悬浮输入法")!=null,"too-small viewport safely restores dock");
+check(f.service.getWindow().getWindow().height==-2&&key(f,"悬浮输入法")!=null,"too-small viewport safely restores dock");
 check(android.widget.Toast.shows==0,"temporary dock must not repeat Toast");
 }}
 static void twoAxis()throws Exception{
@@ -173,7 +173,7 @@ configure(f,35);View decor=f.service.getWindow().getWindow().decor;
 // insets and stage origin11/17. Supply their enclosing window, not safe==total.
 f.root.width=size[0]+84;f.root.height=size[1]+46;
 decor.width=f.root.width+11;decor.height=f.root.height+17;actualLayout(f.root);
-View panel=f.root.getChildAt(0),handle=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");
+View panel=f.root.getChildAt(0),handle=grip(f,0);
 handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020001,null);handle.accessibilityDelegate.performAccessibilityAction(handle,0x01020003,null);
 float x=panel.translationX,y=panel.translationY;
 check(handle.touch.onTouch(handle,event(0,4,100,100)),"compact current footer drag starts");
@@ -184,7 +184,7 @@ regionMatchesVisible(f,"compact actual region includes translated footer");
 static ImePanelGeometry geometry(AsrImeService s)throws Exception{return (ImePanelGeometry)field(s,"panelGeometry");}
 static void resizeAndPersistence()throws Exception{try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
 android.content.SharedPreferences store=f.service.getSharedPreferences("ime_panel_ui",0);configure(f,35);View panel=f.root.getChildAt(0);
-View left=find(f.root,"从左下角调整悬浮输入法大小"),right=find(f.root,"从右下角调整悬浮输入法大小");ImePanelGeometry g=geometry(f.service);
+View left=grip(f,1),right=grip(f,2);ImePanelGeometry g=geometry(f.service);
 ImePanelGeometry.Box start=g.getPlacement();int writes=store.writes;
 check(left.touch.onTouch(left,event(0,9,300,300)),"left resize raw pointer starts");left.touch.onTouch(left,event(2,9,260,330));
 check(g.getPlacement().getRight()==start.getRight()&&g.getPlacement().getTop()==start.getTop()&&g.getPlacement().getWidth()==start.getWidth()+40,"LEFT_RESIZE_OPPOSITE_TOP_ANCHORED");
@@ -201,23 +201,23 @@ ViewGroup replacement=(ViewGroup)next.onCreateInputView();replacement.measure(Vi
 check(geometry(next).getPreferredFloating()&&geometry(next).snapshot().equals(encoded),"NEW_SERVICE_RESTORES_FLOAT_SIZE_POSITION");next.onDestroy();
 f.root.width=200;f.root.height=180;actualLayout(f.root);check(g.getPreferredFloating()&&!g.getFloating()&&encoded.equals(store.getString("layout",null)),"TEMP_DOCK_MUST_RETAIN_USER_INTENT");
 f.service.onWindowShown();f.root.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY));actualLayout(f.root);check(g.getFloating(),"available new window retries preferred floating");
-((Button)find(f.root,"停靠输入法")).performClick();check(!g.getPreferredFloating()&&store.getString("layout",null).startsWith("1|0|"),"EXPLICIT_DOCK_PERSISTS_OFF");
-((Button)find(f.root,"悬浮输入法")).performClick();f.root.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY));actualLayout(f.root);
-store.failWrite=true;View h=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");h.accessibilityDelegate.performAccessibilityAction(h,0x01020005,null);check(g.getFloating(),"write failure preserves usable panel");store.failWrite=false;
+key(f,"停靠输入法").tap();check(!g.getPreferredFloating()&&store.getString("layout",null).startsWith("1|0|"),"EXPLICIT_DOCK_PERSISTS_OFF");
+key(f,"悬浮输入法").tap();f.root.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY));actualLayout(f.root);
+store.failWrite=true;View h=grip(f,0);h.accessibilityDelegate.performAccessibilityAction(h,0x01020005,null);check(g.getFloating(),"write failure preserves usable panel");store.failWrite=false;
 for(String bad:new String[]{"1|1|NaN|0|320|320","1|1|0.5|1|-1|320",null}){
 AsrImeService broken=new AsrImeService();android.content.SharedPreferences brokenStore=broken.getSharedPreferences("ime_panel_ui",0);if(bad!=null)brokenStore.edit().putString("layout",bad).apply();else brokenStore.failRead=true;
 NextAppContractTest.set(broken,"alive",true);NextAppContractTest.set(broken,"controller",f.controller);NextAppContractTest.set(broken,"graph",f.graph);broken.onCreateInputView();check(!geometry(broken).getPreferredFloating(),"bad preference or read failure defaults dock");broken.onDestroy();}
 }}
 static void sameBoundsLayout()throws Exception{try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
 FrameLayout stage=(FrameLayout)f.root;stage.suppressLayoutChange=true;View panel=stage.getChildAt(0);configure(f,35);check(panel.isShown(),"SAME_BOUNDS_LAYOUT_MUST_SETTLE_VISIBLE");
-((Button)find(stage,"停靠输入法")).performClick();((Button)find(stage,"悬浮输入法")).performClick();check(!panel.isShown(),"OLD_DOCK_HIDDEN_BEFORE_FLOAT_MEASURE");
+key(f,"停靠输入法").tap();key(f,"悬浮输入法").tap();check(!panel.isShown(),"OLD_DOCK_HIDDEN_BEFORE_FLOAT_MEASURE");
 stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.AT_MOST));actualLayout(stage);check(panel.isShown(),"SAME_BOUNDS_LAYOUT_MUST_SETTLE_VISIBLE");
-View right=find(stage,"从右下角调整悬浮输入法大小");android.view.accessibility.AccessibilityNodeInfo info=new android.view.accessibility.AccessibilityNodeInfo();right.accessibilityDelegate.onInitializeAccessibilityNodeInfo(right,info);check(info.actions.size()==2&&info.actions.get(0).label.toString().contains("放大")&&info.actions.get(1).label.toString().contains("缩小"),"named TalkBack size actions");right.accessibilityDelegate.performAccessibilityAction(right,0x01020007,null);actualLayout(stage);check(panel.isShown(),"same-size traversal settles resize relayout");
+View right=grip(f,2);android.view.accessibility.AccessibilityNodeInfo info=new android.view.accessibility.AccessibilityNodeInfo();right.accessibilityDelegate.onInitializeAccessibilityNodeInfo(right,info);check(info.actions.size()==2&&info.actions.get(0).label.toString().contains("放大")&&info.actions.get(1).label.toString().contains("缩小"),"named TalkBack size actions");right.accessibilityDelegate.performAccessibilityAction(right,0x01020007,null);actualLayout(stage);check(panel.isShown(),"same-size traversal settles resize relayout");
 stage.dispatchAttached(false);stage.dispatchAttached(true);stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY));actualLayout(stage);check(panel.isShown(),"same-size reattachment settles visible");
 }}
 static void invalidTraversal()throws Exception{
 for(int kind=0;kind<4;kind++)try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
-configure(f,35);View stage=f.root,panel=f.root.getChildAt(0),h=find(stage,"拖动悬浮输入法，可使用无障碍移动操作");ImePanelGeometry g=geometry(f.service);
+configure(f,35);View stage=f.root,panel=f.root.getChildAt(0),h=grip(f,0);ImePanelGeometry g=geometry(f.service);
 check(h.touch.onTouch(h,event(0,5,100,100)),"R1 original pointer admitted");stage.measurementModel=true;
 int w=kind==0?0:800,ht=kind==1?0:600,wm=kind==2?View.MeasureSpec.UNSPECIFIED:View.MeasureSpec.EXACTLY,hm=kind==3?View.MeasureSpec.UNSPECIFIED:View.MeasureSpec.EXACTLY;
 stage.measure(View.MeasureSpec.makeMeasureSpec(w,wm),View.MeasureSpec.makeMeasureSpec(ht,hm));stage.width=stage.getMeasuredWidth();stage.height=stage.getMeasuredHeight();actualLayout(f.root);
@@ -228,7 +228,7 @@ check(h.touch.onTouch(h,event(0,6,100,100)),"R1 fresh pointer admitted after res
 }}
 static void pendingResize(boolean accessibility)throws Exception{
 for(boolean cancel:new boolean[]{false,true})try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
-configure(f,35);View panel=f.root.getChildAt(0),left=find(f.root,"从左下角调整悬浮输入法大小"),h=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");ImePanelGeometry g=geometry(f.service);android.content.SharedPreferences store=f.service.getSharedPreferences("ime_panel_ui",0);
+configure(f,35);View panel=f.root.getChildAt(0),left=grip(f,1),h=grip(f,0);ImePanelGeometry g=geometry(f.service);android.content.SharedPreferences store=f.service.getSharedPreferences("ime_panel_ui",0);
 ImePanelGeometry.Box start=g.getPlacement();int writes=store.writes;float actualX=panel.translationX;
 check(left.touch.onTouch(left,event(0,1,100,100)),"R2 resize pointer admitted");left.touch.onTouch(left,event(2,1,120,100));
 check(panel.isShown()&&panel.translationX==actualX&&g.getPlacement().getLeft()==start.getLeft()+20,"safe old actual rectangle retained during pending left shrink");
@@ -244,7 +244,7 @@ check(f.captures==1&&f.writes==0,"presentation repair never starts capture or co
 }}
 static void hiddenAndSensitive()throws Exception{try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
 configure(f,35);f.service.onWindowHidden();InputMethodService.Insets i=new InputMethodService.Insets();f.service.onComputeInsets(i);check(i.touchableRegion.rect==null&&!f.original.valid(),"hidden region empty and old preview invalid");
-f.service.info.inputType=129;f.service.onStartInputView(f.service.info,false);render(f.service);check(!((Button)find(f.root,"开始录音")).isEnabled()&&!((Button)find(f.root,"输入预览文本")).isEnabled(),"sensitive field remains protected");
+f.service.info.inputType=129;f.service.onStartInputView(f.service.info,false);render(f.service);check(!key(f,"开始录音").isEnabled()&&!key(f,"输入预览文本").isEnabled(),"sensitive field remains protected");
 }}
 // Bounded HOST measurement/layout model. This is not an Android/OEM traversal oracle.
 static void measuredLayout(NextAppContractTest.ImeFixture f,int width,int parentHeight,int mode,int decorHeight,int x,int y)throws Exception{
@@ -261,7 +261,7 @@ check(handle.touch.onTouch(handle,event(0,7,100,100)),"measured current footer s
 handle.touch.onTouch(handle,event(2,7,x,y));handle.touch.onTouch(handle,event(3,7,x,y));
 }
 static void measuredBottom(NextAppContractTest.ImeFixture f,int expected,boolean lowerHalf)throws Exception{
-View panel=f.root.getChildAt(0),h=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");
+View panel=f.root.getChildAt(0),h=grip(f,0);
 dragExtreme(h,10000,10000);actualLayout(f.root);int[] at=new int[2];panel.getLocationInWindow(at);
 check(at[1]+panel.height==expected&&(!lowerHalf||at[1]>=600),"LOWER_HALF_BOTTOM_SAFE_REACHABILITY");
 regionMatchesVisible(f,"measured actual panel region must match clipped visible panel");
@@ -275,13 +275,12 @@ for(int direction:new int[]{View.LAYOUT_DIRECTION_LTR,View.LAYOUT_DIRECTION_RTL}
 View stage=f.root,decor=f.service.getWindow().getWindow().decor;
 stage.setLayoutDirection(direction);decor.width=800;decor.height=600;stage.width=800;stage.height=600;
 int reads=f.service.connectionReads,captures=f.captures,writes=f.writes;ImeSession session=(ImeSession)field(f.service,"session");
-((Button)find(stage,"悬浮输入法")).performClick();f.service.onConfigureWindow(f.service.getWindow().getWindow(),false,false);
+key(f,"悬浮输入法").tap();f.service.onConfigureWindow(f.service.getWindow().getWindow(),false,false);
 measuredLayout(f,800,1200,measureMode,1200,0,0);
 measuredBottom(f,1168,true);
-View panel=f.root.getChildAt(0),h=find(stage,"拖动悬浮输入法，可使用无障碍移动操作");
+View panel=f.root.getChildAt(0),h=grip(f,0);
 check(panel.width==320&&panel.height==320&&panel.left==0&&panel.top==0,"measured full controls and physical RTL origin preserved");
-ViewGroup root=(ViewGroup)panel,footer=(ViewGroup)root.getChildAt(root.getChildCount()-1);
-check(footer.layoutParams.height==48&&footer.getChildAt(1)==h,"measured footer remains fixed48 outside scroll");
+check(h.touch!=null,"measured floating shell retains its bound drag action");
 int requests=stage.layoutRequests;float beforeX=panel.translationX,beforeY=panel.translationY;
 measuredLayout(f,800,1200,measureMode,1200,0,0);
 check(panel.translationX==beforeX&&panel.translationY==beforeY&&stage.layoutRequests==requests,"followup measurement stable without layout loop");
@@ -298,8 +297,8 @@ h.touch.onTouch(h,event(2,5,10000,10000));check(panel.translationY==beforeY,"mea
 check(stage.height==600,"compact parent bounds honored despite previous full decor");measuredBottom(f,568,false);
 // Same compact parent but larger decor remains a compact stage (split-screen/inputArea).
 measuredLayout(f,800,600,measureMode,1200,0,0);check(stage.height==600,"parenthalf never expands to larger decor");measuredBottom(f,592,false);
-((Button)find(stage,"停靠输入法")).performClick();check(f.service.getWindow().getWindow().height==-2,"measured dock restores WRAP_CONTENT");
-((Button)find(stage,"悬浮输入法")).performClick();measuredLayout(f,800,1200,measureMode,1200,0,0);measuredBottom(f,1168,true);
+key(f,"停靠输入法").tap();check(f.service.getWindow().getWindow().height==-2,"measured dock restores WRAP_CONTENT");
+key(f,"悬浮输入法").tap();measuredLayout(f,800,1200,measureMode,1200,0,0);measuredBottom(f,1168,true);
 check(session==(ImeSession)field(f.service,"session")&&session.valid()&&session.preview().equals("synthetic preview"),"measurement retains preview identity");
 check(f.service.connectionReads==reads&&f.captures==captures&&f.writes==writes,"measurement never reads editor captures or commits");
 f.service.onWindowHidden();InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);check(in.touchableRegion.rect==null,"measured hidden zero region");
@@ -307,13 +306,13 @@ f.service.onWindowHidden();InputMethodService.Insets in=new InputMethodService.I
 // Zero/UNSPECIFIED/unattached constraints are deferred, never replaced with stale decor.
 for(int mode:new int[]{View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.EXACTLY,View.MeasureSpec.AT_MOST})try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
 View stage=f.root,decor=f.service.getWindow().getWindow().decor;stage.measurementModel=true;decor.height=1200;
-((Button)find(stage,"悬浮输入法")).performClick();
+key(f,"悬浮输入法").tap();
 stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,mode));
 check(stage.getMeasuredHeight()==0&&View.MeasureSpec.getMode(stage.lastHeightSpec)==mode,"empty/unbounded measurement delegates without guessing decor");
 stage.height=0;stage.dispatchLayout();InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);check(in.touchableRegion.rect==null,"measured zero stage empty region");
 }
 try(NextAppContractTest.ImeFixture f=new NextAppContractTest.ImeFixture()){
-View stage=f.root;stage.measurementModel=true;((Button)find(stage,"悬浮输入法")).performClick();stage.attached=false;
+View stage=f.root;stage.measurementModel=true;key(f,"悬浮输入法").tap();stage.attached=false;
 stage.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(500,View.MeasureSpec.AT_MOST));
 check(stage.getMeasuredHeight()==500&&View.MeasureSpec.getMode(stage.lastHeightSpec)==View.MeasureSpec.AT_MOST,"unattached measurement defers to superclass");
 InputMethodService.Insets in=new InputMethodService.Insets();f.service.onComputeInsets(in);check(in.touchableRegion.rect==null,"measured detached zero region");
@@ -330,7 +329,7 @@ public int getSystemWindowInsetLeft(){return bars.left;}public int getSystemWind
 public DisplayCutout getDisplayCutout(){return new DisplayCutout(){public int getSafeInsetLeft(){return cut.left;}public int getSafeInsetTop(){return cut.top;}public int getSafeInsetRight(){return cut.right;}public int getSafeInsetBottom(){return cut.bottom;}};}
 }
 static void edgeAt(NextAppContractTest.ImeFixture f,int left,int right,String diagnostic)throws Exception{
-View panel=f.root.getChildAt(0),h=find(f.root,"拖动悬浮输入法，可使用无障碍移动操作");
+View panel=f.root.getChildAt(0),h=grip(f,0);
 android.content.SharedPreferences store=f.service.getSharedPreferences("ime_panel_ui",0);int saved=store.writes;
 check(h.touch.onTouch(h,event(0,7,100,100)),"edge handle starts");h.touch.onTouch(h,event(2,7,-10000,100));
 check(store.writes==saved,"edge MOVE never persists");actualLayout(f.root);int[] at=new int[2];panel.getLocationInWindow(at);
@@ -344,7 +343,7 @@ for(int api:new int[]{29,30,35})for(int direction:new int[]{View.LAYOUT_DIRECTIO
 android.os.Build.VERSION.SDK_INT=api;View stage=f.root,decor=f.service.getWindow().getWindow().decor;stage.setLayoutDirection(direction);
 decor.rootInsets=new EdgeInsets(0,22,0,24,mode.equals("edge-gestures")?41:0,mode.equals("edge-gestures")?43:0);
 int reads=f.service.connectionReads,captures=f.captures,writes=f.writes;
-((Button)find(stage,"悬浮输入法")).performClick();measuredLayout(f,800,1200,View.MeasureSpec.EXACTLY,1200,0,0);
+key(f,"悬浮输入法").tap();measuredLayout(f,800,1200,View.MeasureSpec.EXACTLY,1200,0,0);
 View panel=f.root.getChildAt(0);check(panel.width==320&&panel.height==320&&(mode.equals("edge-gestures")||panel.translationX==240)&&panel.translationY==848,"edge initial compact centered vertical policy");
 edgeAt(f,0,800,mode.equals("edge-gestures")?"GESTURE_BAND_NOT_HORIZONTAL_OCCLUSION":"NO_ARTIFICIAL_HORIZONTAL_MARGIN");
 // Independently vary actual bars and cutout (gesture bands are deliberately wider).
@@ -352,7 +351,7 @@ decor.rootInsets=new EdgeInsets(53,22,59,24,99,101);decor.dispatchLayout();actua
 decor.rootInsets=new EdgeInsets(0,22,0,24,61,67,99,101);decor.dispatchLayout();actualLayout(f.root);edgeAt(f,61,733,"REAL_SIDE_CUTOUT_EDGE");
 // Vertical gesture policy stays unchanged, even when horizontal bands are usable.
 EdgeInsets vertical=new EdgeInsets(0,22,0,24,41,43);vertical.gestures.top=70;vertical.gestures.bottom=80;decor.rootInsets=vertical;decor.dispatchLayout();actualLayout(f.root);
-View h=find(stage,"拖动悬浮输入法，可使用无障碍移动操作");dragExtreme(h,-10000,-10000);actualLayout(f.root);check(panel.translationY==78,"vertical top gesture policy retained");dragExtreme(h,10000,10000);actualLayout(f.root);check(panel.translationY+panel.height==1112,"vertical bottom gesture policy retained");
+View h=grip(f,0);dragExtreme(h,-10000,-10000);actualLayout(f.root);check(panel.translationY==78,"vertical top gesture policy retained");dragExtreme(h,10000,10000);actualLayout(f.root);check(panel.translationY+panel.height==1112,"vertical bottom gesture policy retained");
 // Actual nonzero decor/stage origin plus separate left/right bar and cutout channels.
 decor.rootInsets=new EdgeInsets(21,22,23,24,61,67,99,101);measuredLayout(f,800,1200,View.MeasureSpec.AT_MOST,1200,11,17);
 edgeAt(f,61,744,"REAL_BAR_CUTOUT_SAFE_EDGE");
@@ -360,9 +359,9 @@ edgeAt(f,61,744,"REAL_BAR_CUTOUT_SAFE_EDGE");
 decor.rootInsets=new EdgeInsets(21,22,23,24,61,67,99,101);measuredLayout(f,500,700,View.MeasureSpec.EXACTLY,1200,100,80);decor.width=900;actualLayout(f.root);
 edgeAt(f,100,600,"CURRENT_RESTRICTED_PARENT_EDGE");
 // Resize at an edge keeps opposite anchor, then re-open projects stored edge position.
-View left=find(stage,"从左下角调整悬浮输入法大小");left.accessibilityDelegate.performAccessibilityAction(left,0x01020006,null);actualLayout(f.root);edgeAt(f,100,600,"RESIZED_PARENT_EDGE");
+View left=grip(f,1);left.accessibilityDelegate.performAccessibilityAction(left,0x01020006,null);actualLayout(f.root);edgeAt(f,100,600,"RESIZED_PARENT_EDGE");
 String encoded=geometry(f.service).snapshot();ImePanelGeometry restored=new ImePanelGeometry();restored.restore(encoded);restored.viewport(new ImePanelGeometry.Box(0,0,500,700),1f);check(restored.getPlacement().getRight()==500,"remembered right edge projects into current parent");
-((Button)find(stage,"停靠输入法")).performClick();((Button)find(stage,"悬浮输入法")).performClick();measuredLayout(f,500,700,View.MeasureSpec.EXACTLY,1200,100,80);decor.width=900;actualLayout(f.root);edgeAt(f,100,600,"REOPENED_PARENT_EDGE");
+key(f,"停靠输入法").tap();key(f,"悬浮输入法").tap();measuredLayout(f,500,700,View.MeasureSpec.EXACTLY,1200,100,80);decor.width=900;actualLayout(f.root);edgeAt(f,100,600,"REOPENED_PARENT_EDGE");
 check(f.service.connectionReads==reads&&f.captures==captures&&f.writes==writes,"edge layout never touches voice or editor");
 }}
 public static void main(String[] args)throws Exception{
@@ -395,8 +394,8 @@ MUTANTS = (
      'minOf(dp(600), area.width)', 'geometry', 'FLOAT_PHONE_HORIZONTAL_TRAVEL_REQUIRED'),
     ('tablet-travel', 'ImePanelGeometry', 'minOf(dp(560), area.height - dp(TRAVEL_DP))',
      'minOf(dp(560), area.height)', 'geometry', 'FLOAT_TABLET_VERTICAL_TRAVEL_REQUIRED'),
-    ('footer', 'AsrImeService', 'footer.addView(dragHandle, LinearLayout.LayoutParams(0, -1, 1f))',
-     'footer.addView(dragHandle, LinearLayout.LayoutParams(dp(1), -1))', 'all', 'fixed footer has left resize center move right resize outside scroll'),
+    ('grip-binding', 'AsrImeService', 'attach(ui.view, ui.dragHandle, ui.leftGrip, ui.rightGrip)',
+     'attach(ui.view, ui.leftGrip, ui.dragHandle, ui.rightGrip)', 'all', 'named TalkBack movement actions'),
     ('clamp', 'ImePanelGeometry', 'val x = left.coerceIn(area.left.toLong(), maxX.toLong()).toInt()',
      'val x = left.toInt()', 'all', 'drag must clamp to actual inset viewport'),
     ('region', 'ImePanelWindow', 'out.touchableRegion.set(region)',
@@ -418,7 +417,7 @@ def run_suite(out, green_only=False):
     require(not out.exists() and not any(p.is_symlink() for p in [out, *out.parents]), 'fresh non-symlink evidence directory required')
     out.mkdir(parents=True)
     start = time.monotonic()
-    sources = mixed.prepare(out)
+    sources = mixed.prepare_current(out)
     caller = out / 'callers/ImeFloatingContractTest.java'
     caller.write_text(HARNESS)
     sources.append(caller)
@@ -427,7 +426,8 @@ def run_suite(out, green_only=False):
     owned.write_json(out / 'driver-inputs.json', [mixed.identity(ROOT / p) for p in (
         'tests/ime_floating_contract_test.py', 'tests/kotlin_next_migration_test.py',
         'tests/fixtures/kotlin-next/NextAppContractTest.java', 'scripts/compile-jvm-sources.sh',
-        'tests/mixed_compiler_lifecycle.py', 'tests/logs_activity_picker_test.py')])
+        'tests/mixed_compiler_lifecycle.py', 'tests/logs_activity_picker_test.py')] +
+        [mixed.identity(mixed.PANEL_UI), mixed.identity(mixed.PANEL_SINK)])
     attempts = []
     tmp = out / 'tmp'
     tmp.mkdir()

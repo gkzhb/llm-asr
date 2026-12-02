@@ -221,7 +221,7 @@ class FloatingOwnerPolicyTests(unittest.TestCase):
             directory = APP_KOTLIN if source.stem in producer.APP else RUNTIME_KOTLIN if source.stem in producer.RUNTIME else Path('core/build/classes/kotlin/main')
             target = self.root / directory / source.relative_to('android/app/src').with_suffix('.class')
             target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(b'synthetic name-policy fixture, not JVM bytecode')
-        self.assertEqual(len(REVIEWED_SOURCES), 87); self.assertEqual(len(producer.APP), 12)
+        self.assertEqual(len(REVIEWED_SOURCES), 90); self.assertEqual(len(producer.APP), 15)
         self.assertIn('AppScreen', producer.APP)
 
     def test_current_reviewed_source_proposal_without_adopting_baseline(self):
@@ -248,14 +248,14 @@ class FloatingOwnerPolicyTests(unittest.TestCase):
         for relative in REVIEWED_SOURCES:
             destination = target / relative; destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes((ROOT / relative).read_bytes())
-        self.assertEqual(len(source_inventory(target)), 87)
+        self.assertEqual(len(source_inventory(target)), 90)
         # A stale temporary pre-feature inventory must fail; never modify the maintained baseline.
         stale = json.loads(json.dumps(proposal))
         for relative in updates[1:]: del stale['files'][relative]
         baseline.write_text(json.dumps(stale))
         with self.assertRaisesRegex(AssertionError, 'source inventory changed'): source_inventory(target)
         baseline.write_text(json.dumps(proposal))
-        self.assertEqual(len(source_inventory(target)), 87)
+        self.assertEqual(len(source_inventory(target)), 90)
         self.assertEqual(json.loads((ROOT / 'gradle/baseline-inputs.json').read_text()), original)
 
     def test_exact_inventory_and_floating_negative_matrix(self):

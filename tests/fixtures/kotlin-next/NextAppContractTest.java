@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.llmasr.minimal.AppGraph;
 import org.llmasr.minimal.AsrImeService;
+import org.llmasr.minimal.ImePanelUi;
 import org.llmasr.minimal.asr.InferenceAdapter;
 import org.llmasr.minimal.audio.*;
 import org.llmasr.minimal.ime.*;
@@ -20,7 +21,7 @@ import org.llmasr.minimal.transcription.*;
 public final class NextAppContractTest {
     private static int checks;
     static void check(boolean value, String message) { checks++; if (!value) throw new AssertionError(message); }
-    static Object field(Object target, String name) throws Exception {
+    static Object field(Object target, String name) throws ReflectiveOperationException {
         Field f = target.getClass().getDeclaredField(name); f.setAccessible(true); return f.get(target);
     }
     static void set(Object target, String name, Object value) throws Exception {
@@ -362,7 +363,8 @@ public final class NextAppContractTest {
         service.onDestroy(); check(!next.valid() && !owner.isBusy(), "service destroy invalidates without owner leak");
     }
     static final class ImeFixture implements AutoCloseable {
-        final TaskCoordinator owner = new TaskCoordinator(Runnable::run);
+        final List<Runnable> jobs = new ArrayList<>();
+        final TaskCoordinator owner = new TaskCoordinator(jobs::add);
         int captures, writes, hardwareStarts; Thread hardwareThread;
         final List<String> events = new ArrayList<>();
         final ImeController controller = new ImeController(owner, new ImeController.Backend() {
@@ -398,6 +400,7 @@ public final class NextAppContractTest {
             service.onStartInputView(service.info,false);
             original=(ImeSession)field(service,"session");
             check(controller.start(original,"Chinese"),"fixture production preview admitted");
+            jobs.remove(0).run();
             root=(android.view.ViewGroup)service.onCreateInputView();
             service.event=()->events.add(service.previousCalls==0?"hide":"previous");
             service.manager.event=()->events.add("picker");
@@ -405,24 +408,23 @@ public final class NextAppContractTest {
                 closeAfterSetupFailure(service,graphDirectory,primary);throw primary;
             }
         }
-        android.widget.Button button(String label) {return findButton(root,label);}
+        PanelKey key(String label) {return voiceKey(service,label);}
         void click(String label) throws Exception {
-            android.widget.Button target=button(label);
-            check(target!=null&&target.isEnabled(),"actual enabled button: "+label);
-            if(!label.equals("录音")) {
-                check(target.performClick(),"actual enabled button: "+label);
-                return;
-            }
-            // This finite fake uses a direct coordinator executor. Let the host main pump
-            // the real Service capture gate while the synchronous test click owns its worker.
+            PanelKey target=key(label);
+            check(target!=null&&target.tap(),"actual enabled projected action: "+label);
+            if(!label.equals("录音")) return;
+            PanelKey latest=key(label);
+            if(jobs.isEmpty()&&latest!=null&&latest.description().equals("确认丢弃预览并录音"))
+                check(latest.tap(),"explicit rerecord confirmation");
+            if(jobs.isEmpty()) return;
+            check(jobs.size()==1,"exactly one queued recording");
+            Runnable job=jobs.remove(0);
             int beforeCaptures=captures, beforeStarts=hardwareStarts;
             Thread main=Thread.currentThread();
             check(android.os.Looper.myLooper()==android.os.Looper.getMainLooper(),"fixture record pump runs on host main");
             java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
             Thread worker=new Thread(()->{
-                try {
-                    check(target.performClick(),"actual enabled button: "+label);
-                    if(String.valueOf(target.getContentDescription()).equals("确认丢弃预览并录音"))target.performClick();
+                try {job.run();
                 } catch(Throwable caught) {failure.set(caught);}
             },"ime-fixture-record-click");
             worker.start();
@@ -461,51 +463,63 @@ public final class NextAppContractTest {
             }
         }
     }
-    static android.widget.Button findButton(android.view.ViewGroup root,String label) {
-        if(!root.isVisibleForHost())return null;
-        for(android.view.View child:root.children) {
-            if(!child.isVisibleForHost())continue;
-            if(child instanceof android.widget.Button) {
-                android.widget.Button b=(android.widget.Button)child;
-                String d=String.valueOf(b.getContentDescription());
-                boolean match=d.equals(label) || label.equals("录音")&&(d.equals("开始录音")||d.equals("重新录音")||d.equals("重试录音")||d.equals("确认丢弃预览并录音"))
-                    || label.equals("停止")&&d.equals("停止录音并转写") || label.equals("确认输入")&&d.equals("输入预览文本")
-                    || label.equals("重新开始会话")&&d.equals("重新开始会话")
-                    || label.equals("切换键盘")&&d.equals("选择输入法");
-                if(match)return b;
+    // A retained key invokes the immutable production callback. Ordinary taps
+    // respect projected enablement; stale-callback cases call invoke directly.
+    static final class PanelKey {
+        private final ImePanelUi.ImeKey key;
+        PanelKey(ImePanelUi.ImeKey key) { this.key=Objects.requireNonNull(key); }
+        boolean isEnabled() { return key.getEnabled(); }
+        String description() { return key.getDescription(); }
+        String label() { return key.getLabel(); }
+        ImePanelUi.ImeIcon icon() { return key.getIcon(); }
+        void invoke() { key.getRun().invoke(); }
+        boolean tap() { if(!isEnabled())return false;invoke();return true; }
+    }
+    static ImePanelUi panel(AsrImeService service) {
+        try { return (ImePanelUi)field(service,"panelUi"); }
+        catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+    static ImePanelUi.ImeVoiceUi voice(AsrImeService service) {
+        ImePanelUi p=panel(service);return p==null?null:p.getVoice();
+    }
+    static PanelKey voiceKey(AsrImeService service,String label) {
+        ImePanelUi p=panel(service);
+        if(p==null||p.getHistory()!=null||p.getVoice()==null)return null;
+        ImePanelUi.ImeVoiceUi ui=p.getVoice();
+        if(label.equals("主动作"))return new PanelKey(ui.getActions().get(0));
+        String description=label.equals("确认输入")?"输入预览文本":label.equals("切换键盘")?"选择输入法":label;
+        for(List<ImePanelUi.ImeKey> group:Arrays.asList(ui.getTools(),ui.getActions(),ui.getEditing()))
+            for(ImePanelUi.ImeKey key:group) {
+                if(key.getDescription().equals(description)||key.getLabel().equals(label)||
+                    label.equals("录音")&&key.getLabel().equals("确认重录"))return new PanelKey(key);
             }
-            if(child instanceof android.view.ViewGroup) {
-                android.widget.Button b=findButton((android.view.ViewGroup)child,label);if(b!=null)return b;
-            }
-        }
         return null;
     }
     static void imeVisibility() throws Exception {
         try(ImeFixture f=new ImeFixture()) {
-            android.widget.Button tool=f.button("输入法设置");check(tool!=null&&tool.isVisibleForHost()&&tool.isEnabled(),"Next selector requires visible enabled external tool");
-            android.widget.Button action=f.button("录音");check(action!=null&&action.isVisibleForHost()&&action.isEnabled(),"Next selector requires visible enabled primary action");
+            PanelKey tool=f.key("输入法设置");check(tool!=null&&tool.isEnabled(),"Next selector requires projected enabled external tool");
+            PanelKey action=f.key("录音");check(action!=null&&action.isEnabled(),"Next selector requires projected enabled primary action");
         }
         try(ImeFixture f=new ImeFixture()) {
-            f.button("录音").performClick();
-            check(f.button("丢弃 / 重新开始")==null,"dedicated cross action removed");
-            int captures=f.captures,writes=f.writes;f.button("返回上一输入法").performClick();
+            f.key("录音").tap();
+            check(f.key("丢弃 / 重新开始")==null,"dedicated cross action removed");
+            int captures=f.captures,writes=f.writes;f.key("返回上一输入法").tap();
             check(!f.original.valid()&&f.original.preview().isEmpty()&&f.captures==captures&&f.writes==writes,"pending rerecord discard invalidates without capture or commit");
         }
         try(ImeFixture f=new ImeFixture()) {
-            f.button("录音").performClick();check(field(f.service,"rerecordFor")!=null,"permission: pending confirmation starts without capture");
+            f.key("录音").tap();check(field(f.service,"rerecordFor")!=null,"permission: pending confirmation starts without capture");
             f.service.permission=1;
             renderIme(f.service);check(field(f.service,"rerecordFor")==null,"permission: observed loss revokes rerecord confirmation");
-            f.service.permission=0;renderIme(f.service);f.button("录音").performClick();
+            f.service.permission=0;renderIme(f.service);f.key("录音").tap();
             check(f.captures==1&&field(f.service,"rerecordFor")!=null,"permission: restored eligibility first click only asks again");
         }
         try(ImeFixture f=new ImeFixture()) {
-            f.button("录音").performClick();check(field(f.service,"rerecordFor")!=null,"shown: pending confirmation starts without capture");
+            f.key("录音").tap();check(field(f.service,"rerecordFor")!=null,"shown: pending confirmation starts without capture");
             f.service.shown=false;renderIme(f.service);
             check(!f.original.valid()&&f.original.preview().isEmpty()&&field(f.service,"session")==null&&field(f.service,"rerecordFor")==null,
                 "shown loss must discard old session and preview before restore");
-            check(((android.widget.LinearLayout)field(f.service,"historyPanel")).getVisibility()==android.view.View.GONE&&
-                ((android.view.View)field(f.service,"historyScroll")).getVisibility()==android.view.View.GONE,"shown: history panel and outer scroll hidden");
-            f.service.shown=true;renderIme(f.service);f.button("录音").performClick();
+            check(panel(f.service).getHistory()==null,"shown: history is not projected");
+            f.service.shown=true;renderIme(f.service);f.key("录音").tap();
             check(field(f.service,"session")==null&&field(f.service,"rerecordFor")==null&&f.captures==1&&f.writes==0,
                 "shown: restore never revives preview or automatically records or commits");
             check(!f.controller.commit(f.original,"fixture:1:field:1:0",1,0,text->{f.writes++;return true;}),"shown: stale confirmation cannot write");
@@ -514,13 +528,13 @@ public final class NextAppContractTest {
                 "shown: explicit fresh session is empty with no automatic action");
             f.click("录音");
             check(f.captures==2&&f.writes==0&&!fresh.preview().isEmpty(),"shown: only manual fresh recording produces a preview");
-            renderIme(f.service);f.button("确认输入").performClick();f.button("确认输入").performClick();
+            renderIme(f.service);f.key("确认输入").tap();f.key("确认输入").tap();
             check(f.writes==1&&!f.original.valid()&&f.original.preview().isEmpty(),"shown: fresh preview confirms at most once and old preview never returns");
         }
         try(ImeFixture f=new ImeFixture()) {
-            f.button("录音").performClick();check(String.valueOf(f.button("录音").getContentDescription()).equals("确认丢弃预览并录音")&&f.captures==1,"preview re-record asks explicit inline confirmation");
+            f.key("录音").tap();check(String.valueOf(f.key("录音").description()).equals("确认丢弃预览并录音")&&f.captures==1,"preview re-record asks explicit inline confirmation");
             f.service.info.fieldId++;f.service.onStartInputView(f.service.info,false);
-            check(field(f.service,"rerecordFor")==null&&String.valueOf(f.button("录音").getContentDescription()).equals("开始录音")&&f.captures==1&&!f.owner.isBusy(),"late re-record confirmation cannot start new editor session");
+            check(field(f.service,"rerecordFor")==null&&String.valueOf(f.key("录音").description()).equals("开始录音")&&f.captures==1&&!f.owner.isBusy(),"late re-record confirmation cannot start new editor session");
         }
         android.inputmethodservice.InputMethodService direct=new android.inputmethodservice.InputMethodService();direct.visibilityModel=true;
         check(direct.switchToPreviousInputMethod()&&direct.previousVisible,"model direct previous keeps show intent");
@@ -578,7 +592,7 @@ public final class NextAppContractTest {
             f.service.hideFailure=new SecurityException("hide sentinel");f.service.previousResult=false;
             f.click("返回上一输入法");
             check(f.service.previousCalls==1&&f.service.manager.calls==1&&f.service.hides==0,"null controller return still attempts fallback without hide");
-            check(!((android.widget.Button)field(f.service,"record")).isEnabled(),"null controller cannot restart");
+            check(!f.key("主动作").isEnabled(),"null controller cannot restart");
         }
         try(ImeFixture f=new ImeFixture()) {
             f.controller.invalidate();set(f.service,"controller",null);f.service.hideFailure=new SecurityException("hide sentinel");
@@ -610,10 +624,10 @@ public final class NextAppContractTest {
             if(mode==2)f.service.hideFailure=new IllegalStateException("hide sentinel");
             if(mode==3)f.service.previousResult=true;
             f.click("返回上一输入法");f.stale();
-            check(f.service.shown&&!f.button("确认输入").isEnabled(),"no callback leaves visible but invalid UI");
-            android.widget.Button restart=f.button("重新开始会话");
+            check(f.service.shown&&!f.key("确认输入").isEnabled(),"no callback leaves visible but invalid UI");
+            PanelKey restart=f.key("重新开始会话");
             check(restart!=null&&restart.isEnabled(),"visible failed switch must allow manual fresh restart");
-            restart.performClick();ImeSession fresh=(ImeSession)field(f.service,"session");
+            restart.tap();ImeSession fresh=(ImeSession)field(f.service,"session");
             check(fresh!=null&&fresh!=f.original&&fresh.valid()&&fresh.preview().isEmpty(),"visible failed switch must allow manual fresh restart");
             check(f.captures==1&&f.writes==0,"manual fresh never auto records/commits");
             f.click("录音");check(f.captures==2,"manual record after callback-free recovery");
@@ -622,21 +636,21 @@ public final class NextAppContractTest {
         }
         try(ImeFixture f=new ImeFixture()) {
             f.click("切换键盘");f.stale();check(f.service.previousCalls==0&&f.service.manager.calls==1,"direct picker shares leave");
-            android.widget.Button oldRestart=(android.widget.Button)field(f.service,"record");
-            f.service.shown=false;oldRestart.performClick();check(field(f.service,"session")==null,"hidden restart denied");
-            f.service.shown=true;f.service.info=null;oldRestart.performClick();check(field(f.service,"session")==null,"missing field restart denied");
+            PanelKey oldRestart=f.key("重新开始会话");
+            f.service.shown=false;oldRestart.invoke();check(field(f.service,"session")==null,"hidden restart denied");
+            f.service.shown=true;f.service.info=null;oldRestart.invoke();check(field(f.service,"session")==null,"missing field restart denied");
             f.service.info=new android.view.inputmethod.EditorInfo();f.service.info.inputType=0x81;
-            oldRestart.performClick();check(field(f.service,"session")==null,"sensitive restart denied");
+            oldRestart.invoke();check(field(f.service,"session")==null,"sensitive restart denied");
             f.service.info.inputType=1;f.service.permission=-1;renderIme(f.service);
-            f.button("重新开始会话").performClick();
-            check(!f.button("录音").isEnabled()&&f.captures==1,"permission remains required after restart");
+            f.key("重新开始会话").tap();
+            check(!f.key("录音").isEnabled()&&f.captures==1,"permission remains required after restart");
             f.service.permission=0;renderIme(f.service);
             f.service.info.fieldId=9;f.click("录音");check(f.captures==1,"changed current field cannot record old ticket");
             int captures=f.captures,writes=f.writes;
-            f.service.onDestroy();oldRestart.performClick();
+            f.service.onDestroy();oldRestart.invoke();
             check(field(f.service,"session")==null&&f.captures==captures&&f.writes==writes,"destroyed old listener cannot revive session");
             android.view.ViewGroup destroyedRoot=(android.view.ViewGroup)f.service.onCreateInputView();
-            check(!((android.widget.Button)field(f.service,"record")).isEnabled(),"destroyed service cannot restart");
+            check(!f.key("主动作").isEnabled(),"destroyed service cannot restart");
         }
         for(String label:new String[]{"输入法设置"})try(ImeFixture f=new ImeFixture()) {f.click(label);f.stale();check(f.service.hides==1,"old external actions retain hide");}
         try(ImeFixture f=new ImeFixture()) {
@@ -668,7 +682,7 @@ public final class NextAppContractTest {
             service.event=()->{invalid.add(!old.valid()&&old.preview().isEmpty());cancelled.add(control.get().cancelled());};
             try {
                 check(controller.start(old,"Chinese")&&entered.await(5,java.util.concurrent.TimeUnit.SECONDS),"actual return worker entered "+stage);
-                check(findButton(root,"返回上一输入法").performClick(),"active actual return button");
+                check(voiceKey(service,"返回上一输入法").tap(),"active actual return button");
                 check(invalid.size()==1&&invalid.get(0),"active return invalidates before previous "+stage);
                 check(cancelled.get(0)==stage.equals("capture"),"active return capture cancel/native commitment "+stage);
                 check(service.hides==0&&service.previousCalls==1&&writes[0]==0,"active return no hide/auto commit");
@@ -686,7 +700,7 @@ public final class NextAppContractTest {
     static void renderIme(AsrImeService service) throws Exception {
         Method render=AsrImeService.class.getDeclaredMethod("render");render.setAccessible(true);render.invoke(service);
     }
-    static String imeStatus(ImeFixture f) throws Exception {return ((android.widget.TextView)field(f.service,"status")).getText().toString();}
+    static String imeStatus(ImeFixture f) throws Exception {return imeStatusText(f.service);}
     /** First-use transaction through real Service/Controller/Backend/ModelAccess/proof/residency. */
     static final class FirstUse implements AutoCloseable {
         final Path root=Files.createTempDirectory("ime-first-use-");
@@ -752,10 +766,10 @@ public final class NextAppContractTest {
                 closeAfterSetupFailure(service,graphDirectory,primary);throw primary;
             }
         }
-        android.widget.Button button(String label){return findButton(view,label);}
-        void click()throws Exception{android.widget.Button primary=button("录音");check(primary!=null&&primary.performClick(),"record click enabled");
-            // Same key can already be WAIT/STOP after the first click; retain its identity.
-            if(String.valueOf(primary.getContentDescription()).equals("确认丢弃预览并录音"))primary.performClick();}
+        PanelKey key(String label){return voiceKey(service,label);}
+        void click()throws Exception{PanelKey primary=key("录音");check(primary!=null&&primary.tap(),"record click enabled");
+            PanelKey latest=key("录音");
+            if(latest!=null&&latest.description().equals("确认丢弃预览并录音"))check(latest.tap(),"explicit rerecord confirmation");}
         void run()throws Exception{check(jobs.size()==1,"exactly one owned transaction");threaded();pumpJoin();check(!owner.isBusy(),"owner released after real work");}
         void pumpJoin()throws Exception { pumpJoin(System.nanoTime()+TimeUnit.SECONDS.toNanos(5)); }
         void pumpJoin(long until)throws Exception {
@@ -793,11 +807,12 @@ public final class NextAppContractTest {
     }
     static void imeModelReady()throws Exception{
         try(FirstUse f=new FirstUse()) {
-            check(f.button("录音").isEnabled(),"first-use record must be enabled without proof or resident");
+            check(f.key("录音").isEnabled(),"first-use record must be enabled without proof or resident");
             check(f.reads[0]==0&&f.loads[0]==0&&f.hashUpdates[0]==0,"render performs no proof/hash/native IO");
-            android.widget.Button primary=f.button("录音");f.click();
-            check(primary==field(f.service,"record")&&f.controller.phase()==ImeController.Phase.PREPARING&&
-                f.controller.presentation().getPrimary()==ImeController.PrimaryAction.WAIT&&!primary.isEnabled(),"preparing is not capturing");
+            f.click();
+            check(f.controller.phase()==ImeController.Phase.PREPARING&&
+                f.controller.presentation().getPrimary()==ImeController.PrimaryAction.WAIT&&!f.key("主动作").isEnabled()&&
+                f.key("主动作").label().equals("处理中"),"preparing is not capturing");
             check(f.owner.isBusy()&&!f.controller.start((ImeSession)field(f.service,"session"),"Chinese"),"double click shares single owner");
             check(!f.owner.submit(()->{throw new AssertionError("foreign app overlap");}),"App and IME mutually exclusive during prepare");
             f.run();check(f.ready.isReady()&&f.hashUpdates[0]>0&&f.writes[0]>=3&&f.loads[0]==1&&f.captures[0]==1,"automatic SHA durable proof then capture with native prepare");
@@ -930,7 +945,7 @@ public final class NextAppContractTest {
             check(shown[0]!=null&&expected[0]!=null&&!expected[0].isEmpty()&&shown[0].endsWith("\n"+expected[0]),"owned IME task must retain session progress while resident active");
         }
     }
-    static String imeStatusText(AsrImeService service)throws Exception{return ((android.widget.TextView)field(service,"status")).getText().toString();}
+    static String imeStatusText(AsrImeService service)throws Exception{return voice(service).getStatus();}
     static void imeReturn(String mode) throws Exception {
         if(mode.equals("ime-return")||mode.equals("ime-visibility"))imeVisibility();
         if(mode.equals("ime-return"))imeActiveReturn();
@@ -1229,15 +1244,14 @@ public final class NextAppContractTest {
             check(saved.get().available&&saved.get().records.size()==(late?0:1),"platform gate before history append");
             if(!late)check(saved.get().records.get(0).originalText.equals("manual preview"),"history receives preview alone");
             renderIme(f.service);
-            android.widget.TextView diagnostic=(android.widget.TextView)field(f.service,"vadResult");
-            android.widget.TextView preview=(android.widget.TextView)field(f.service,"preview");
+            ImePanelUi.ImeVoiceUi shown=voice(f.service);
             if(!late) {
                 String expected=mode.equals("speech")?"检测到语音":mode.equals("quiet")?"未检测到语音":"无法判断";
-                check(preview.getText().toString().equals("manual preview")&&(on?diagnostic.getVisibility()==android.view.View.VISIBLE&&diagnostic.getText().toString().contains(" · "+expected+"（"):diagnostic.getVisibility()==android.view.View.GONE),"real IME displays diagnostic separately: "+mode);
+                check(shown.getPreview().equals("manual preview")&&(on?shown.getObservation()!=null&&shown.getObservation().contains(" · "+expected+"（"):shown.getObservation()==null),"real IME displays diagnostic separately: "+mode);
                 List<String> inserted=new ArrayList<>();f.service.connection=(s,n)->{inserted.add(s.toString());return true;};
-                check(f.button("确认输入").performClick()&&inserted.equals(Collections.singletonList("manual preview")),"manual IME confirmation inserts preview only");
-                check(diagnostic.getVisibility()==android.view.View.GONE&&session.recordingObservation()==null,"confirmation clears diagnostic");
-            } else check(diagnostic.getVisibility()==android.view.View.GONE&&session.recordingObservation()==null&&session.preview().isEmpty(),"platform drop suppresses late diagnostic and preview: "+mode);
+                check(f.key("确认输入").tap()&&inserted.equals(Collections.singletonList("manual preview")),"manual IME confirmation inserts preview only");
+                check(voice(f.service).getObservation()==null&&session.recordingObservation()==null,"confirmation clears diagnostic");
+            } else check(shown.getObservation()==null&&shown.getPreview().isEmpty()&&session.recordingObservation()==null&&session.preview().isEmpty(),"platform drop suppresses late diagnostic and preview: "+mode);
         }
     }
     static void observationAwait(CountDownLatch latch) throws InterruptedException {

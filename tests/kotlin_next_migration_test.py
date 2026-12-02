@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import signal
 import tempfile
 
@@ -495,6 +496,47 @@ def prepare(directory):
     return sources
 
 
+PANEL_UI = APP_BASE / 'ImePanelUi.kt'
+PANEL_SINK = ROOT / 'tests/fixtures/kotlin-next/ImePanelUiHost.kt.in'
+PANEL_FAKE_PATH = Path('org/llmasr/minimal/ImePanelUi.kt')
+VIEW_HOST_BASE = '2ea2216e391386c2b750274044bacc884105473a'
+
+
+def panel_sink_text():
+    declarations, boundary, _ = PANEL_UI.read_text().partition('    private val owner = PanelOwner()')
+    require(boundary and '    data class ImeHistoryUi' in declarations, 'cannot extract production IME snapshot declarations')
+    declarations = '\n'.join(line for line in declarations.splitlines()
+                             if not line.startswith(('import androidx.', 'import kotlinx.')))
+    return declarations + '\n' + PANEL_SINK.read_text()
+
+
+def panel_sink(directory):
+    target = directory / 'fakes' / PANEL_FAKE_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(panel_sink_text())
+    return target
+
+
+def prepare_current(directory):
+    return [*prepare(directory), panel_sink(directory)]
+
+
+def frozen_view_callers(directory, sources):
+    """Use the original View assertions only for explicitly historical source replays."""
+    names = {'NextAppContractTest.java', 'SharedLiveCallersTest.java', 'ImeHistoryContractTest.java'}
+    frozen = []
+    for path in sources:
+        if path.name not in names:
+            frozen.append(path)
+            continue
+        target = directory / 'view-callers' / path.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        ref = f'{VIEW_HOST_BASE}:tests/fixtures/kotlin-next/{path.name}'
+        target.write_bytes(subprocess.check_output(['git', 'show', ref], cwd=ROOT))
+        frozen.append(target)
+    return frozen
+
+
 def identity(path):
     data = path.read_bytes()
     return {'path': str(path), 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
@@ -502,7 +544,7 @@ def identity(path):
 
 def suite(directory, green_only):
     directory.mkdir(parents=True, exist_ok=False)
-    sources = prepare(directory)
+    sources = prepare_current(directory)
     (directory / 'inputs.json').write_text(json.dumps([identity(p) for p in sources], indent=2) + '\n')
     stdlib = Path(os.environ['KOTLIN_HOME']) / 'lib/kotlin-stdlib.jar'
     require(stdlib.is_file(), 'fixed stdlib missing')
@@ -574,7 +616,7 @@ def suite(directory, green_only):
 def compat_suite(directory):
     """Maintained compatibility route; 3 compiles + 6 runs, independent of default five mutants."""
     directory.mkdir(parents=True, exist_ok=False)
-    sources = prepare(directory)
+    sources = prepare_current(directory)
     (directory / 'inputs.json').write_text(json.dumps([identity(p) for p in sources], indent=2) + '\n')
     stdlib = Path(os.environ['KOTLIN_HOME']) / 'lib/kotlin-stdlib.jar'
 
@@ -639,7 +681,7 @@ def compat_suite(directory):
 def ime_return_suite(directory):
     """Independent bounded IME slice: green + four exact reds/restores = 9 compiles/runs."""
     directory.mkdir(parents=True, exist_ok=False)
-    sources = prepare(directory)
+    sources = prepare_current(directory)
     (directory / 'inputs.json').write_text(json.dumps([identity(p) for p in sources], indent=2) + '\n')
     stdlib = Path(os.environ['KOTLIN_HOME']) / 'lib/kotlin-stdlib.jar'
     require(stdlib.is_file(), 'fixed stdlib missing')
@@ -728,7 +770,7 @@ def ime_return_suite(directory):
 def ime_model_ready_suite(directory, service_source=None, expect_red=False, mutation_names=None, transaction_mutants=False):
     """Independent seven-compile/JVM slice; old-source replay is one exact red only."""
     directory.mkdir(parents=True, exist_ok=False)
-    sources = prepare(directory)
+    sources = prepare_current(directory) if service_source is None else frozen_view_callers(directory, prepare(directory))
     targets = [p for p in sources if p.stem == 'AsrImeService' and p.suffix == '.kt']
     require(len(targets) == 1, 'readiness unique real Service source')
     target = targets[0]

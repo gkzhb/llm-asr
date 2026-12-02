@@ -196,8 +196,10 @@ class IdentityTests(unittest.TestCase):
         # Use the actual parser over the current APK, remove one owner definition
         # at the parser seam; no fake ZIP bytes or string grep can satisfy this gate.
         original = module.defined_classes
-        for name in ('FixedModelPackage', 'ModelPackagePolicy', 'ModelDeployment', 'ModelCatalog', 'ModelZipArchive', 'ModelZipSource', 'SafModelZipSource'):
-            descriptor = ('Lorg/llmasr/minimal/model/' + name + ';').encode()
+        model_names = ('FixedModelPackage', 'ModelPackagePolicy', 'ModelDeployment', 'ModelCatalog',
+                       'ModelZipArchive', 'ModelZipSource', 'SafModelZipSource')
+        for name in (*('model/' + n for n in model_names), 'ImePanelContentKt', 'ImePanelUi', 'ImeCardGesture'):
+            descriptor = ('Lorg/llmasr/minimal/' + name + ';').encode()
             def without_owner(data, descriptor=descriptor):
                 return original(data) - {descriptor}
             with patch.object(module, 'defined_classes', side_effect=without_owner):
@@ -247,6 +249,18 @@ class IdentityTests(unittest.TestCase):
         self.baseline['files']['android/app/src/org/llmasr/minimal/Missing.kt'] = '0' * 64
         with self.assertRaisesRegex(ValueError, 'owner definition missing'):
             module.check_identity(self.apk, self.baseline, self.report)
+
+    def test_same_name_class_cannot_substitute_for_exact_compose_facade(self):
+        original = module.defined_classes
+        required = b'Lorg/llmasr/minimal/ImePanelContentKt;'
+        def wrong_owner(data):
+            owners = original(data)
+            if required in owners:
+                return owners - {required} | {b'Lorg/llmasr/minimal/ImePanelContent;'}
+            return owners
+        with patch.object(module, 'defined_classes', side_effect=wrong_owner):
+            with self.assertRaisesRegex(ValueError, 'owner definition missing.*ImePanelContentKt'):
+                module.check_identity(self.apk, self.baseline, self.report)
 
     def test_missing_java_owner_rejected(self):
         self.baseline['files']['android/app/src/org/llmasr/minimal/Missing.java'] = '0' * 64

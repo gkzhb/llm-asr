@@ -10,7 +10,7 @@ import kotlin_next_migration_test as mixed
 
 def suite(directory):
     directory.mkdir(parents=True, exist_ok=False)
-    sources = mixed.prepare(directory)
+    sources = mixed.prepare_current(directory)
     attempted = []
     (directory / 'inputs.json').write_text(json.dumps([mixed.identity(p) for p in sources], indent=2) + '\n')
     stdlib = Path(os.environ['KOTLIN_HOME']) / 'lib/kotlin-stdlib.jar'

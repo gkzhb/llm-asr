@@ -89,8 +89,11 @@ def check_identity(apk, baseline, reports):
             classes.update(definitions)
         if has_inspection_dex(classes):
             raise ValueError('Android Studio inspection classes in product DEX')
-        owners = [p.removeprefix('android/app/src/').rsplit('.', 1)[0]
-                  for p in baseline['files'] if p.endswith(('.kt', '.java'))]
+        # ImePanelContent is a top-level Compose file with no same-name class.
+        # Require its exact Kotlin JVM owner, not a generic fallback to any *Kt facade.
+        owners = {'org/llmasr/minimal/ImePanelContentKt' if p == 'android/app/src/org/llmasr/minimal/ImePanelContent.kt'
+                  else p.removeprefix('android/app/src/').rsplit('.', 1)[0]
+                  for p in baseline['files'] if p.endswith(('.kt', '.java'))}
         for name in owners:
             if ('L' + name + ';').encode() not in classes:
                 raise ValueError('Production Kotlin/Java owner definition missing: ' + name)
@@ -390,7 +393,7 @@ def verify(apk_dir, report_dir, native_build):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.28-debug', 'version_code': 28,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.29-debug', 'version_code': 29,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

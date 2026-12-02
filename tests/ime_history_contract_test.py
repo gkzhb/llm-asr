@@ -62,7 +62,7 @@ def driver_inputs():
             mixed.ROOT / 'tests/mixed_compiler_lifecycle.py', mixed.ROOT / 'scripts/compile-jvm-sources.sh',
             mixed.ROOT / 'scripts/test-minimal-apk.sh',
             mixed.ROOT / 'tests/fixtures/kotlin-next/NextAppContractTest.java',
-            mixed.ROOT / 'tests/logs_activity_picker_test.py')
+            mixed.ROOT / 'tests/logs_activity_picker_test.py', mixed.PANEL_UI, mixed.PANEL_SINK)
 
 
 def trusted_tools():
@@ -129,11 +129,15 @@ def validate_inputs(out):
             origins = [p for base in (mixed.ROOT / 'tests', mixed.ROOT / 'tests/fixtures/kotlin-next')
                        for p in base.glob(path.name)]
             require_protocol(len(origins) == 1 and digest(origins[0]) == row['sha256'], 'current caller input')
+        elif rel == Path('fakes') / mixed.PANEL_FAKE_PATH:
+            require_protocol(path.read_text() == mixed.panel_sink_text(), 'current generated IME snapshot sink')
         else:
             require_protocol(rel.parts[0] == 'fakes' and
                              path.read_text() == mixed.stubs().get(str(Path(*rel.parts[1:])), '') + '\n',
                              'current calibrated fake input')
         paths.append(str(path))
+    sink = str(out / 'fakes' / mixed.PANEL_FAKE_PATH)
+    require_protocol(paths.count(sink) == 1, 'exactly one current IME snapshot sink')
     return paths
 
 
@@ -209,7 +213,7 @@ def suite(out, green_only=False, incoming=None, run_id=None):
     out.mkdir(parents=True)
     started = time.monotonic()
     mixed.owned.write_json(out / 'tool-inputs.json', trusted_tools())
-    sources = mixed.prepare(out)
+    sources = mixed.prepare_current(out)
     fixture = mixed.ROOT / 'tests/fixtures/kotlin-next/ImeHistoryContractTest.java'
     target = out / 'callers' / fixture.name
     target.write_bytes(fixture.read_bytes())
@@ -234,10 +238,10 @@ def suite(out, green_only=False, incoming=None, run_id=None):
                 return False
         return True
 
-    def route(label, mode='all', diagnostic=None):
+    def route(label, mode='all', diagnostic=None, inputs=None):
         classes = out / ('classes-' + label)
         result = execute(['bash', str(mixed.ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '',
-                          *map(str, sources)], label + '-compile', 270)
+                          *map(str, sources if inputs is None else inputs)], label + '-compile', 270)
         mixed.require(result.returncode == 0, 'compile/tool failure NOT target red\n' + result.stderr.decode())
         cp = trusted_classpath(classes)
         result = execute(['java', '-Xmx256m', '-cp', cp, 'ImeHistoryContractTest', mode], label + '-run', 45)
@@ -292,7 +296,10 @@ def suite(out, green_only=False, incoming=None, run_id=None):
                 original = candidate.read_bytes()
                 try:
                     candidate.write_bytes((incoming / relative).read_bytes())
-                    route(owner + '-incoming-red', mode, diagnostic)
+                    inputs = (mixed.frozen_view_callers(out, [p for p in sources if p != out / 'fakes' / mixed.PANEL_FAKE_PATH])
+                              if owner == 'AsrImeService' else sources)
+                    mixed.owned.write_json(out / (owner + '-incoming-inputs.json'), [mixed.identity(p) for p in inputs])
+                    route(owner + '-incoming-red', mode, diagnostic, inputs)
                 finally:
                     lifecycle.guard(out); mixed.require(quiescent(), 'unknown owned exit retains incoming source'); candidate.write_bytes(original)
                 route(owner + '-repaired', mode)

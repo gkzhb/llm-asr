@@ -12,22 +12,22 @@ def require_contract(condition, diagnostic):
     if not condition:
         raise AssertionError(diagnostic)
 
-require_contract(manifest.get(ns+'versionName') == '0.28-debug', 'manifest/package contract assertion')
-require_contract(manifest.get(ns+'versionCode') == '28', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionName') == '0.29-debug', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionCode') == '29', 'manifest/package contract assertion')
 def check_version_declarations(source, xml):
     # AGP owns final package version after staging removes the source attributes.
     code = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', source, re.M)
     name = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', source, re.M)
-    if code != ['28'] or name != ['0.28-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
-        raise AssertionError('App version declarations must agree at 28 / 0.28-debug')
+    if code != ['29'] or name != ['0.29-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
+        raise AssertionError('App version declarations must agree at 29 / 0.29-debug')
 dsl = (android / 'build.gradle.kts').read_text()
 check_version_declarations(dsl, manifest)
-for before, after in [('versionCode = 28', 'versionCode = 27'), ('versionName = "0.28-debug"', 'versionName = "0.27-debug"')]:
+for before, after in [('versionCode = 29', 'versionCode = 28'), ('versionName = "0.29-debug"', 'versionName = "0.28-debug"')]:
     require_contract(dsl.count(before) == 1, 'unique version declaration fixture')
     try:
         check_version_declarations(dsl.replace(before, after), manifest)
     except AssertionError as failure:
-        require_contract(str(failure) == 'App version declarations must agree at 28 / 0.28-debug', 'manifest/package contract assertion')
+        require_contract(str(failure) == 'App version declarations must agree at 29 / 0.29-debug', 'manifest/package contract assertion')
     else:
         raise AssertionError('version declaration guard accepted independent stale field')
 merge_remove = '{http://schemas.android.com/tools}node'

@@ -48,7 +48,24 @@ def basic():
                 or not outer['root_reaped'] or not inner['root_reaped']
                 or outer['root_identity']['session'] == inner['root_identity']['session']):
             raise RuntimeError('real nested owned session check failed')
-    print('PASS finite history protocol parsing and real nested setsid sessions (not history behavior)')
+        # Rehashing the generated Kotlin fake cannot substitute invented snapshot declarations.
+        inputs = root / 'inputs.json'
+        sink = protocol.mixed.panel_sink(root)
+        driver_inputs = root / 'driver-inputs.json'
+        driver_inputs.write_text(json.dumps([protocol.mixed.identity(p) for p in protocol.driver_inputs()]))
+        inputs.write_text(json.dumps([protocol.mixed.identity(sink)]))
+        if protocol.validate_inputs(root) != [str(sink)]:
+            raise RuntimeError('exact snapshot sink must validate')
+        sink.write_text(sink.read_text().replace('val description: String', 'val description: Int'))
+        inputs.write_text(json.dumps([protocol.mixed.identity(sink)]))
+        reject(lambda: protocol.validate_inputs(root), 'forged generated snapshot sink with fresh hash')
+        origin = protocol.mixed.PANEL_UI
+        production = root / 'production' / origin.relative_to(protocol.mixed.ROOT)
+        production.parent.mkdir(parents=True)
+        production.write_bytes(origin.read_bytes())
+        inputs.write_text(json.dumps([protocol.mixed.identity(production)]))
+        reject(lambda: protocol.validate_inputs(root), 'missing generated snapshot sink')
+    print('PASS history protocol parsing, generated sink closure and real nested sessions (not history behavior)')
 
 
 def integration(log, run_id, allowed_root):

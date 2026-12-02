@@ -265,3 +265,9 @@ MIXED_LIFECYCLE_CLASSES="$classes" timeout 180 python3 -B tests/mixed_compiler_l
 MIXED_LIFECYCLE_CLASSES="$classes" timeout 180 python3 -B tests/mixed_compiler_lifecycle_test.py --cleanup-only
 MIXED_LIFECYCLE_CLASSES="$classes" timeout 180 python3 -B tests/mixed_compiler_lifecycle_test.py --lock-only
 timeout 90 python3 tests/apk_report_binding_test.py
+# Compose IME: source/owner shape, real gesture classifier and real service callbacks with a JVM sink.
+ime_compose_evidence=$(mktemp -d "$root/.work/build/ime-compose-XXXXXX")
+timeout 15 python3 -B tests/ime_compose_contract_test.py
+timeout 15 python3 -O -B tests/ime_compose_contract_test.py
+timeout 330 python3 -B tests/ime_card_gesture_test.py
+timeout 1020 python3 -B tests/ime_compose_service_test.py --evidence-dir "$ime_compose_evidence/current" --fault

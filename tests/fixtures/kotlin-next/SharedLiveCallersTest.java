@@ -268,9 +268,10 @@ public final class SharedLiveCallersTest {
         Attempt start(String mode,boolean ime) throws Exception {
             check(!owner.isBusy(),"prior owner finished");Attempt a = new Attempt(mode,ime);active=a;
             if(ime) {
-                android.widget.Button key=button("录音");
-                check(key.isEnabled() && key.performClick(),"real explicit IME click admitted: "+mode);
-                if(!owner.isBusy() && String.valueOf(key.getContentDescription()).equals("确认丢弃预览并录音"))check(key.performClick(),"explicit rerecord confirmation");
+                NextAppContractTest.PanelKey key=button("录音");
+                check(key!=null && key.tap(),"real explicit IME click admitted: "+mode);
+                NextAppContractTest.PanelKey latest=button("录音");
+                if(!owner.isBusy() && latest!=null && latest.description().equals("确认丢弃预览并录音"))check(latest.tap(),"explicit rerecord confirmation");
                 check(owner.isBusy(),"real IME start owns worker: "+mode);
             } else {
                 check(graph.startAppRecording("auto",()->true),"real App graph start admitted");
@@ -286,7 +287,7 @@ public final class SharedLiveCallersTest {
                 check(children.noneMatch(p->p.getFileName().toString().startsWith("input-") && p.toFile().isFile()),"temporary WAV removed before owner release");
             }
         }
-        android.widget.Button button(String label) { return NextAppContractTest.findButton(view,label); }
+        NextAppContractTest.PanelKey button(String label) { return NextAppContractTest.voiceKey(service,label); }
         String preview() throws Exception { ImeSession s=(ImeSession)get(service,"session"); return s==null?"":s.preview(); }
         List<ImeHistory> saved() throws Exception {
             AtomicReference<ImeHistoryStore.Snapshot> snapshot=new AtomicReference<>();
@@ -318,14 +319,14 @@ public final class SharedLiveCallersTest {
             if(!gpu) {
                 until(()->ime.allOffered.getCount()==0 && f.button("停止")!=null && f.button("停止").isEnabled());
                 check(f.controller.capturing(),"actual live recording stoppable");
-                check(f.button("停止").performClick(),"manual stop accepted");ime.stopAck.countDown();
+                check(f.button("停止").tap(),"manual stop accepted");ime.stopAck.countDown();
             }
             f.finish(ime);
             check(ime.control.manuallyStopped()!=gpu && ime.cap==gpu,"actual manual vs cap terminal");
             check(ime.calls.get()==OUTPUT.length && f.preview().equals(FINAL),"IME exact shared live paragraph");
             check(f.commits.get()==0 && f.saved().size()==1 && f.saved().get(0).originalText.equals(FINAL),"history final only, no automatic editor write");
-            check(f.button("确认输入").performClick() && f.commits.get()==1 && f.committed.get().equals(FINAL),"manual confirm uses final paragraph");
-            f.button("确认输入").performClick();check(f.commits.get()==1 && f.saved().size()==1,"manual confirmation never duplicates history or editor writes");
+            check(f.button("确认输入").tap() && f.commits.get()==1 && f.committed.get().equals(FINAL),"manual confirm uses final paragraph");
+            f.button("确认输入").tap();check(f.commits.get()==1 && f.saved().size()==1,"manual confirmation never duplicates history or editor writes");
             f.state.setLastText("已有");Attempt app=f.start(gpu?"cap":"match-manual",false);f.finish(app);
             check(app.wavs.equals(ime.wavs),"App and IME same real per-segment PCM and ordinal sequence");
             check(f.state.lastText().equals("已有\n"+FINAL) && f.reports.get()==1,"App exact shared live paragraph and old-text boundary");
@@ -338,7 +339,7 @@ public final class SharedLiveCallersTest {
             f.enableIme();Attempt a=f.start(mode,true);
             until(()->a.late.getCount()==0 && a.released.getCount()==0);
             check(f.preview().equals("甲") && f.saved().isEmpty() && f.commits.get()==0,"running partial remains keyboard-only");
-            check(!f.button("确认输入").performClick() && f.commits.get()==0,"running partial never manually committable");
+            check(!f.button("确认输入").tap() && f.commits.get()==0,"running partial never manually committable");
             f.contend();
             switch(mode) {
                 case "field": f.service.info.fieldId++; f.service.onStartInputView(f.service.info,false);break;
@@ -426,7 +427,7 @@ public final class SharedLiveCallersTest {
             } else {
                 f.finish(a);check(f.preview().equals(FINAL)&&f.saved().size()==1,"unlocked final written once");
                 android.app.KeyguardManager.locked=true;
-                f.button("确认输入").performClick();
+                f.button("确认输入").tap();
                 check(f.commits.get()==0 && f.preview().isEmpty() && f.saved().size()==1,"locked manual commit revokes preview without editor or history write");
                 continue;
             }
@@ -489,7 +490,7 @@ public final class SharedLiveCallersTest {
             ImeSession admitted=(ImeSession)get(f.service,"session");
             check(admitted.preview().equals(BODY) && f.saved().isEmpty(),"partial while owner at true scorer cleanup");
             a.continueClose.countDown();f.finish(a);
-            check(f.preview().isEmpty() && !f.button("确认输入").performClick() && f.saved().isEmpty() && f.commits.get()==0,
+            check(f.preview().isEmpty() && !f.button("确认输入").tap() && f.saved().isEmpty() && f.commits.get()==0,
                 "IME final/history must wait for successful WAV removal");
             check(get(f.service,"session")==admitted && admitted.valid() && f.controller.presentation().getState()==ImeController.UiState.ERROR,
                 "cleanup failure belongs to same session, not a new editor");

@@ -1,0 +1,23 @@
+// Fixture implementation only, appended after the real snapshot declarations.
+// Android View and Compose rendering are not tested on this JVM.
+    val dragHandle = View(context)
+    val leftGrip = View(context)
+    val rightGrip = View(context)
+    val view: View = View(context)
+    var voice: ImeVoiceUi? = null
+        private set
+    var history: ImeHistoryUi? = null
+        private set
+    var floating: Boolean = false
+        private set
+    var released = false
+        private set
+    fun publish(voice: ImeVoiceUi, history: ImeHistoryUi?, floating: Boolean) {
+        check(!released) { "released panel cannot publish" }
+        this.voice = voice
+        this.history = history
+        this.floating = floating
+    }
+    fun clear() { voice = null; history = null }
+    fun release() { clear(); released = true }
+}

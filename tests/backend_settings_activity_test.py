@@ -224,8 +224,8 @@ public final class RecordingSwitchContractTest {
         for(int i=0;i<CHOICES.length;i++) prefs(restarted,i).values.putAll(prefs(context,i).durable);
         MainActivity fresh=launch(restarted,saved);
         try {
-            need(AppGraph.get().transcriptSettings().getOptions().hotwordContext().equals("职务 工程")
-                && AppGraph.get().transcriptSettings().getOptions().getTemplateEnabled(),"on-device restart reads the actual no-backup file");
+            need(AppGraph.get().transcriptSettings().getOptions().recognitionContext().equals("这是职务培训会议。 职务 工程")
+                && AppGraph.get().transcriptSettings().getOptions().getBackgroundEnabled(),"on-device restart reads the actual no-backup file");
             need(((Switch)find(fresh,"实时分段（主 App）")).isChecked() && find(fresh,"重试关闭实时分段（主 App）")==null
                 && prefs(restarted,1).writes==0 && AppGraph.get().imeLiveRecordingEnabled(), "new Graph uses durable values only; no rewrite on restore");
             SharedPreferences rejectedOn=prefs(restarted,0);
@@ -235,13 +235,22 @@ public final class RecordingSwitchContractTest {
                 && find(fresh,"重试开启离线语音观察")!=null,"failed ON before process reload remains unchecked and retryable");
         } finally { close(fresh); }
         field(AppGraph.class,"INSTANCE").set(null,null);
+        Path noBackupFile=context.getNoBackupFilesDir().toPath().resolve("transcript-options-v1");
+        Files.write(noBackupFile,String.join(String.valueOf((char)0),"v1","1","旧热词","1","{{原文}} 秘密模板").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Context upgraded=new Context(dir.toFile()) { @Override public java.io.File getNoBackupFilesDir(){return context.getNoBackupFilesDir();} };
+        MainActivity migrated=launch(upgraded,saved);
+        try {
+            org.llmasr.minimal.asr.TranscriptOptions opts=AppGraph.get().transcriptSettings().getOptions();
+            need(opts.recognitionContext().equals("旧热词")&&!opts.getBackgroundEnabled()&&opts.getBackground().isEmpty(),"v1 preserves hotwords but never treats an enabled template as recognition context");
+        } finally { close(migrated); }
+        field(AppGraph.class,"INSTANCE").set(null,null);
         Context finalContext=new Context(dir.toFile());
         finalContext.getSharedPreferences("transcript-options",Context.MODE_PRIVATE).values.putAll(context.getSharedPreferences("transcript-options",0).durable);
         for(int i=0;i<CHOICES.length;i++) prefs(finalContext,i).values.putAll(prefs(restarted,i).durable);
         MainActivity afterOn=launch(finalContext,saved);
         try {
             need(!AppGraph.get().transcriptSettings().getOptions().getHotwordsEnabled()
-                && !AppGraph.get().transcriptSettings().getOptions().getTemplateEnabled(),"fixture transfer cannot restore absent no-backup settings");
+                && !AppGraph.get().transcriptSettings().getOptions().getBackgroundEnabled(),"fixture transfer cannot restore absent no-backup settings");
             need(!((Switch)find(afterOn,"离线语音观察")).isChecked() && find(afterOn,"重试开启离线语音观察")==null
                 && prefs(finalContext,0).writes==0,"failed ON cache never becomes the next process setting");
         } finally { close(afterOn); }
@@ -251,7 +260,7 @@ public final class RecordingSwitchContractTest {
         SharedPreferences legacy=app.getSharedPreferences("transcript-options", Context.MODE_PRIVATE);
         Path saved=app.getNoBackupFilesDir().toPath().resolve("transcript-options-v1");
         AppGraph.TranscriptSettingsState initial=graph.transcriptSettings();
-        need(!((Switch)find(a,"自定义热词")).isChecked()&&!((Switch)find(a,"离线整理模板")).isChecked(),"new controls default off");
+        need(!((Switch)find(a,"自定义热词")).isChecked()&&!((Switch)find(a,"识别背景")).isChecked(),"new controls default off");
         click(a,"自定义热词"); projectedAfterIdle(graph,a);
         need(Files.notExists(saved)&&!graph.transcriptSettings().getOptions().getHotwordsEnabled(),"cannot enable empty hotwords or load transferable legacy preferences");
         click(a,"编辑热词");
@@ -259,21 +268,21 @@ public final class RecordingSwitchContractTest {
         android.app.AlertDialog.shownDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); projectedAfterIdle(graph,a);
         need(!graph.saveTranscriptSettings(initial,org.llmasr.minimal.asr.TranscriptOptions.OFF),"stale settings cannot replace edited words");
         click(a,"自定义热词"); projectedAfterIdle(graph,a);
-        need(((Switch)find(a,"自定义热词")).isChecked()&&!((Switch)find(a,"离线整理模板")).isChecked(),"hotwords do not opt in template");
-        click(a,"编辑整理模板");
+        need(((Switch)find(a,"自定义热词")).isChecked()&&!((Switch)find(a,"识别背景")).isChecked(),"hotwords do not opt in background");
+        click(a,"编辑识别背景");
         android.widget.EditText field=(android.widget.EditText)android.app.AlertDialog.shownView;
         android.app.AlertDialog dialog=android.app.AlertDialog.shownDialog;
         byte[] before=Files.readAllBytes(saved);
-        field.setText("任意命令"); dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
-        need(dialog.isShowing()&&Arrays.equals(before,Files.readAllBytes(saved)),"invalid template is not written and remains editable");
-        field.setText("主题 {{原文}}"); dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); projectedAfterIdle(graph,a);
-        click(a,"离线整理模板"); projectedAfterIdle(graph,a);
-        need(legacy.writes==1&&Files.isRegularFile(saved)&&graph.transcriptSettings().getOptions().getTemplateEnabled(),"only the no-backup file contains current options");
+        field.setText("两行\n背景"); dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        need(dialog.isShowing()&&Arrays.equals(before,Files.readAllBytes(saved)),"invalid background is not written and remains editable");
+        field.setText("这是职务培训会议。"); dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); projectedAfterIdle(graph,a);
+        click(a,"识别背景"); projectedAfterIdle(graph,a);
+        need(legacy.writes==1&&Files.isRegularFile(saved)&&graph.transcriptSettings().getOptions().getBackgroundEnabled(),"only the no-backup file contains current options");
         Path prior=Files.move(saved,saved.resolveSibling("host-retained-options"));
         Files.createDirectory(saved); Path child=Files.createFile(saved.resolve("block-file-replacement"));
         try {
             click(a,"自定义热词"); projectedAfterIdle(graph,a);
-            need(!graph.transcriptSettings().getOptions().getHotwordsEnabled()&&!graph.transcriptSettings().getOptions().getTemplateEnabled()&&shows(a,"无法确认保存"),
+            need(!graph.transcriptSettings().getOptions().getHotwordsEnabled()&&!graph.transcriptSettings().getOptions().getBackgroundEnabled()&&shows(a,"无法确认保存"),
                 "failed atomic replace is not a successful toggle or reread");
             try(java.util.stream.Stream<Path> files=Files.list(saved.getParent())) {
                 need(files.noneMatch(p->p.getFileName().toString().startsWith(".transcript-options-")),"failed save removes its private temporary file");

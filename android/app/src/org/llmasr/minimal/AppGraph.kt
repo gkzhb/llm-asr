@@ -166,19 +166,24 @@ class AppGraph private constructor(private val context: OperationContext?, priva
             val encoded = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(bytes).toString()
             val fields = encoded.split('\u0000')
-            if (fields.size != 5 || fields[0] != "v1") throw IOException("设置格式无效")
+            if (fields.size != 5) throw IOException("设置格式无效")
             fun flag(value: String): Boolean = when (value) {
                 "0" -> false
                 "1" -> true
                 else -> throw IOException("设置开关无效")
             }
-            return TranscriptOptions.parse(flag(fields[1]), fields[2], flag(fields[3]), fields[4])
+            return when (fields[0]) {
+                // Do not reinterpret any former template as recognition context, even if enabled.
+                "v1" -> TranscriptOptions.parse(flag(fields[1]), fields[2], false, "")
+                "v2" -> TranscriptOptions.parse(flag(fields[1]), fields[2], flag(fields[3]), fields[4])
+                else -> throw IOException("设置版本无效")
+            }
         }
 
         private fun persist(options: TranscriptOptions) {
             fun flag(on: Boolean) = if (on) "1" else "0"
-            val encoded = listOf("v1", flag(options.hotwordsEnabled), options.hotwords,
-                flag(options.templateEnabled), options.template).joinToString("\u0000").toByteArray(StandardCharsets.UTF_8)
+            val encoded = listOf("v2", flag(options.hotwordsEnabled), options.hotwords,
+                flag(options.backgroundEnabled), options.background).joinToString("\u0000").toByteArray(StandardCharsets.UTF_8)
             check(encoded.size <= maxBytes) { "设置编码过大" }
             val directory = directory
             val target = directory.resolve("transcript-options-v1")

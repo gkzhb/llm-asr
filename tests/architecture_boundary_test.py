@@ -181,7 +181,7 @@ operation = path_of('AsrOperation').read_text()
 operation_kotlin = path_of('AsrOperation').suffix == '.kt'
 require_architecture(operation.count('class AsrOperation @JvmOverloads constructor(' if operation_kotlin else 'public AsrOperation(') == 1, 'architecture contract assertion')
 require_architecture(('AppRequestPolicy(reports, StateImpl())' if operation_kotlin else 'new AppRequestPolicy(reports, new StateImpl())') in operation, 'architecture contract assertion')
-ordered_parts = (['reports!!.writeSuccess(ctx, r, wav, seconds, language, source)', 'ctx.inferenceReported = true', 'appState.setLastText(r.display, options)']
+ordered_parts = (['reports!!.writeSuccess(ctx, r, wav, seconds, language, source)', 'ctx.inferenceReported = true', 'appState.setLastText(r.display)']
                  if operation_kotlin else ['reports.writeSuccess(ctx, r, wav, seconds, language, source);', 'ctx.inferenceReported = true;', 'appState.setLastText(r.display);'])
 def check_report_order(text):
     # The App live branch has its own count-only terminal report, not the whole-WAV result.

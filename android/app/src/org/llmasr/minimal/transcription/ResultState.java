@@ -1,7 +1,5 @@
 package org.llmasr.minimal.transcription;
 
-import org.llmasr.minimal.asr.TranscriptOptions;
-
 /** App-only text ownership. Text/revision and export revocation epoch change
  * under this monitor. No IO or observers run under it. Edits use revision;
  * exports freeze text and survive edits/new inference, but NOT explicit clear.
@@ -12,13 +10,10 @@ public final class ResultState {
     public static final class Snapshot {
         public final long revision;
         public final String text;
-        public final String organized; // Optional candidate of exactly this revision.
-        public final boolean originalAvailable;
         private final long clearEpoch;
         private final ResultState owner;
-        private Snapshot(ResultState owner, long revision, String text, String organized, boolean originalAvailable, long epoch) {
-            this.owner=owner; this.revision=revision; this.text=text; this.organized=organized;
-            this.originalAvailable=originalAvailable; clearEpoch=epoch;
+        private Snapshot(ResultState owner, long revision, String text, long epoch) {
+            this.owner=owner; this.revision=revision; this.text=text; clearEpoch=epoch;
         }
         public boolean isEmpty() { return text.isEmpty(); }
     }
@@ -28,10 +23,8 @@ public final class ResultState {
         private boolean appended;
         private final String boundary;
         private final LiveParagraph paragraph;
-        private final int previousLength;
         private LiveText(long revision, String text) {
             this.revision=revision;
-            previousLength=text.length();
             boundary=text.isEmpty() || text.endsWith("\n") || text.endsWith("\r") ? "" : "\n";
             paragraph=new LiveParagraph(LiveParagraph.LIMIT - text.length() - boundary.length());
         }
@@ -40,28 +33,9 @@ public final class ResultState {
     private long revision, clearEpoch;
     private String text="";
 
-    private String organized, original;
-
-    public synchronized Snapshot begin() { return new Snapshot(this, revision, text, organized, original!=null, clearEpoch); }
-    public synchronized void setText(String value) { setResult(value, null); }
-    public void setText(String value, TranscriptOptions options) { setResult(value, value == null ? null : options.format(value)); }
-    private synchronized void setResult(String value, String candidate) {
-        text=value == null ? "" : value; organized=candidate; original=null; revision++;
-    }
-    public synchronized void clear() { text=""; organized=null; original=null; revision++; clearEpoch++; }
-    public synchronized boolean adoptOrganized(Snapshot expected) {
-        if (!ownsResult(expected) || organized==null || organized.equals(text)) return false;
-        original=text; text=organized; organized=null; revision++;
-        return true;
-    }
-    public synchronized boolean restoreOriginal(Snapshot expected) {
-        if (!ownsResult(expected) || original==null) return false;
-        text=original; original=null; organized=null; revision++;
-        return true;
-    }
-    private boolean ownsResult(Snapshot expected) {
-        return expected!=null && expected.owner==this && expected.revision==revision;
-    }
+    public synchronized Snapshot begin() { return new Snapshot(this, revision, text, clearEpoch); }
+    public synchronized void setText(String value) { text=value == null ? "" : value; revision++; }
+    public synchronized void clear() { text=""; revision++; clearEpoch++; }
     public synchronized long applyEdit(Snapshot expected, String edited) {
         if (expected == null || expected.owner != this) return -1;
         return applyEdit(expected.revision, edited);
@@ -69,7 +43,6 @@ public final class ResultState {
     public synchronized long applyEdit(long expectedRevision, String edited) {
         if (expectedRevision != revision) return -1;
         text=edited == null ? "" : edited;
-        organized=null;
         return ++revision;
     }
     public synchronized LiveText beginLive() { return liveText=new LiveText(revision, text); }
@@ -80,26 +53,18 @@ public final class ResultState {
         if (suffix == null) return false;
         if (!suffix.isEmpty()) {
             text += (token.appended ? "" : token.boundary) + suffix;
-            token.appended = true; organized=null; original=null;
+            token.appended = true;
             token.revision = ++revision;
         }
         return true;
     }
 
     /** Called only after a committed clean capture and successful report; stale edits win. */
-    public synchronized void finishLive(LiveText token, int ordinal) { finishLive(token, ordinal, TranscriptOptions.OFF); }
-    public synchronized void finishLive(LiveText token, int ordinal, TranscriptOptions options) {
+    public synchronized void finishLive(LiveText token, int ordinal) {
         if (!ownsLive(token)) return;
         String suffix=token.paragraph.finish(ordinal);
         if (suffix == null) return;
         if (!suffix.isEmpty()) { text += suffix; revision++; }
-        if (token.appended && options.getTemplateEnabled()) {
-            String draft=options.format(token.paragraph.snapshot());
-            if (draft!=null) {
-                String candidate=text.substring(0, token.previousLength)+token.boundary+draft;
-                if (candidate.length() <= LiveParagraph.LIMIT && !candidate.equals(text)) { organized=candidate; revision++; }
-            }
-        }
         liveText = null;
     }
 

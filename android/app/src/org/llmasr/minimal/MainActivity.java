@@ -100,10 +100,6 @@ public final class MainActivity extends ComponentActivity {
         if(value!=null) ui.text("最近一次手动停录 · "+value.label+"（不影响转写）");
         ui.secondary("复制",available,this::copyResult);
         ui.secondary("编辑",available,() -> { if(canTranscribe())editResult(); });
-        ResultState.Snapshot original=state.resultState().begin();
-        if(original.organized!=null && !original.organized.equals(original.text))
-            ui.secondary("查看整理稿",available,() -> previewOrganized(original));
-        if(original.originalAvailable)ui.secondary("恢复本次原文…",available,() -> confirmRestoreOriginal(original));
         ui.secondary("分享",available,() -> { if(canTranscribe())guardCapture(this::shareText); });
         ui.secondary("导出 TXT",foreground && !state.lastText().isEmpty() && !exportState.busy(),() -> {
             if(foreground && page==Page.TRANSCRIBE)guardCapture(this::beginTextExport);
@@ -149,7 +145,7 @@ public final class MainActivity extends ComponentActivity {
         }));
         recordingChoice(ui, Page.IME_SETTINGS, RecordingChoice.IME_LIVE);
         ui.text("实验模式，默认关闭，与主 App 的开关各自独立。先准备当前模型，再录音，最长30秒。片段只在键盘内预览；结束后仍需手动确认输入。");
-        ui.secondary("热词与整理模板 · App / 输入法共用",foreground,() -> requestPage(Page.INFERENCE_SETTINGS));
+        ui.secondary("热词与识别背景 · App / 输入法共用",foreground,() -> requestPage(Page.INFERENCE_SETTINGS));
         ui.disclosure("首次使用与隐私","1. 授权麦克风；2. 在系统设置启用；3. 切换到本输入法后手动录音。敏感输入框不可录音；临时预览需确认才输入。缺少模型时，返回首页→模型。");
     }
     private void imeAction(Runnable action) { if(foreground && page==Page.IME_SETTINGS)guardCapture(action); }
@@ -178,20 +174,20 @@ public final class MainActivity extends ComponentActivity {
         TranscriptOptions options=expected.getOptions();
         boolean enabled=foreground && !busy && transcriptDialog==null;
         ui.localToggle("自定义热词",options.getHotwordsEnabled(),enabled,target ->
-            submitTranscriptSettings(expected,target,options.getHotwords(),options.getTemplateEnabled(),options.getTemplate()));
+            submitTranscriptSettings(expected,target,options.getHotwords(),options.getBackgroundEnabled(),options.getBackground()));
         ui.secondary("编辑热词",enabled,() -> editTranscriptSetting(expected,true));
         ui.text("每行一个人名或术语，最多 32 个。只辅助识别，不保证出现，也不替换转写结果。设置仅在本机保存，下次转写生效。");
-        ui.localToggle("离线整理模板",options.getTemplateEnabled(),enabled,target ->
-            submitTranscriptSettings(expected,options.getHotwordsEnabled(),options.getHotwords(),target,options.getTemplate()));
-        ui.secondary("编辑整理模板",enabled,() -> editTranscriptSetting(expected,false));
-        ui.text("支持 {{原文}} 或 {{逐句列表}}，可自定义前后文字。不是自由指令，不会润色或总结；整理稿需手动查看和采用。");
+        ui.localToggle("识别背景",options.getBackgroundEnabled(),enabled,target ->
+            submitTranscriptSettings(expected,options.getHotwordsEnabled(),options.getHotwords(),target,options.getBackground()));
+        ui.secondary("编辑识别背景",enabled,() -> editTranscriptSetting(expected,false));
+        ui.text("写一句话说明话题、场景或专有名称，最长 200 个 UTF-16 字符。只在识别时提供背景，不会润色或总结。与启用的热词合计最多 1024 个 UTF-8 字节。");
         ui.text(expected.getMessage());
     }
     private boolean submitTranscriptSettings(AppGraph.TranscriptSettingsState expected, boolean wordsOn, String words,
-        boolean templateOn, String template) {
+        boolean backgroundOn, String background) {
         if(!canChangeTranscriptSettings(expected)) { toast("设置已变化或任务处理中，未保存。"); return false; }
         try {
-            if(graph.saveTranscriptSettings(expected,TranscriptOptions.parse(wordsOn,words,templateOn,template))) return true;
+            if(graph.saveTranscriptSettings(expected,TranscriptOptions.parse(wordsOn,words,backgroundOn,background))) return true;
             toast("任务处理中，未保存。");
         } catch(IllegalArgumentException invalid) { toast(invalid.getMessage()); }
         return false;
@@ -200,48 +196,26 @@ public final class MainActivity extends ComponentActivity {
         if(transcriptDialog!=null || !canChangeTranscriptSettings(expected)) return;
         TranscriptOptions options=expected.getOptions();
         EditText field=new EditText(this);
-        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | (words ? android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0)
             | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        field.setSaveEnabled(false); field.setFreezesText(false); field.setMinLines(3); field.setMaxLines(8);
+        field.setSaveEnabled(false); field.setFreezesText(false); field.setMinLines(words?3:1); field.setMaxLines(words?8:1);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(
-            words ? TranscriptOptions.MAX_CONTEXT_BYTES*2 : TranscriptOptions.MAX_TEMPLATE)});
-        field.setHint(words?"每行一个热词":"示例：会议纪要\n{{逐句列表}}");
-        field.setText(words?options.getHotwords():options.getTemplate());
-        field.setContentDescription(words?"热词词表":"整理模板");
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(words?"编辑本机热词":"编辑离线整理模板")
+            words ? TranscriptOptions.MAX_CONTEXT_BYTES*2 : TranscriptOptions.MAX_BACKGROUND)});
+        field.setHint(words?"每行一个热词":"示例：这是星澜项目的周会，讨论预算和排期。");
+        field.setText(words?options.getHotwords():options.getBackground());
+        field.setContentDescription(words?"热词词表":"识别背景");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(words?"编辑本机热词":"编辑识别背景")
             .setView(field).setNegativeButton("取消",null).setPositiveButton("保存",null).create();
         showTranscriptDialog(dialog);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             if(transcriptDialog!=dialog) return;
             String value=field.getText().toString();
             if(submitTranscriptSettings(expected,options.getHotwordsEnabled(),words?value:options.getHotwords(),
-                options.getTemplateEnabled(),words?options.getTemplate():value)) dialog.dismiss();
+                options.getBackgroundEnabled(),words?options.getBackground():value)) dialog.dismiss();
         });
-    }
-    private void previewOrganized(ResultState.Snapshot original) {
-        if(transcriptDialog!=null || !canTranscribe() || !graph.appState().resultState().live(original.revision)) return;
-        android.widget.ScrollView viewport=new android.widget.ScrollView(this);
-        android.widget.TextView draft=new android.widget.TextView(this);
-        draft.setTextIsSelectable(false); draft.setSaveEnabled(false); draft.setText(original.organized);
-        viewport.setSaveEnabled(false); viewport.addView(draft);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("整理稿预览 · 可恢复本次原文").setView(viewport)
-            .setNegativeButton("保留原文",null).setPositiveButton("采用整理稿",(d,w) -> {
-                if(transcriptDialog==d && canTranscribe() && !graph.asrOperation().adoptOrganized(original))
-                    toast("任务处理中，未采用。");
-            }).create();
-        showTranscriptDialog(dialog);
-    }
-    private void confirmRestoreOriginal(ResultState.Snapshot snapshot) {
-        if(transcriptDialog!=null || !canTranscribe() || !graph.appState().resultState().live(snapshot.revision)) return;
-        showTranscriptDialog(new AlertDialog.Builder(this).setTitle("恢复本次未整理原文？")
-            .setMessage("将替换当前应用内文本及其编辑，不会改写已经分享或导出的文件。")
-            .setNegativeButton("取消",null).setPositiveButton("恢复原文",(d,w) -> {
-                if(transcriptDialog==d && canTranscribe() && !graph.asrOperation().restoreOriginal(snapshot))
-                    toast("任务处理中，未恢复原文。");
-            }).create());
     }
     private void showTranscriptDialog(AlertDialog dialog) {
         transcriptDialog=dialog;

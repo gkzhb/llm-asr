@@ -188,11 +188,11 @@ class AsrOperation @JvmOverloads constructor(private val context: OperationConte
                         claim()
                         reports!!.writeLiveComplete(ctx, segments)
                         // The recording was committed before IO; only this unedited result token can finish.
-                        result.finishLive(token, segments, options)
+                        result.finishLive(token, segments)
                         ctx.inferenceReported = true
                         state.setLastStatus("实时录音结束 · 已完成${segments}段；实验模式，未验证识别质量。")
                     }
-                }, options.hotwordContext())
+                }, options.recognitionContext())
             } finally { result.endLive(token) }
         }, {
             liveControl = control
@@ -218,14 +218,6 @@ class AsrOperation @JvmOverloads constructor(private val context: OperationConte
         if (appState!!.applyEdit(expectedRevision, edited) < 0) throw IOException("结果已变化，请重新打开编辑。")
         appState.setLastStatus("已更新当前文本；编辑仅保留在内存，请导出保存。原始推理报告未改写。")
     })
-    fun adoptOrganized(expected: ResultState.Snapshot): Boolean = runner.submit(TaskKind.MAINTENANCE, {
-        if (!appState!!.resultState().adoptOrganized(expected)) throw IOException("结果已变化，未采用整理稿。")
-        appState.setLastStatus("已采用整理稿；本次原文仍可在内存中恢复。")
-    })
-    fun restoreOriginal(expected: ResultState.Snapshot): Boolean = runner.submit(TaskKind.MAINTENANCE, {
-        if (!appState!!.resultState().restoreOriginal(expected)) throw IOException("结果已变化，未恢复原文。")
-        appState.setLastStatus("已恢复本次原文；没有改写报告或外部文件。")
-    })
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun startupOnce(): Boolean = runner.submit(TaskKind.MAINTENANCE, { ctx ->
         modelAccess.loadBackendSettings()
@@ -246,10 +238,10 @@ class AsrOperation @JvmOverloads constructor(private val context: OperationConte
         appState!!.setLastStatus(if (modelAccess.executionBackend() == InferenceBackend.OPENCL) "使用已驻留 OpenCL 模型转写；CPU 音频编码，算子可能回退 CPU……" else "使用已准备模型转写中（CPU）……")
         val r = inference!!.transcribeContext(RuntimeLogSource.APP, ctx.requestId,
             modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath), wav.absolutePath,
-            language, modelAccess.cachePath(context!!.cacheDir()!!.absolutePath), options.hotwordContext())
+            language, modelAccess.cachePath(context!!.cacheDir()!!.absolutePath), options.recognitionContext())
         reports!!.writeSuccess(ctx, r, wav, seconds, language, source)
         ctx.inferenceReported = true
-        appState.setLastText(r.display, options)
+        appState.setLastText(r.display)
         appState.setLastStatus(String.format(Locale.ROOT,
             "完成 · 加载 %.2fs / 推理 %.2fs / RTF %.3f\n%s；未作设备性能验收。", r.loadSeconds, r.inferenceSeconds, r.inferenceSeconds / seconds,
             r.executionReport?.status() ?: "实际主运行时尚未验证"))

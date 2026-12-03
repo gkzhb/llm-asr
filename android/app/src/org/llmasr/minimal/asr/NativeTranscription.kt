@@ -13,9 +13,9 @@ fun interface NativeTranscription {
                            listener: InferencePhaseListener?): ByteArray?
 
     @Throws(IOException::class)
-    fun invokeWithContext(config: String?, wav: String?, language: String?, cache: String?, hotwordContext: String,
+    fun invokeWithContext(config: String?, wav: String?, language: String?, cache: String?, recognitionContext: String,
                           listener: InferencePhaseListener?): ByteArray? {
-        if (hotwordContext.isNotEmpty()) throw IOException("当前识别端不支持热词；没有忽略设置并重新识别。")
+        if (recognitionContext.isNotEmpty()) throw IOException("当前识别端不支持热词或识别背景；没有忽略设置并重新识别。")
         return invokeWithListener(config, wav, language, cache, listener)
     }
 }

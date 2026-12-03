@@ -65,8 +65,8 @@ android {
         applicationId = "org.llmasr.minimal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.31-debug"
+        versionCode = 32
+        versionName = "0.32-debug"
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets.named("main") {

@@ -517,7 +517,7 @@ class InferenceAdapterTest {
             check(start >= 0 && end > start, diagnostic)
             val block = source.substring(start, end)
             val call = "val r = inference!!.transcribeContext(RuntimeLogSource.APP, ctx.requestId,"
-            val context = "options.hotwordContext())"
+            val context = "options.recognitionContext())"
             val report = "reports!!.writeSuccess(ctx, r, wav, seconds, language, source)"
             val order = listOf(call, context, report).map { clause ->
                 val first = block.indexOf(clause)
@@ -529,7 +529,7 @@ class InferenceAdapterTest {
         private fun checkAppInference(source: String) {
             requireAppInference(source)
             val missing = source.replace("inference!!.transcribeContext(RuntimeLogSource.APP", "inference!!.transcribe(RuntimeLogSource.APP")
-            val dropped = source.replace("options.hotwordContext())", "\"\")")
+            val dropped = source.replace("options.recognitionContext())", "\"\")")
             for (fixture in listOf(missing, dropped)) {
                 var rejected = false
                 try { requireAppInference(fixture) } catch (failure: AssertionError) {

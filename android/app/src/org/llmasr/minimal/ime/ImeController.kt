@@ -99,7 +99,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     @Synchronized open fun invalidate() {
         val session = current
-        if (session != null) { session.valid = false; session.preview = ""; session.organized = null; session.status = ""; session.observation = null }
+        if (session != null) { session.valid = false; session.preview = ""; session.status = ""; session.observation = null }
         current = null
         failed = false
         recording?.cancel()
@@ -171,7 +171,6 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
                 failed = false
                 taskSession = session
                 session.preview = ""
-                session.organized = null
                 session.observation = null
                 session.liveAttempt = livePreview
                 session.consumed = livePreview
@@ -203,9 +202,8 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
             phase = Phase.TRANSCRIBING
         }
         status(session, rev, "正在转写，请稍候……")
-        val text = backend.transcribeWithContext(ctx, wav, language, options.hotwordContext())
-        val organized = text?.let(options::format)
-        intent.publish { publishResult(session, rev, text, observation, organized) }
+        val text = backend.transcribeWithContext(ctx, wav, language, options.recognitionContext())
+        intent.publish { publishResult(session, rev, text, observation) }
     }
     private fun runLiveRequest(ctx: RequestContext, session: ImeSession, rev: Long, control: RecordingControl,
         language: String?, intent: CaptureIntent, options: TranscriptOptions) {
@@ -216,7 +214,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
             status(session, rev, "实时预览：先准备模型，尚未录音。\n$stage")
         }
         requireCaptureIntent(session, rev, control, intent)
-        backend.captureLiveWithContext(ctx, control, language, LiveEvents(ctx, session, rev, control, intent, options), options.hotwordContext())
+        backend.captureLiveWithContext(ctx, control, language, LiveEvents(ctx, session, rev, control, intent), options.recognitionContext())
     }
 
     @Synchronized private fun discardPartial(session: ImeSession, rev: Long) {
@@ -224,7 +222,7 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
     }
 
     private inner class LiveEvents(private val request: RequestContext, private val session: ImeSession, private val rev: Long,
-        private val control: RecordingControl, private val intent: CaptureIntent, private val options: TranscriptOptions) : LiveRecordingEvents {
+        private val control: RecordingControl, private val intent: CaptureIntent) : LiveRecordingEvents {
         private val paragraph = LiveParagraph()
         override fun capturing(backend: InferenceBackend) {
             status(session, rev, "实时预览 · CPU 语音检测 / ${backend.id} 驻留转写；不会自动输入。")
@@ -269,11 +267,10 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
             request.inputWav = null // Failure leaves the path owned by outer cleanup, which still unpins.
             check(paragraph.finish(segments) != null) { "实时预览段序不完整" }
             val text = paragraph.snapshot()
-            val organized = options.format(text)
             if (!withIntent {
                 claim()
                 session.consumed = false
-                publishResult(session, rev, text, null, organized)
+                publishResult(session, rev, text, null)
                 true
             }) throw CancellationException()
         }
@@ -286,10 +283,9 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
             if (control.cancelled()) throw CancellationException()
         }
     }
-    @Synchronized private fun publishResult(session: ImeSession, rev: Long, text: String?, observation: WaveInput.Observation?, organized: String?) {
+    @Synchronized private fun publishResult(session: ImeSession, rev: Long, text: String?, observation: WaveInput.Observation?) {
         if (!live(session, rev)) return
         session.preview = text ?: ""
-        session.organized = organized?.takeIf { it != text && ImeHistoryStore.validText(it) }
         session.observation = observation
         if (session.preview.isNotEmpty()) history?.append(session.preview)
         session.status = if (session.preview.isEmpty()) "未识别到文本，请重新录音。" else "请检查预览，点击确认输入。"
@@ -325,7 +321,6 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         session.revision++
         session.observation = null
         session.preview = text
-        session.organized = null
         session.consumed = false
         session.status = "编辑草稿已载入当前预览；请检查，再单独点击输入。"
         failed = false
@@ -338,7 +333,6 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         session.revision++
         session.observation = null
         session.preview = record.originalText
-        session.organized = null
         session.consumed = false
         session.status = "历史已恢复到预览，请检查后确认输入。"
         failed = false
@@ -352,7 +346,6 @@ class ImeController(private val coordinator: TaskCoordinator?, private val backe
         val text = session.preview
         session.consumed = true
         session.preview = ""
-        session.organized = null
         session.observation = null
         var success = false
         try { success = connection != null && connection.write(text) }

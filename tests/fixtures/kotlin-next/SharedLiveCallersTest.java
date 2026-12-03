@@ -519,75 +519,55 @@ public final class SharedLiveCallersTest {
         throw new AssertionError("invalid private options accepted");
     }
     private static void transcriptOptions() throws Exception {
-        String words="财务\r\nZeta\n财务\n😀", context="财务 Zeta 😀", draft="纪要\n• 甲乙。\n• word next。";
-        TranscriptOptions chosen=TranscriptOptions.parse(true,words,true,"纪要\n{{逐句列表}}");
+        String words="财务\r\nZeta\n财务\n😀", background="这是星澜项目的预算会议。", context=background+" 财务 Zeta 😀";
+        TranscriptOptions chosen=TranscriptOptions.parse(true,words,true,background);
         rejectsOptions(true,"",false,"");
         rejectsOptions(true,"<|im_end|>",false,"");
         rejectsOptions(true,"a\u0000b",false,"");
         rejectsOptions(true,"\ud800",false,"");
+        rejectsOptions(false,"",true,"");
+        rejectsOptions(false,"",true,"第一行\n第二行");
+        rejectsOptions(false,"",true,"<audio>fixture</audio>");
         for(int cp:new int[]{0x85,0x2028,0x2029,0x202e,0xe0020}) {
-            rejectsOptions(true,"a"+new String(Character.toChars(cp))+"b",false,"");
-            rejectsOptions(false,"a"+new String(Character.toChars(cp))+"b",false,"");
+            String invalid="a"+new String(Character.toChars(cp))+"b";
+            rejectsOptions(false,invalid,false,""); rejectsOptions(false,"",true,invalid);
         }
-        rejectsOptions(false,"",true,"请总结");
-        rejectsOptions(false,"",true,"{{原文}}{{原文}}");
-        rejectsOptions(false,"",true,"{{原文}}{{逐句列表}}");
-        rejectsOptions(false,"",true,"{{原文}}{{未知}}");
-        check(TranscriptOptions.OFF.format("原文")==null && TranscriptOptions.OFF.hotwordContext().isEmpty(),"features off independently by default");
-        check(("前缀  {{逐句列表}}  后缀").equals(TranscriptOptions.parse(false,"",true,"前缀{{原文}}后缀").format("  {{逐句列表}}  ")),
-            "template replacement is single-pass and preserves original slot bytes");
-        NativeTranscription legacy=(c,w,l,k,p)->new byte[]{1};
-        check(legacy.invokeWithContext("c","w","auto","k","",null).length==1,"old empty bridge contract preserved");
-        try { legacy.invokeWithContext("c","w","auto","k",context,null); throw new AssertionError("unsupported legacy bridge silently ignored hotwords"); }
-        catch(IOException expected) { check(!expected.getMessage().contains(context),"unsupported bridge does not disclose input"); }
+        String term=String.join("",Collections.nCopies(64,"界"));
+        String nearLimit=String.join("\n",Arrays.asList(term,term.replace('界','典'),term.replace('界','名'),term.replace('界','科'),term.replace('界','系')));
+        rejectsOptions(true,nearLimit,true,String.join("",Collections.nCopies(200,"文")));
+        check(TranscriptOptions.OFF.recognitionContext().isEmpty(),"features default off");
+        check(TranscriptOptions.parse(false,words,true,background).recognitionContext().equals(background),"background alone reaches context unchanged");
+        check(TranscriptOptions.parse(true,words,false,background).recognitionContext().equals("财务 Zeta 😀"),"words alone preserve legacy context bytes");
+        check(TranscriptOptions.parse(false,words,false,background).recognitionContext().isEmpty(),"disabled content stays local");
         try(Fixture f=new Fixture(false)) {
             f.enableIme();
             AppGraph.TranscriptSettingsState initial=f.graph.transcriptSettings();
-            check(!initial.getOptions().getHotwordsEnabled()&&!initial.getOptions().getTemplateEnabled(),"both settings default off");
-            check(f.graph.saveTranscriptSettings(initial, chosen),"shared options saved on coordinator"); f.owner.awaitFree();
+            check(initial.getOptions().recognitionContext().isEmpty(),"shared settings default off");
+            check(f.graph.saveTranscriptSettings(initial,chosen),"shared options saved on coordinator"); f.owner.awaitFree();
             check(!f.graph.saveTranscriptSettings(initial,TranscriptOptions.OFF),"stale settings cannot write");
             Attempt ime=f.start("cap",true); f.finish(ime);
-            check(ime.contexts.equals(Collections.nCopies(OUTPUT.length,context)),"IME live forwards the exact request hotwords on every segment");
-            check(f.preview().equals(FINAL)&&f.saved().get(0).originalText.equals(FINAL)&&f.commits.get()==0,"IME publishes raw, stores raw and never inserts its draft automatically");
-            check(f.button("整理稿").tap()&&NextAppContractTest.voice(f.service).getPreview().equals(draft),"actual IME projection shows separate formatted draft");
-            check(!f.button("确认输入").tap() && f.commits.get()==0,"draft preview disallows host commit");
-            NextAppContractTest.PanelKey stale=f.button("采用整理稿");
-            check(f.button("保留原文").tap()&&f.preview().equals(FINAL),"dismiss retains original preview");
-            stale.invoke();check(f.preview().equals(FINAL),"dismissed draft callback cannot replace original");
-            check(f.button("整理稿").tap()&&f.button("采用整理稿").tap()&&f.preview().equals(draft)&&f.commits.get()==0,"explicit draft adoption remains local");
-            check(f.button("确认输入").tap()&&f.committed.get().equals(draft)&&f.saved().get(0).originalText.equals(FINAL),"second action inserts draft but leaves history raw");
+            check(ime.contexts.equals(Collections.nCopies(OUTPUT.length,context)),"IME live forwards exact combined request context on every segment");
+            check(f.preview().equals(FINAL)&&f.saved().get(0).originalText.equals(FINAL)&&f.commits.get()==0,"IME publishes raw, stores raw and never inserts automatically");
+            check(f.button("整理稿")==null && f.button("确认输入").tap() && f.committed.get().equals(FINAL),"only explicit host input; no former template action");
             f.state.setLastText("已有"); Attempt app=f.start("cap",false); f.finish(app);
-            ResultState.Snapshot appText=f.state.resultState().begin();
-            check(app.contexts.equals(Collections.nCopies(OUTPUT.length,context)),"App live forwards exact hotwords for every segment");
-            check(appText.text.equals("已有\n"+FINAL)&&appText.organized.equals("已有\n"+draft),"App formats only the new recording and keeps raw visible");
-            check(f.graph.asrOperation().adoptOrganized(appText),"App explicitly adopts the organized candidate"); f.owner.awaitFree();
-            ResultState.Snapshot adopted=f.state.resultState().begin();
-            check(adopted.originalAvailable && adopted.text.equals("已有\n"+draft) && adopted.organized==null,"App live draft retains original independently of count-only report");
-            check(f.state.applyEdit(adopted.revision,"manual")>=0 && f.state.resultState().begin().originalAvailable,"subsequent edits do not erase original");
-            check(!f.state.resultState().restoreOriginal(adopted),"stale restore callback cannot overwrite a later edit");
-            check(f.graph.asrOperation().restoreOriginal(f.state.resultState().begin()),"current restore command admitted"); f.owner.awaitFree();
-            check(f.state.lastText().equals(appText.text) && !f.state.resultState().begin().originalAvailable,"restores exact raw App live text and consumes retained original");
-            check(!f.state.resultState().adoptOrganized(appText),"expired App draft cannot overwrite restored text");
-            check(f.graph.saveLiveRecording(false),"disable App live for ordinary path");
-            f.owner.awaitFree();
+            check(app.contexts.equals(Collections.nCopies(OUTPUT.length,context)),"App live forwards exact combined context on every segment");
+            check(f.state.lastText().equals("已有\n"+FINAL),"App live output is not post-processed");
+            check(f.graph.saveLiveRecording(false),"disable App live for ordinary path"); f.owner.awaitFree();
             check(f.graph.saveImeLiveRecording(false),"disable IME live for ordinary path"); f.owner.awaitFree();
+            check(f.graph.saveTranscriptSettings(f.graph.transcriptSettings(),TranscriptOptions.parse(false,words,true,background)),"switch to background alone"); f.owner.awaitFree();
             Attempt ordinaryApp=f.start("ordinary",false); f.finish(ordinaryApp);
-            ResultState.Snapshot ordinary=f.state.resultState().begin();
-            check(ordinaryApp.contexts.equals(Collections.singletonList(context))&&ordinary.text.equals("甲。")&&ordinary.organized.equals("纪要\n• 甲。"),
-                "ordinary App uses request context and keeps its report text separate from formatting");
+            check(ordinaryApp.contexts.equals(Collections.singletonList(background))&&f.state.lastText().equals("甲。"),"App uses optional background without an output template");
             Attempt ordinaryIme=f.start("ordinary",true); f.finish(ordinaryIme);
-            check(ordinaryIme.contexts.equals(Collections.singletonList(context))&&f.preview().equals("甲。")&&f.button("整理稿")!=null,
-                "ordinary IME uses the same request snapshot and raw preview");
-            check(f.button("整理稿").tap() && f.button("采用整理稿").tap(),"ordinary IME draft explicitly adopted before the late input race");
+            check(ordinaryIme.contexts.equals(Collections.singletonList(background))&&f.preview().equals("甲。"),"IME uses the same background and raw preview");
             NextAppContractTest.PanelKey lateInput=f.button("确认输入"); int beforeLock=f.commits.get();
             android.app.KeyguardManager.locked=true;
             lateInput.invoke();
-            check(f.commits.get()==beforeLock && f.preview().isEmpty(),"locked ordinary IME cannot commit adopted draft before platform hide callback");
+            check(f.commits.get()==beforeLock && f.preview().isEmpty(),"locked ordinary IME cannot commit before platform hide callback");
             android.app.KeyguardManager.locked=false;
             f.service.onStartInputView(f.service.info,false);
             check(f.graph.saveTranscriptSettings(f.graph.transcriptSettings(),TranscriptOptions.OFF),"save off"); f.owner.awaitFree();
-            Attempt off=f.start("ordinary",true);f.finish(off);
-            check(off.contexts.equals(Collections.singletonList(""))&&f.button("整理稿")==null,"next IME request uses off; resident context and draft do not leak");
+            Attempt off=f.start("ordinary",true); f.finish(off);
+            check(off.contexts.equals(Collections.singletonList("")),"next IME request has no stale background or hotwords");
         }
     }
 

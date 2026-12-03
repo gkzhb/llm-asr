@@ -220,10 +220,12 @@ public final class RecordingSwitchContractTest {
                 && store.writes==writes,"Activity restore keeps process failure, cannot revive dirty cache or commit");
         } finally { close(recreated); }
         field(AppGraph.class,"INSTANCE").set(null,null);
-        Context restarted=new Context(dir.toFile());
+        Context restarted=new Context(dir.toFile()) { @Override public java.io.File getNoBackupFilesDir(){return context.getNoBackupFilesDir();} };
         for(int i=0;i<CHOICES.length;i++) prefs(restarted,i).values.putAll(prefs(context,i).durable);
         MainActivity fresh=launch(restarted,saved);
         try {
+            need(AppGraph.get().transcriptSettings().getOptions().hotwordContext().equals("职务 工程")
+                && AppGraph.get().transcriptSettings().getOptions().getTemplateEnabled(),"on-device restart reads the actual no-backup file");
             need(((Switch)find(fresh,"实时分段（主 App）")).isChecked() && find(fresh,"重试关闭实时分段（主 App）")==null
                 && prefs(restarted,1).writes==0 && AppGraph.get().imeLiveRecordingEnabled(), "new Graph uses durable values only; no rewrite on restore");
             SharedPreferences rejectedOn=prefs(restarted,0);
@@ -234,22 +236,62 @@ public final class RecordingSwitchContractTest {
         } finally { close(fresh); }
         field(AppGraph.class,"INSTANCE").set(null,null);
         Context finalContext=new Context(dir.toFile());
+        finalContext.getSharedPreferences("transcript-options",Context.MODE_PRIVATE).values.putAll(context.getSharedPreferences("transcript-options",0).durable);
         for(int i=0;i<CHOICES.length;i++) prefs(finalContext,i).values.putAll(prefs(restarted,i).durable);
         MainActivity afterOn=launch(finalContext,saved);
         try {
+            need(!AppGraph.get().transcriptSettings().getOptions().getHotwordsEnabled()
+                && !AppGraph.get().transcriptSettings().getOptions().getTemplateEnabled(),"fixture transfer cannot restore absent no-backup settings");
             need(!((Switch)find(afterOn,"离线语音观察")).isChecked() && find(afterOn,"重试开启离线语音观察")==null
                 && prefs(finalContext,0).writes==0,"failed ON cache never becomes the next process setting");
         } finally { close(afterOn); }
     }
+    static void transcriptChoices(MainActivity a, AppGraph graph, Context app) throws Exception {
+        click(a,"推理设置");
+        SharedPreferences legacy=app.getSharedPreferences("transcript-options", Context.MODE_PRIVATE);
+        Path saved=app.getNoBackupFilesDir().toPath().resolve("transcript-options-v1");
+        AppGraph.TranscriptSettingsState initial=graph.transcriptSettings();
+        need(!((Switch)find(a,"自定义热词")).isChecked()&&!((Switch)find(a,"离线整理模板")).isChecked(),"new controls default off");
+        click(a,"自定义热词"); projectedAfterIdle(graph,a);
+        need(Files.notExists(saved)&&!graph.transcriptSettings().getOptions().getHotwordsEnabled(),"cannot enable empty hotwords or load transferable legacy preferences");
+        click(a,"编辑热词");
+        ((android.widget.EditText)android.app.AlertDialog.shownView).setText("职务\n工程");
+        android.app.AlertDialog.shownDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); projectedAfterIdle(graph,a);
+        need(!graph.saveTranscriptSettings(initial,org.llmasr.minimal.asr.TranscriptOptions.OFF),"stale settings cannot replace edited words");
+        click(a,"自定义热词"); projectedAfterIdle(graph,a);
+        need(((Switch)find(a,"自定义热词")).isChecked()&&!((Switch)find(a,"离线整理模板")).isChecked(),"hotwords do not opt in template");
+        click(a,"编辑整理模板");
+        android.widget.EditText field=(android.widget.EditText)android.app.AlertDialog.shownView;
+        android.app.AlertDialog dialog=android.app.AlertDialog.shownDialog;
+        byte[] before=Files.readAllBytes(saved);
+        field.setText("任意命令"); dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        need(dialog.isShowing()&&Arrays.equals(before,Files.readAllBytes(saved)),"invalid template is not written and remains editable");
+        field.setText("主题 {{原文}}"); dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); projectedAfterIdle(graph,a);
+        click(a,"离线整理模板"); projectedAfterIdle(graph,a);
+        need(legacy.writes==1&&Files.isRegularFile(saved)&&graph.transcriptSettings().getOptions().getTemplateEnabled(),"only the no-backup file contains current options");
+        Path prior=Files.move(saved,saved.resolveSibling("host-retained-options"));
+        Files.createDirectory(saved); Path child=Files.createFile(saved.resolve("block-file-replacement"));
+        try {
+            click(a,"自定义热词"); projectedAfterIdle(graph,a);
+            need(!graph.transcriptSettings().getOptions().getHotwordsEnabled()&&!graph.transcriptSettings().getOptions().getTemplateEnabled()&&shows(a,"无法确认保存"),
+                "failed atomic replace is not a successful toggle or reread");
+            try(java.util.stream.Stream<Path> files=Files.list(saved.getParent())) {
+                need(files.noneMatch(p->p.getFileName().toString().startsWith(".transcript-options-")),"failed save removes its private temporary file");
+            }
+        } finally { Files.delete(child);Files.delete(saved);Files.move(prior,saved); }
+        click(a,"返回首页");
+    }
     public static void main(String[] args) throws Exception {
         Path dir = Files.createTempDirectory(Paths.get(args[0]), "fake-app-");
-        Context context=new Context(dir.toFile());
+        Path noBackup=Files.createDirectory(dir.resolve("no-backup"));
+        Context context=new Context(dir.toFile()) { @Override public java.io.File getNoBackupFilesDir(){return noBackup.toFile();} };
+        context.getSharedPreferences("transcript-options",Context.MODE_PRIVATE).edit().putString("hotwords-on","true").putString("hotwords","transfer fixture").commit();
         MainActivity activity=launch(context,null);
         AppGraph graph=AppGraph.get();
         try {
             click(activity, "推理设置");
-            need(visible(activity.content).stream().filter(v -> v instanceof Switch).count() == 2,
-                "inference settings must project two independent switch rows");
+            need(visible(activity.content).stream().filter(v -> v instanceof Switch).count() == 4,
+                "inference settings must project four independent switch rows");
             need(find(activity,"CPU（默认，驻留复用）") instanceof Button
                 && find(activity,"GPU · OpenCL（实验性，每次重新加载）") instanceof Button,"CPU and OpenCL remain explicit actions");
             click(activity, "返回首页");
@@ -262,6 +304,7 @@ public final class RecordingSwitchContractTest {
                 for(int sibling=0;sibling<CHOICES.length;sibling++)
                     need(prefs(context,sibling).writes==(sibling<=index?7:0),"separate v27 preference files and one write per action");
             }
+            transcriptChoices(activity,graph,context);
             rejected(activity,graph,context);
             restore(activity,graph,context,dir);
         } finally {

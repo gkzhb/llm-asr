@@ -25,6 +25,8 @@ public final class JniNativeTranscription implements NativeTranscription {
     public void release() { releaseNative(); }
     private static native byte[] transcribe(String config, String wav, String language, String cache);
     private static native byte[] transcribeWithListener(String config, String wav, String language, String cache, InferencePhaseListener listener);
+    private static native byte[] transcribeWithContext(String config, String wav, String language, String cache,
+                                                       String hotwordContext, InferencePhaseListener listener);
 
     // Only this packaged Silero asset is admitted. Never read model bytes from
     // user paths, shared storage or the ASR model catalog.
@@ -102,5 +104,13 @@ public final class JniNativeTranscription implements NativeTranscription {
                                                InferencePhaseListener listener) {
         if (listener == null) return transcribe(config, wav, language, cache);
         return transcribeWithListener(config, wav, language, cache, listener);
+    }
+
+    @Override public byte[] invokeWithContext(String config, String wav, String language, String cache,
+                                              String hotwordContext, InferencePhaseListener listener) {
+        if (hotwordContext != null && hotwordContext.isEmpty()) {
+            return invokeWithListener(config, wav, language, cache, listener);
+        }
+        return transcribeWithContext(config, wav, language, cache, hotwordContext, listener);
     }
 }

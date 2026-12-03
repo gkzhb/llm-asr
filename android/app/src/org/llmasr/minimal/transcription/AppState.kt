@@ -4,6 +4,7 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 import org.llmasr.minimal.audio.WaveInput
+import org.llmasr.minimal.asr.TranscriptOptions
 
 /** Process-wide UI state, with weak invalidation listeners and no cached busy flag.
  * Text/revision/export epoch live in ResultState; this is the App policy facade.
@@ -27,8 +28,9 @@ class AppState {
         notifyChange()
     }
     fun lastText(): String = resultState.currentText()
-    fun setLastText(value: String?) {
-        resultState.setText(value ?: "")
+    fun setLastText(value: String?) = setLastText(value, TranscriptOptions.OFF)
+    fun setLastText(value: String?, options: TranscriptOptions) {
+        resultState.setText(value ?: "", options)
         notifyChange()
     }
     fun applyEdit(expectedRevision: Long, edited: String?): Long {

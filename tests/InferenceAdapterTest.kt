@@ -481,11 +481,11 @@ class InferenceAdapterTest {
             val tokens = java.util.regex.Pattern.compile("\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|//[^\\n]*|/\\*[\\s\\S]*?\\*/").matcher(source)
             val stripped = StringBuffer()
             while (tokens.find()) tokens.appendReplacement(stripped, java.util.regex.Matcher.quoteReplacement(if (tokens.group().equals("\"config.json\"")) tokens.group() else " "))
-            tokens.appendTail(stripped); val code = stripped.toString(); val start = "override open fun transcribe("; val end = "return result.display"
+            tokens.appendTail(stripped); val code = stripped.toString(); val start = "private fun transcribeRequest("; val end = "return result.display"
             val begin = code.indexOf(start); val finish = code.indexOf(end, begin + 1)
             if (begin < 0 || finish < 0 || code.indexOf(start, begin + 1) >= 0) throw AssertionError(diagnostic)
             val body = code.substring(begin, finish)
-            val required = arrayOf("val targetInference = inference", "val source = RuntimeLogSource.IME", "val requestId = targetRequest.requestId", "val config = modelAccess.configPath(File(modelRepository!!.modelDir(), \"config.json\").absolutePath)", "val wavPath = targetRequest.inputWav!!.absolutePath", "val selectedLanguage = language", "val cache = modelAccess.cachePath(context.cacheDir()!!.absolutePath)", "val result = targetInference!!.transcribe(source, requestId, config, wavPath, selectedLanguage, cache)")
+            val required = arrayOf("val targetInference = inference", "val source = RuntimeLogSource.IME", "val requestId = targetRequest.requestId", "val config = modelAccess.configPath(File(modelRepository!!.modelDir(), \"config.json\").absolutePath)", "val wavPath = targetRequest.inputWav!!.absolutePath", "val selectedLanguage = language", "val cache = modelAccess.cachePath(context.cacheDir()!!.absolutePath)", "val result = targetInference!!.transcribeContext(source, requestId, config, wavPath, selectedLanguage, cache, hotwords)")
             var previous = -1
             for (part in required) {
                 val at = body.indexOf(part); if (at <= previous || body.indexOf(part, at + 1) >= 0) throw AssertionError(diagnostic)
@@ -498,7 +498,7 @@ class InferenceAdapterTest {
         private fun imeSavedInferenceFixtures(source: String) {
             checkImeSavedInference(source)
             val receiver = "val targetInference = inference"; val ime = "val source = RuntimeLogSource.IME"
-            val invoke = "val result = targetInference!!.transcribe(source, requestId, config, wavPath, selectedLanguage, cache)"
+            val invoke = "val result = targetInference!!.transcribeContext(source, requestId, config, wavPath, selectedLanguage, cache, hotwords)"
             val config = "val config = modelAccess.configPath(File(modelRepository!!.modelDir(), \"config.json\").absolutePath)"; val cache = "val cache = modelAccess.cachePath(context.cacheDir()!!.absolutePath)"
             val swapped = source.replace(config, "__ORDER_SWAP__").replace(cache, config).replace("__ORDER_SWAP__", cache)
             val cases = arrayOf(arrayOf("receiver removed", source.replace(receiver, "")), arrayOf("receiver replaced", source.replace(receiver, "val targetInference = other")), arrayOf("source removed", source.replace(ime, "")), arrayOf("source wrong", source.replace(ime, "val source = RuntimeLogSource.APP")), arrayOf("invoke removed", source.replace(invoke, "")), arrayOf("invoke comment", source.replace(invoke, "/* " + invoke + " */")), arrayOf("invoke string", source.replace(invoke, "val decoy = \"" + invoke + "\"")), arrayOf("early saved receiver", source.replace(receiver, receiver + "!!")), arrayOf("early receiver use", source.replace(ime, "targetInference!!\n        " + ime)), arrayOf("model cache swapped", swapped), arrayOf("selected config bypassed", source.replace(config, "val config = File(modelRepository!!.modelDir(), \"config.json\").absolutePath")), arrayOf("selected cache bypassed", source.replace(cache, "val cache = context.cacheDir()!!.absolutePath")))
@@ -508,6 +508,35 @@ class InferenceAdapterTest {
                 check(rejected, "same IME source checker rejects " + fixture[0])
             }
             checkImeSavedInference(source)
+        }
+        private fun requireAppInference(source: String) {
+            val anchor = "private fun runInference("
+            val start = source.indexOf(anchor)
+            val end = source.indexOf("private inner class StateImpl", start)
+            val diagnostic = "actual AsrOperation uses shared production adapter with request hotwords"
+            check(start >= 0 && end > start, diagnostic)
+            val block = source.substring(start, end)
+            val call = "val r = inference!!.transcribeContext(RuntimeLogSource.APP, ctx.requestId,"
+            val context = "options.hotwordContext())"
+            val report = "reports!!.writeSuccess(ctx, r, wav, seconds, language, source)"
+            val order = listOf(call, context, report).map { clause ->
+                val first = block.indexOf(clause)
+                check(first >= 0 && block.lastIndexOf(clause) == first, diagnostic)
+                first
+            }
+            check(order == order.sorted(), diagnostic)
+        }
+        private fun checkAppInference(source: String) {
+            requireAppInference(source)
+            val missing = source.replace("inference!!.transcribeContext(RuntimeLogSource.APP", "inference!!.transcribe(RuntimeLogSource.APP")
+            val dropped = source.replace("options.hotwordContext())", "\"\")")
+            for (fixture in listOf(missing, dropped)) {
+                var rejected = false
+                try { requireAppInference(fixture) } catch (failure: AssertionError) {
+                    rejected = failure.message == "actual AsrOperation uses shared production adapter with request hotwords"
+                }
+                check(rejected, "App source guard rejects legacy route or dropped context")
+            }
         }
         private fun sourceContracts() {
             for (valid in arrayOf("new InferenceAdapter(log,a,b,c)", "val shared = InferenceAdapter(log,a,b,c)")) {
@@ -530,7 +559,8 @@ class InferenceAdapterTest {
                 val javaSource = Paths.get(base.toString() + ".java"); val kotlinSource = Paths.get(base.toString() + ".kt")
                 check(Files.isRegularFile(javaSource) != Files.isRegularFile(kotlinSource), "unique actual caller source " + caller)
                 val kotlin = Files.isRegularFile(kotlinSource); val s = read(if (kotlin) kotlinSource else javaSource); checkNoAdapterConstruction(s)
-                if (kotlin && caller.equals("ImeBackend")) imeSavedInferenceFixtures(s) else check(s.contains(if (kotlin) "inference!!.transcribe(RuntimeLogSource." else "inference.transcribe(RuntimeLogSource."), "actual " + caller + " uses shared production adapter")
+                if (kotlin && caller.equals("ImeBackend")) imeSavedInferenceFixtures(s) else if (kotlin) checkAppInference(s)
+                else check(s.contains("inference.transcribe(RuntimeLogSource."), "actual " + caller + " uses shared production adapter")
                 check(s.contains(if (kotlin) "private val inference: InferenceAdapter?" else "this.inference = inference;") && !s.contains("MainActivity"), "graph-injected inference port " + caller)
                 check(!s.contains("NativeResponse.parse") && !s.contains("onTerminal") && !s.contains("new LoggingInferencePhaseListener"), "no duplicate caller orchestration " + caller)
             }
@@ -539,7 +569,8 @@ class InferenceAdapterTest {
             check(notifier.contains("GetMethodID(cls,\"onPhase\",\"(I)V\")") && notifier.contains("DeleteLocalRef(cls)"), "runtime method signature and class ref cleanup")
             check(!cpp.contains("VALUES") && !cpp.contains("onTerminal") && !cpp.contains("notifier.terminal"), "no reflection/early terminal")
             check(notifier.contains("onPhase=nullptr;"), "throwing callback disables future success sequence")
-            val request = cpp.substring(cpp.lastIndexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv* env"))
+            val start = cpp.indexOf("jbyteArray runTranscription(")
+            val request = cpp.substring(start, cpp.indexOf("extern \"C\" JNIEXPORT jbyteArray", start))
             check(!request.contains("engine->load()") && !request.contains("PHASE_MODEL_LOAD_STARTED"), "warm request must not reload or emit fake load")
             ordered(request, "notifier.phase(PHASE_INFERENCE_STARTED)", "LLM_ASR_RESPONSE(engine,", "ctx->status!=LlmStatus::NORMAL_FINISHED", "LLM_ASR_COMPLETE_REQUEST(engine)", "clearGpuEnvelope(*gpu_resident)", "resident->clearRequestState()", "notifier.phase(PHASE_INFERENCE_COMPLETED)", "bytes(env,result.str())")
             val prepare = cpp.substring(cpp.indexOf("double prepare(JNIEnv*"), cpp.indexOf("extern \"C\" JNIEXPORT jdouble"))
@@ -550,7 +581,7 @@ class InferenceAdapterTest {
             check(settings.contains("\\\"async\\\":false,\\\"sampler_type\\\":\\\"greedy\\\",\\\"max_new_tokens\\\":128,") && settings.contains("gpu?\"opencl\":\"cpu\"") && settings.contains("gpu?\"16\":\"2\"") && settings.contains("\\\"asr_language\\\":\\\""), "native fixed prepare settings/max tokens/CPU preserved")
             check(cpp.contains("(lang==\"auto\"?std::string(\"\"):lang)"), "auto explicitly empty per request")
             check(request.contains("gpu?gpu_resident->prompt:\"<audio>\"+a+\"</audio>\"") && request.contains("double load=0") && request.contains("<<generated<<\"\\n\"<<text"), "warm zero-load input and result protocol unchanged")
-            check(cpp.indexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv*,") < cpp.indexOf("Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribe(JNIEnv*"), "forward declaration before wrapper")
+            check(cpp.contains("return runTranscription(env,config,wav,language,cache,nullptr,listener);") && cpp.contains("return runTranscription(env,config,wav,language,cache,hotwordContext,listener);"), "legacy and contextual wrappers share the warm request boundary")
             for (phase in InferencePhase.values()) check(cpp.contains("PHASE_" + phase.name + "=" + phase.code), "explicit ABI matches " + phase)
         }
         private fun ordered(source: String, vararg parts: String) { var at = -1; for (part in parts) { val next = source.indexOf(part, at + 1); check(next > at, "native boundary order " + part); at = next } }

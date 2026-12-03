@@ -80,6 +80,8 @@ class AsrImeService : InputMethodService() {
     private var replaceDraftFor: ImeSession? = null
     private var replaceDraftRevision = -1L
     private var draftAdmissionGeneration = 0L
+    private var organizedFor: ImeSession? = null
+    private var organizedRevision = -1L
     private val historyMain = Handler(Looper.getMainLooper())
     private var visible = false
     private var alive = false
@@ -230,6 +232,7 @@ class AsrImeService : InputMethodService() {
     private fun invalidate() {
         editorIdentity++
         recovery = null
+        organizedFor = null
         panelWindow?.cancelGesture()
         closeHistory()
         rerecordFor = null
@@ -336,15 +339,18 @@ class AsrImeService : InputMethodService() {
     private fun commitPreview() {
         if (Looper.myLooper() != Looper.getMainLooper()) return
         rerecordFor = null
-        if (historyOpen) return
-        if (!eligible() || !isInputViewShown || liveRecordingGate?.allowed() == false) {
-            invalidate(); render(); return
-        }
+        if (historyOpen || organizedFor != null) return
+        val generation = inputViewGeneration
+        val expected = session
         val info = currentInputEditorInfo
-        val connection = currentInputConnection
-        controller!!.commit(session, key(info), info!!.inputType, info.imeOptions,
+        val connection = localEditorConnection()
+        fun sameEditor() = session === expected && currentInputEditorInfo === info &&
+            voiceViewCurrent(generation) && eligible() && liveRecordingGate?.allowed() != false
+        fun mayWrite() = sameEditor() && localEditorConnection() === connection && sameEditor() && !deviceLocked()
+        if (info == null || !mayWrite()) { invalidate(); render(); return }
+        controller!!.commit(expected, key(info), info.inputType, info.imeOptions,
             if (connection == null) null else ImeController.Commit { text ->
-                if (liveRecordingGate?.allowed() == false) false else connection.commitText(text, 1)
+                mayWrite() && connection.commitText(text, 1)
             })
         if (session?.preview()?.isEmpty() == true) liveRecordingGate = null
         render()
@@ -403,18 +409,22 @@ class AsrImeService : InputMethodService() {
         val generation = inputViewGeneration
         val expected = session
         val revision = expected?.revision()
+        if (organizedFor !== expected || revision != organizedRevision ||
+            !editAllowed(expected, organizedRevision, generation) || expected?.organized() == null) organizedFor = null
+        val draft = organizedFor?.organized()
         val floating = panelWindow?.floating() == true
         val record = recordKey(primary, canRecover, canStart, allowed, confirmRerecord, state, presentation?.hasPreview == true, generation)
-        val commit = ImeKey("输入预览文本", ImeIcon.CHECK, "输入", !poisoned && allowed && !busy && presentation?.hasPreview == true) {
+        val commit = ImeKey("输入预览文本", ImeIcon.CHECK, "输入", !poisoned && allowed && !busy && draft == null && presentation?.hasPreview == true) {
             if (voiceViewCurrent(generation) && session === expected && expected?.revision() == revision) commitPreview()
         }
         val enter = ImeKey("插入换行", ImeIcon.ENTER, "回车", try { enterAllowed(generation, expected) } catch (ignored: RuntimeException) { false }) {
             insertNewline(generation, expected)
         }
         val identity = editorIdentity
-        val voice = ImeVoiceUi(voiceTools(floating, generation), status,
+        val voice = ImeVoiceUi(voiceTools(floating, generation),
+            if (draft == null) status else "整理稿预览 · 采用后仍需手动输入；原识别历史保留。",
             observation?.let { "语音观察 · ${it.label}（仅诊断）" },
-            if (allowed) expected!!.preview() else "", editingKeys(), language,
+            if (allowed) draft ?: expected!!.preview() else "", editingKeys(), language,
             { selected -> if (identity == editorIdentity && voiceViewCurrent(generation) && controller?.busy() != true && selected in 0..2) { language = selected; render() } },
             !busy, listOf(record, commit, enter), identity)
         ui.publish(voice, historyUi(generation), floating)
@@ -467,7 +477,27 @@ class AsrImeService : InputMethodService() {
         val edit = ImeKey("编辑当前语音预览，打开本地文字编辑界面", ImeIcon.CHECK, "编辑", allowed && expected?.preview()?.isNotEmpty() == true) {
             if (admitted() && expected!!.preview().isNotEmpty()) launchEditor(null, expected.preview())
         }
-        if (!allowed || !pending) return listOf(edit)
+        val candidate = if (allowed) expected?.organized() else null
+        if (candidate != null && organizedFor === expected) return listOf(
+            ImeKey("退出整理稿预览，保留原文", ImeIcon.CROSS, "保留原文") {
+                if (admitted()) { organizedFor = null; render() }
+            },
+            ImeKey("采用整理稿到预览，不会输入宿主", ImeIcon.CHECK, "采用整理稿") {
+                if (admitted() && organizedFor === expected && expected?.organized() == candidate) {
+                    organizedFor = null
+                    controller?.editPreview(expected, revision, candidate)
+                    render()
+                }
+            }
+        )
+        val organized = candidate?.let {
+            ImeKey("查看本次转写的整理稿", ImeIcon.CHECK, "整理稿") {
+                if (admitted() && expected?.organized() == candidate) {
+                    organizedFor = expected; organizedRevision = revision; render()
+                }
+            }
+        }
+        if (!allowed || !pending) return listOfNotNull(edit, organized)
         val load = ImeKey("将编辑草稿载入当前预览，之后仍需单独输入", ImeIcon.CHECK, if (replacing) "确认替换预览" else "载入草稿") {
             if (admitted() && drafts.pending()) {
                 if (expected!!.preview().isNotEmpty() && !replacing) {
@@ -484,7 +514,7 @@ class AsrImeService : InputMethodService() {
         val discard = ImeKey("丢弃尚未接纳的编辑草稿", ImeIcon.CROSS, "丢弃草稿") {
             if (admitted()) { drafts.clear(); replaceDraftFor = null; render() }
         }
-        return listOf(edit, load, discard)
+        return listOfNotNull(edit, organized, load, discard)
     }
     private fun launchEditor(original: ImeHistory?, text: String) {
         val store = graph?.imeHistory()

@@ -15,28 +15,56 @@ using MNN::Transformer::Llm;using MNN::Transformer::LlmStatus;
 static int creates,loads,releases,responses,cleanups;
 static bool loadBad,responseBad,cleanupBad,cleanupThrow,allocateBad,copyBad,utfBad,pending,callbackBad;
 static bool gpuMode,completionBad,terminalBad,primaryBad,processorBad;
-static int nonterminalCalls,terminalCalls;
+static bool contextStringsBad, omitAudio, badAudioStatus;
+static int nonterminalCalls,terminalCalls,contextReads,contextReleases,contextTokenizations;
+static const char* JNI_STRING_FAILURE="synthetic JNI string copy failed";
+static std::string exceptionMessage, expectedPrompt, expectedWav, lastLegacyPrompt;
+static const std::vector<int> SYNTHETIC_ASR_IDS{11,151669,151676,151676,151670,12};
 static std::vector<int> phases;
 static std::string reentry;
 static int reentryPhase;
 static bool nestedRan,nestedRejected,nestedPreserved;
-static jstring argConfig,argWav,argLanguage,argCache;
+static jstring argConfig,argWav,argLanguage,argCache,argContext;
 static std::thread otherThread;
 static std::atomic<bool> otherFinished{false};
 static std::map<jstring,std::string> strings;
+static std::map<jstring,std::vector<jchar>> strings16;
 static std::map<jbyteArray,std::vector<jbyte>> arrays;
+static void require(bool,const char*);
+static void controlResponse(Llm*,const std::string&,std::ostream*);
 struct ControlledEngine final : Llm {
  ControlledEngine():Llm(makeConfig()){}
  static std::shared_ptr<MNN::Transformer::LlmConfig> makeConfig(){auto c=std::make_shared<MNN::Transformer::LlmConfig>();c->config_=ujson::json::parse("{}");return c;}
  ~ControlledEngine() override{++releases;}
  bool load()override{++loads;if(loadBad)return false;const_cast<MNN::Transformer::LlmContext*>(getContext())->status=LlmStatus::RUNNING;return true;}
- void response(const std::vector<int>&,std::ostream*,const char*,int)override{}
+ std::vector<int> tokenizer_encode(const MNN::Transformer::MultimodalPrompt& request)override {
+  ++contextTokenizations;
+  require(MNN::Express::ExecutorScope::Current()==getExecutor(),"CONTEXT_TOKENIZER_SCOPE");
+  require(request.prompt_template==expectedPrompt,"CONTEXT_EXACT_OFFICIAL_FRAMING");
+  require(request.images.empty()&&request.videos.empty()&&request.audios.size()==1,"CONTEXT_ONE_TYPED_AUDIO_PART");
+  const auto& audio=request.audios.at("asr-wav");
+  require(audio.file_path==expectedWav&&audio.waveform.get()==nullptr,"CONTEXT_LITERAL_PATH_NOT_MARKUP");
+  if(badAudioStatus)const_cast<MNN::Transformer::LlmContext*>(getContext())->status=LlmStatus::INTERNAL_ERROR;
+  return omitAudio?std::vector<int>{11,12}:SYNTHETIC_ASR_IDS;
+ }
+ void response(const std::vector<int>& ids,std::ostream* out,const char* end,int max)override {
+  require(ids==SYNTHETIC_ASR_IDS&&!end&&max==-1,"CONTEXT_UNCHANGED_RESPONSE_DEFAULTS");
+  controlResponse(this,"",out);
+ }
  // string overload is nonvirtual but calls tokenizer then vector overload;
  // bridge test uses a deliberately narrow response port below, not fake headers.
- bool clearRequestState()override{++cleanups;if(cleanupThrow)throw std::runtime_error("controlled cleanup throw");const_cast<MNN::Transformer::LlmContext*>(getContext())->os=nullptr;return !cleanupBad;}
+ bool clearRequestState()override{
+  ++cleanups;
+  if(cleanupThrow)throw std::runtime_error("controlled cleanup throw");
+  auto* context=const_cast<MNN::Transformer::LlmContext*>(getContext());
+  context->os=nullptr;
+  if(cleanupBad)return false;
+  context->status=LlmStatus::RUNNING; // Production success restores readiness.
+  return true;
+ }
 };
 static Llm* controlCreate(const std::string&){++creates;return new ControlledEngine;}
-static void controlResponse(Llm* l,const std::string&,std::ostream* out){++responses;auto*c=const_cast<MNN::Transformer::LlmContext*>(l->getContext());c->os=out;c->status=responseBad?LlmStatus::INTERNAL_ERROR:LlmStatus::NORMAL_FINISHED;c->gen_seq_len=2;*out<<"public";}
+static void controlResponse(Llm* l,const std::string& legacyPrompt,std::ostream* out){if(!legacyPrompt.empty()&&!expectedPrompt.empty())require(false,"CONTEXT_ROUTED_TO_LEGACY_TEMPLATE");lastLegacyPrompt=legacyPrompt;++responses;auto*c=const_cast<MNN::Transformer::LlmContext*>(l->getContext());c->os=out;c->status=responseBad?LlmStatus::INTERNAL_ERROR:LlmStatus::NORMAL_FINISHED;c->gen_seq_len=2;*out<<"public";}
 #define LLM_ASR_ENGINE_FACTORY controlCreate
 #define LLM_ASR_RESPONSE controlResponse
 // Real Llm ABI, controlled loader/queues: this does NOT certify a GPU driver.
@@ -53,11 +81,18 @@ static bool controlTerminal(Llm* l){++terminalCalls;if(terminalBad)return false;
 #endif
 #include LLM_ASR_BRIDGE_SOURCE
 static jboolean JNICALL exceptionCheck(JNIEnv*){return pending?JNI_TRUE:JNI_FALSE;}
-static void JNICALL exceptionClear(JNIEnv*){pending=false;}
+static void JNICALL exceptionClear(JNIEnv*){pending=false;exceptionMessage.clear();}
+static jsize JNICALL stringLength(JNIEnv*,jstring s){return static_cast<jsize>(strings16.at(s).size());}
+static const jchar* JNICALL chars16(JNIEnv*,jstring s,jboolean*){
+ ++contextReads;
+ if(contextStringsBad){pending=true;exceptionMessage=JNI_STRING_FAILURE;return nullptr;}
+ return strings16.at(s).data();
+}
+static void JNICALL releaseChars16(JNIEnv*,jstring,const jchar*){++contextReleases;}
 static const char* JNICALL chars(JNIEnv*,jstring s,jboolean*){if(utfBad){pending=true;return nullptr;}return strings.at(s).c_str();}
 static void JNICALL releaseChars(JNIEnv*,jstring,const char*){}
 static jclass JNICALL findClass(JNIEnv*,const char*){return reinterpret_cast<jclass>(uintptr_t(8));}
-static jint JNICALL throwNew(JNIEnv*,jclass,const char*){pending=true;return 0;}
+static jint JNICALL throwNew(JNIEnv*,jclass,const char* message){pending=true;exceptionMessage=message;return 0;}
 static jclass JNICALL getClass(JNIEnv*,jobject){return reinterpret_cast<jclass>(uintptr_t(8));}
 static jmethodID JNICALL getMethod(JNIEnv*,jclass,const char*,const char*){return reinterpret_cast<jmethodID>(uintptr_t(9));}
 static void JNICALL callVoid(JNIEnv* env,jobject,jmethodID,va_list args){
@@ -69,6 +104,7 @@ static void JNICALL callVoid(JNIEnv* env,jobject,jmethodID,va_list args){
   }
   if(reentry=="release")Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(env,nullptr);
   else if(reentry=="prepare")Java_org_llmasr_minimal_asr_JniNativeTranscription_prepareNative(env,nullptr,argConfig,argCache,nullptr);
+  else if(reentry=="context")Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithContext(env,nullptr,argConfig,argWav,argLanguage,argCache,argContext,nullptr);
   else Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(env,nullptr,argConfig,argWav,argLanguage,argCache,nullptr);
   nestedRejected=pending;nestedPreserved=resident.get()==before;
  }
@@ -131,9 +167,121 @@ static void liveProbe(JNIEnv* env,jstring c,jstring w,jstring lang,jstring cache
   close(next);require(!pending&&!live_silero&&quarantined_graph==graph&&graph->scope&&MNN::Express::ExecutorScope::Current()==scope&&releases==0&&terminalCalls==0,"CLOSE_CPU_AFTER_QUARANTINE");
  }else{close(next);require(!pending&&retained(),"CPU_CLOSE");}
 }
+void contextProbe(JNIEnv* env, jobject listener, const std::string& scenario) {
+ auto input=argContext;
+ auto& text=strings16.at(input);
+ auto& path=strings16.at(argWav);
+ auto& lang=strings.at(argLanguage);
+ auto call=[&](jstring context){
+  return Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithContext(
+   env,nullptr,argConfig,argWav,argLanguage,argCache,context,listener);
+ };
+ auto prepare=[&](){
+  return Java_org_llmasr_minimal_asr_JniNativeTranscription_prepareBackendNative(
+   env,nullptr,argConfig,argCache,gpuMode?1:0,nullptr);
+ };
+ auto release=[&](){Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(env,nullptr);};
+ auto current=[&](){return gpuMode?(gpu_resident?gpu_resident->engine:nullptr):resident.get();};
+ auto seed=[&](){
+  text={'S','y','n','t','h',' ','{','{','x','}','}',' ','"','\\',' ',0x4e2d,0xd840,0xdc00};
+  path={'/',0xd840,0xdc00,'/','<','a','u','d','i','o','>','.','w','a','v'};
+  expectedWav=u8"/\U00020000/<audio>.wav";
+  lang="Chinese";
+  expectedPrompt=u8"<|im_start|>system\nSynth {{x}} \"\\ 中\U00020000<|im_end|>\n"
+   "<|im_start|>user\n<audio>asr-wav</audio><|im_end|>\n<|im_start|>assistant\nlanguage Chinese<asr_text>";
+ };
+ auto checkResult=[&](jbyteArray result){
+  require(result&&!pending,"CONTEXT_RESULT_REQUIRED");
+  const std::string response(arrays.at(result).begin(),arrays.at(result).end());
+  require(response.substr(response.find('\n')+1)=="public","CONTEXT_MUST_NOT_SUBSTITUTE_OUTPUT");
+ };
+ auto checkFailure=[&](bool shouldEvict){
+  require(!call(input)&&pending,"CONTEXT_FAILURE_MUST_REJECT");
+  require(exceptionMessage=="Native inference failed; select CPU or prepare again","CONTEXT_ERROR_MUST_NOT_CONTAIN_INPUT");
+  require((current()==nullptr)==shouldEvict,"CONTEXT_FAILURE_RESIDENCY");
+  exceptionClear(env);
+ };
+ require(prepare()>=0&&!pending,"CONTEXT_PREPARE");
+ auto* owner=current();
+ seed();
+ if(scenario=="context"||scenario=="gpu-context"){
+  if(!gpuMode){reentry="context";reentryPhase=3;}
+  checkResult(call(input));
+  require(gpuMode||(nestedRejected&&nestedPreserved),"CONTEXT_REENTRY_MUST_REJECT_WITHOUT_EVICTION");
+  require(current()==owner&&contextTokenizations==1&&cleanups==1&&contextReads==2&&contextReleases==2,
+          "CONTEXT_FIRST_OWNER_PHASE_AND_UTF16_RELEASE");
+  if(gpuMode)require(gpu_resident->prompt.empty()&&gpu_resident->wav.empty()&&gpu_resident->raw.str().empty(),
+                     "CONTEXT_GPU_ENVELOPE_MUST_CLEAR");
+  auto report=Java_org_llmasr_minimal_asr_JniNativeTranscription_executionReportNative(env,nullptr);
+  require(report&&!pending&&std::string(arrays[report].begin(),arrays[report].end())==(gpuMode?GPU_REPORT:CPU_REPORT),
+          "CONTEXT_REPORT_MUST_NOT_CONTAIN_INPUT");
+  text={'B'};lang="English";
+  expectedPrompt="<|im_start|>system\nB<|im_end|>\n<|im_start|>user\n<audio>asr-wav</audio><|im_end|>\n"
+   "<|im_start|>assistant\nlanguage English<asr_text>";
+  checkResult(call(input));
+  lang="auto";expectedPrompt.erase(expectedPrompt.find("language English"));
+  checkResult(call(input));
+  require(contextTokenizations==3&&cleanups==3&&current()==owner,"CONTEXT_CONSECUTIVE_REQUESTS_ISOLATE");
+  expectedPrompt.clear();text.clear();
+  checkResult(call(input));
+  checkResult(Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribe(env,nullptr,argConfig,argWav,argLanguage,argCache));
+  require(contextReads==6&&contextReleases==6&&contextTokenizations==3&&cleanups==5&&current()==owner&&
+          lastLegacyPrompt=="<audio>wav</audio>","CONTEXT_EMPTY_AND_LEGACY_MATCH");
+  // The nested JNI exception disables only that invocation's notifier.
+  const auto expectedPhases=gpuMode?std::vector<int>{3,4,3,4,3,4,3,4}:std::vector<int>{3,3,4,3,4,3,4};
+  require(phases==expectedPhases,"CONTEXT_PHASE_ORDER");
+ }else if(scenario=="context-reject"){
+  for(const auto& invalid : std::vector<std::vector<jchar>>{
+   {'<','|','i','m','_','s','t','a','r','t','|','>'},{'<','a','u','d','i','o','>'},{'>'},
+   {0},{'\n'},{0x85},{0x202e},{0x2028},{0x2029},{0xdb40,0xdc20},{0xd840},{0xdc00},{0xd840,'x'},
+   std::vector<jchar>(1025,'a'),std::vector<jchar>(342,0x4e2d)}){
+   text=invalid;
+   checkFailure(true);
+   require(phases.empty()&&responses==0&&contextTokenizations==0&&contextReads==contextReleases,
+           "CONTEXT_MALFORMED_REJECTS_BEFORE_WORK_WITH_RELEASE");
+   require(prepare()>=0&&!pending&&current(),"CONTEXT_REPREPARE_AFTER_INPUT_REJECTION");
+  }
+  require(!call(nullptr)&&pending&&exceptionMessage=="Missing hotword context","CONTEXT_NULL_IS_NOT_EMPTY");
+  exceptionClear(env);
+  seed();contextStringsBad=true;
+  require(!call(input)&&pending&&exceptionMessage==JNI_STRING_FAILURE&&current()==nullptr&&
+          contextReads-contextReleases==1,"CONTEXT_JNI_PENDING_PRESERVED_AND_NOT_RELEASED");
+  exceptionClear(env);contextStringsBad=false;
+  require(prepare()>=0&&!pending,"CONTEXT_REPREPARE_AFTER_JNI_ERROR");
+  text.assign(341,0x4e2d);text.push_back('Z');
+  std::string words;
+  for(int i=0;i<341;++i)words+=u8"中";
+  words+='Z';expectedPrompt.replace(expectedPrompt.find('\n')+1,expectedPrompt.find("<|im_end|>")-expectedPrompt.find('\n')-1,words);
+  checkResult(call(input));
+  require(contextTokenizations==1&&responses==1,"CONTEXT_EXACT_1024_UTF8_BYTES");
+ }else if(scenario=="context-audio-failure"){
+  omitAudio=true;
+  checkFailure(true);
+  require(responses==0&&contextTokenizations==1&&phases==std::vector<int>({3}),"CONTEXT_CANNOT_GENERATE_WITHOUT_AUDIO");
+  omitAudio=false;badAudioStatus=true;
+  require(prepare()>=0&&!pending,"CONTEXT_REPREPARE_AFTER_EMPTY_AUDIO");
+  checkFailure(true);
+  require(responses==0&&contextTokenizations==2,"CONTEXT_REFUSES_TOKENIZER_ERROR_STATUS");
+  badAudioStatus=false;
+  require(prepare()>=0&&!pending,"CONTEXT_REPREPARE_AFTER_AUDIO_STATUS");
+  text.clear();expectedPrompt.clear();
+  checkResult(call(input));
+  require(lastLegacyPrompt=="<audio>wav</audio>","CONTEXT_FAILED_REQUEST_MUST_NOT_LEAK_TO_EMPTY");
+ }else{
+  completionBad=true;
+  require(!call(input)&&pending&&engine_poisoned&&exceptionMessage==POISON_FAILURE&&current()==nullptr&&
+          quarantined_graph&&quarantined_graph->engine==owner&&!quarantined_graph->prompt.empty()&&releases==0,
+          "CONTEXT_GPU_UNCONFIRMED_QUARANTINES_EXISTING_ENVELOPE");
+  exceptionClear(env);
+  require(!call(input)&&pending&&contextTokenizations==1&&!last_report,"CONTEXT_GPU_POISON_REJECTS_REPEAT");
+  return;
+ }
+ release();
+ require(!pending&&current()==nullptr&&!last_report,"CONTEXT_RELEASE");
+}
 int main(int argc,char**argv){try{
  require(argc==2,"ARGS");std::string scenario=argv[1];
- JNINativeInterface_ table{};table.ExceptionCheck=exceptionCheck;table.ExceptionClear=exceptionClear;table.GetStringUTFChars=chars;table.ReleaseStringUTFChars=releaseChars;table.FindClass=findClass;table.ThrowNew=throwNew;table.GetObjectClass=getClass;table.GetMethodID=getMethod;table.CallVoidMethodV=callVoid;table.DeleteLocalRef=deleteRef;table.NewByteArray=newBytes;table.SetByteArrayRegion=putBytes;table.GetArrayLength=arrayLength;table.GetByteArrayRegion=getBytes;table.GetShortArrayRegion=getShorts;JNIEnv env{&table};
+ JNINativeInterface_ table{};table.ExceptionCheck=exceptionCheck;table.ExceptionClear=exceptionClear;table.GetStringUTFChars=chars;table.ReleaseStringUTFChars=releaseChars;table.GetStringLength=stringLength;table.GetStringChars=chars16;table.ReleaseStringChars=releaseChars16;table.FindClass=findClass;table.ThrowNew=throwNew;table.GetObjectClass=getClass;table.GetMethodID=getMethod;table.CallVoidMethodV=callVoid;table.DeleteLocalRef=deleteRef;table.NewByteArray=newBytes;table.SetByteArrayRegion=putBytes;table.GetArrayLength=arrayLength;table.GetByteArrayRegion=getBytes;table.GetShortArrayRegion=getShorts;JNIEnv env{&table};
  char directoryTemplate[]="/tmp/llm-asr-bridge-XXXXXX";
  char* directory=::mkdtemp(directoryTemplate);require(directory,"SYNTHETIC_GRAPH_DIRECTORY");
  const std::string graphDirectory(directory);
@@ -147,6 +295,11 @@ int main(int argc,char**argv){try{
  if(scenario.find("reentry-")==0){reentryPhase=scenario[8]-'0';reentry=scenario.substr(10);}
  if(scenario=="thread-serial"){reentry="thread";reentryPhase=3;}
  gpuMode=scenario.find("gpu-")==0;
+ if(scenario.find("context")==0||scenario.find("gpu-context")==0){
+  argContext=reinterpret_cast<jstring>(uintptr_t(24));strings16[argContext]={};strings16[argWav]={};
+  contextProbe(&env,listener,scenario);
+  std::cout<<"PASS actual JNI bridge controlled "<<scenario<<std::endl;return 0;
+ }
  auto prepare=[&](){return gpuMode?Java_org_llmasr_minimal_asr_JniNativeTranscription_prepareBackendNative(&env,nullptr,c,cache,1,listener):Java_org_llmasr_minimal_asr_JniNativeTranscription_prepareNative(&env,nullptr,c,cache,listener);};
  auto request=[&](){return Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(&env,nullptr,c,w,lang,cache,listener);};
  if(gpuMode){

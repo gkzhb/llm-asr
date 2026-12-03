@@ -29,7 +29,7 @@ PACKAGE_MAP = {
     'FileSafety': 'model',
     'NativeResponse': 'asr', 'NativeTranscription': 'asr', 'JniNativeTranscription': 'asr',
     'InferenceAdapter': 'asr', 'InferencePhase': 'asr', 'InferencePhaseListener': 'asr',
-    'LoggingInferencePhaseListener': 'asr',
+    'LoggingInferencePhaseListener': 'asr', 'TranscriptOptions': 'asr',
     'AppState': 'transcription', 'ResultState': 'transcription',
     'TextExportController': 'transcription', 'TextExportPage': 'transcription',
     'AsrOperation': 'transcription', 'AppRequestPolicy': 'transcription', 'LiveRecording': 'transcription',
@@ -144,8 +144,8 @@ ASSEMBLY = [
     ('new InferenceAdapter(logStore, access::requireResidentReady,', 'InferenceAdapter(logStore, access::requireResidentReady,'),
     ('null, bridge, new InferenceAdapter.Session()', 'null, checkedBridge, object : InferenceAdapter.Session'),
     ('inference, new AppReportWriter(opCtx)', 'inference, AppReportWriter(opCtx)'),
-    ('logStore, logWorker, inference)', 'logStore, logWorker, imeBackend, liveSession)'),
-    ('new ImeBackend(context, modelRepository, inference, modelAccess)', 'ImeBackend(opCtx, repository, inference, access, liveSession)'),
+    ('logStore, logWorker, inference)', 'logStore, logWorker, imeBackend, liveSession, transcriptSettings)'),
+    ('new ImeBackend(context, modelRepository, inference, modelAccess)', 'ImeBackend(opCtx, repository, inference, access, liveSession, transcriptOptions)'),
 ]
 def check_assembly(source, kotlin):
     require_adapter_contract(adapter_constructions(source) == 1, 'graph must construct exactly one inference adapter')
@@ -179,9 +179,9 @@ require_architecture('if (listener == null) return transcribe(config, wav, langu
 require_architecture('return transcribeWithListener(config, wav, language, cache, listener);' in jni, 'architecture contract assertion')
 operation = path_of('AsrOperation').read_text()
 operation_kotlin = path_of('AsrOperation').suffix == '.kt'
-require_architecture(operation.count('class AsrOperation(' if operation_kotlin else 'public AsrOperation(') == 1, 'architecture contract assertion')
+require_architecture(operation.count('class AsrOperation @JvmOverloads constructor(' if operation_kotlin else 'public AsrOperation(') == 1, 'architecture contract assertion')
 require_architecture(('AppRequestPolicy(reports, StateImpl())' if operation_kotlin else 'new AppRequestPolicy(reports, new StateImpl())') in operation, 'architecture contract assertion')
-ordered_parts = (['reports!!.writeSuccess(ctx, r, wav, seconds, language, source)', 'ctx.inferenceReported = true', 'appState.setLastText(r.display)']
+ordered_parts = (['reports!!.writeSuccess(ctx, r, wav, seconds, language, source)', 'ctx.inferenceReported = true', 'appState.setLastText(r.display, options)']
                  if operation_kotlin else ['reports.writeSuccess(ctx, r, wav, seconds, language, source);', 'ctx.inferenceReported = true;', 'appState.setLastText(r.display);'])
 def check_report_order(text):
     # The App live branch has its own count-only terminal report, not the whole-WAV result.

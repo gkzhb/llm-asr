@@ -68,6 +68,8 @@ class AppScreen @JvmOverloads constructor(activity: Activity, private val dialog
         data class ChooseOne(val values: List<Choice>) : PageItem
         data class BoolSetting(val choice: AppGraph.RecordingChoice, val state: AppGraph.RecordingChoiceState,
             val enabled: Boolean, val change: java.util.function.Consumer<Boolean>, val retry: Runnable) : PageItem
+        data class LocalToggle(val label: String, val checked: Boolean, val enabled: Boolean,
+            val change: java.util.function.Consumer<Boolean>) : PageItem
         data class PlatformEditor(val view: EditText, val ready: Runnable) : PageItem
         data class ScrollEnd(val label: String) : PageItem
     }
@@ -90,6 +92,9 @@ class AppScreen @JvmOverloads constructor(activity: Activity, private val dialog
         fun setting(choice: AppGraph.RecordingChoice, state: AppGraph.RecordingChoiceState, enabled: Boolean,
             change: java.util.function.Consumer<Boolean>, retry: Runnable) {
             content += PageItem.BoolSetting(choice, state, enabled, change, retry)
+        }
+        fun localToggle(label: String, checked: Boolean, enabled: Boolean, change: java.util.function.Consumer<Boolean>) {
+            content += PageItem.LocalToggle(label, checked, enabled, change)
         }
         // Only editor contents that rely on the platform InputConnection use View interop.
         fun editor(view: EditText, ready: Runnable) { content += PageItem.PlatformEditor(view, ready) }
@@ -130,6 +135,7 @@ class AppScreen @JvmOverloads constructor(activity: Activity, private val dialog
         is PageItem.Disclosure -> item.label
         is PageItem.Action -> item.label
         is PageItem.BoolSetting -> item.choice
+        is PageItem.LocalToggle -> item.label
         is PageItem.PlatformEditor -> item.view
         else -> item.javaClass
     }
@@ -159,6 +165,7 @@ class AppScreen @JvmOverloads constructor(activity: Activity, private val dialog
                 }
             }
             is PageItem.BoolSetting -> RecordingSetting(item)
+            is PageItem.LocalToggle -> ToggleRow(item.label, item.checked, item.enabled, item.change::accept)
             is PageItem.PlatformEditor -> {
                 val foreground = MaterialTheme.colorScheme.onSurface.toArgb()
                 Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
@@ -194,15 +201,19 @@ class AppScreen @JvmOverloads constructor(activity: Activity, private val dialog
     }
 
     @Composable
+    private fun ToggleRow(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(checked, enabled, Role.Switch, onValueChange = change),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(label, Modifier.weight(1f))
+            Switch(checked, onCheckedChange = null, enabled = enabled)
+        }
+    }
+
+    @Composable
     private fun RecordingSetting(item: PageItem.BoolSetting) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .toggleable(item.state.effective, item.enabled, Role.Switch) { item.change.accept(it) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(item.choice.label, Modifier.weight(1f))
-                Switch(item.state.effective, onCheckedChange = null, enabled = item.enabled)
-            }
+            ToggleRow(item.choice.label, item.state.effective, item.enabled, item.change::accept)
             Text(item.state.message, style = MaterialTheme.typography.bodySmall)
             item.state.retry?.let { target ->
                 PageAction("重试${item.choice.action(target)}", item.enabled, false, item.retry::run)

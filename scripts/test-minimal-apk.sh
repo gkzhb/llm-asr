@@ -27,7 +27,7 @@ host_classes=(
   model.FileSafety
   model.ModelEntry model.ModelManifest model.ModelReports model.ModelSource model.ModelRepository
   model.FixedModelPackage model.ModelPackagePolicy model.ModelDeployment model.ModelCatalog model.ModelZipArchive model.ModelZipSource
-  asr.NativeResponse
+  asr.NativeResponse asr.TranscriptOptions
   transcription.ResultFiles
   audio.RecordingControl audio.WaveInput audio.AsrText audio.PcmWave
   ime.ImeFieldPolicy ime.ImeSession ime.ImeController ime.ImeCapture ime.ImeHistory ime.ImeHistoryStore ime.ImePanelGeometry

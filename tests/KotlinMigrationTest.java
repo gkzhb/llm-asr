@@ -418,8 +418,13 @@ public final class KotlinMigrationTest {
         inferenceSam(org.llmasr.minimal.asr.NativeTranscription.class, "invokeWithListener", byte[].class,
             new Class<?>[]{java.io.IOException.class}, String.class, String.class, String.class, String.class,
             org.llmasr.minimal.asr.InferencePhaseListener.class);
-        require(org.llmasr.minimal.asr.NativeTranscription.class.getDeclaredMethods().length == 1,
-            "NativeTranscription abstract-only declaration inventory");
+        Class<?> bridge = org.llmasr.minimal.asr.NativeTranscription.class;
+        java.lang.reflect.Method withContext = bridge.getDeclaredMethod("invokeWithContext",
+            String.class, String.class, String.class, String.class, String.class,
+            org.llmasr.minimal.asr.InferencePhaseListener.class);
+        require(bridge.getDeclaredMethods().length == 2 && withContext.isDefault() && withContext.getReturnType() == byte[].class
+            && Arrays.equals(withContext.getExceptionTypes(), new Class<?>[]{IOException.class}),
+            "NativeTranscription retains one abstract method and one checked Java-compatible default");
         final Object[][] captured = new Object[1][];
         final byte[][] output = new byte[1][];
         org.llmasr.minimal.asr.NativeTranscription lambda = (config, wav, language, cache, listener) -> {
@@ -445,6 +450,15 @@ public final class KotlinMigrationTest {
             try { port.invokeWithListener(null, null, null, null, null); }
             catch (java.io.IOException caught) { observed = caught; }
             require(observed == sentinel, "NativeTranscription Java checked IOException identity");
+            observed = null;
+            try { port.invokeWithContext(null, null, null, null, "", null); }
+            catch (IOException caught) { observed = caught; }
+            require(observed == sentinel, "empty context dispatches to original invocation without changing the exception");
+            observed = null;
+            try { port.invokeWithContext(null, null, null, null, "fixture-token", null); }
+            catch (IOException caught) { observed = caught; }
+            require(observed != null && observed != sentinel && !observed.getMessage().contains("fixture-token"),
+                "unsupported nonempty context fails before legacy invocation without echoing it");
         }
     }
     private static void nativeNullableArguments(org.llmasr.minimal.asr.NativeTranscription port,

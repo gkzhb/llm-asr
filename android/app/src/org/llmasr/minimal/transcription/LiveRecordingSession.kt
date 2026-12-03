@@ -21,8 +21,9 @@ class LiveRecordingSession(private val access: ModelAccess, private val inferenc
     interface ScoreStream : AutoCloseable { fun score(frame: ShortArray, count: Int): Float }
     fun interface Scorer { fun open(control: RecordingControl, config: String, cache: String, backend: InferenceBackend): ScoreStream }
 
-    fun run(ctx: RequestContext, source: RuntimeLogSource, language: String?, files: () -> File?,
-        paths: () -> Pair<String, String>, control: RecordingControl, eligible: () -> Boolean, events: LiveRecordingEvents) {
+    @JvmOverloads fun run(ctx: RequestContext, source: RuntimeLogSource, language: String?, files: () -> File?,
+        paths: () -> Pair<String, String>, control: RecordingControl, eligible: () -> Boolean, events: LiveRecordingEvents,
+        hotwords: String = "") {
         val work = LiveRecording(control, eligible)
         work.checkActive()
         val generation = access.requireLiveResidentReady()
@@ -34,7 +35,7 @@ class LiveRecordingSession(private val access: ModelAccess, private val inferenc
             withScorer(stream) {
                 val wav = File(files(), "input-" + ctx.requestId + ".wav")
                 ctx.inputWav = wav
-                transcribe(ctx, source, language, wav, control, work, stream, config, cache, generation, backend, events)
+                transcribe(ctx, source, language, wav, control, work, stream, config, cache, generation, backend, events, hotwords)
             }
         }
         events.complete(completed, work::claimSuccess)
@@ -56,7 +57,7 @@ class LiveRecordingSession(private val access: ModelAccess, private val inferenc
 
     private fun transcribe(ctx: RequestContext, source: RuntimeLogSource, language: String?, wav: File,
         control: RecordingControl, work: LiveRecording, stream: ScoreStream, config: String, cache: String,
-        generation: String, backend: InferenceBackend, events: LiveRecordingEvents): Int {
+        generation: String, backend: InferenceBackend, events: LiveRecordingEvents, hotwords: String): Int {
         var completed = 0
         // Experimental mechanics, not calibrated VAD thresholds or a quality claim.
         val policy = SpeechSegmenter.Policy(.65f, .35f, 2, 8, 512, 1024, 1600, 96000)
@@ -73,7 +74,7 @@ class LiveRecordingSession(private val access: ModelAccess, private val inferenc
             wav.writeBytes(pcm.finish())
             work.checkActive()
             work.checkCapture()
-            val response = inference!!.transcribe(source, ctx.requestId, config, wav.absolutePath, language, cache)
+            val response = inference!!.transcribeContext(source, ctx.requestId, config, wav.absolutePath, language, cache, hotwords)
             work.checkCapture()
             events.segment(LiveRecordingEvents.Segment(segment.ordinal, segment.voiceStart, segment.voiceEnd, response.display), work::publish)
             completed++

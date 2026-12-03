@@ -14,8 +14,10 @@ bool complete(OwnedGraph& graph) noexcept {
 #include "llm/llm.hpp"
 #include "model_graph_policy.h"
 #include "silero_observation.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -107,6 +109,96 @@ std::string utf(JNIEnv* env,jstring input) {
         ~Guard() { env->ReleaseStringUTFChars(input,chars); }
     } guard{env,input,chars};
     return std::string(chars); // no borrowed Java pointer survives this call
+}
+constexpr std::size_t MAX_CONTEXT_BYTES=1024; // App passes an ASCII-space-joined list.
+bool contextControl(uint32_t cp) {
+    if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f)) return true;
+    // Unicode 16 format controls (Cf), plus line/paragraph separators, including non-BMP.
+    constexpr uint32_t ranges[][2] = {
+        {0xad,0xad}, {0x600,0x605}, {0x61c,0x61c}, {0x6dd,0x6dd}, {0x70f,0x70f},
+        {0x890,0x891}, {0x8e2,0x8e2}, {0x180e,0x180e}, {0x200b,0x200f}, {0x2028,0x202e},
+        {0x2060,0x2064}, {0x2066,0x206f}, {0xfeff,0xfeff}, {0xfff9,0xfffb}, {0x110bd,0x110bd},
+        {0x110cd,0x110cd}, {0x13430,0x1343f}, {0x1bca0,0x1bca3}, {0x1d173,0x1d17a},
+        {0xe0001,0xe0001}, {0xe0020,0xe007f}
+    };
+    for (const auto& range : ranges) if (cp >= range[0] && cp <= range[1]) return true;
+    return false;
+}
+uint32_t readScalar(const jchar* chars, jsize size, jsize& i) {
+    const uint32_t first=chars[i++];
+    if (first < 0xd800 || first > 0xdfff) return first;
+    if (first >= 0xdc00 || i == size || chars[i] < 0xdc00 || chars[i] > 0xdfff)
+        throw std::runtime_error("Invalid UTF-16 request input");
+    return 0x10000 + ((first - 0xd800) << 10) + (chars[i++] - 0xdc00);
+}
+void appendUtf8(std::string& out, uint32_t cp) {
+    const auto add=[&](uint32_t byte) { out.push_back(static_cast<char>(byte)); };
+    if (cp < 0x80) { add(cp); return; }
+    if (cp < 0x800) add(0xc0 | (cp >> 6));
+    else if (cp < 0x10000) add(0xe0 | (cp >> 12));
+    else { add(0xf0 | (cp >> 18)); add(0x80 | ((cp >> 12) & 0x3f)); }
+    if (cp >= 0x800) add(0x80 | ((cp >> 6) & 0x3f));
+    add(0x80 | (cp & 0x3f));
+}
+std::string requestUtf8(JNIEnv* env, jstring input, bool context) {
+    if (!input) throw std::runtime_error("Missing native input");
+    const auto size=env->GetStringLength(input);
+    if (context && static_cast<std::size_t>(size) > MAX_CONTEXT_BYTES)
+        throw std::runtime_error("Invalid hotword context");
+    if (size == 0) return {};
+    const auto* chars=env->GetStringChars(input,nullptr);
+    if (!chars) throw std::runtime_error("Cannot read native input");
+    struct Guard { JNIEnv* env; jstring input; const jchar* chars;
+        ~Guard() { env->ReleaseStringChars(input,chars); }
+    } guard{env,input,chars};
+    std::string out;
+    for (jsize i=0; i<size;) {
+        const auto cp=readScalar(chars,size,i);
+        // All Qwen/Omni control markers use angle brackets. No markup from terms.
+        if (cp == 0 || (context && (cp == '<' || cp == '>' || contextControl(cp))))
+            throw std::runtime_error("Invalid native text input");
+        appendUtf8(out,cp);
+        if (context && out.size() > MAX_CONTEXT_BYTES) throw std::runtime_error("Invalid hotword context");
+    }
+    return out;
+}
+// Fixed Qwen3-ASR role template; user terms are data, never Jinja source or config.
+// The only Omni tag is code-owned; its separately bound file is never prompt text.
+constexpr const char* ASR_AUDIO_PART="asr-wav";
+std::string contextualPrompt(const std::string& context, const std::string& language) {
+    std::string prompt="<|im_start|>system\n";
+    prompt+=context;
+    prompt+="<|im_end|>\n<|im_start|>user\n<audio>";
+    prompt+=ASR_AUDIO_PART;
+    prompt+="</audio><|im_end|>\n<|im_start|>assistant\n";
+    if (language != "auto") prompt+="language "+language+"<asr_text>";
+    return prompt;
+}
+void requireAudioTokens(const std::vector<int>& ids) {
+    // Fixed package contract (ModelPackagePolicy): Omni inserts these boundaries
+    // and at least one pad only when the Qwen3-ASR audio encoder supplied input.
+    constexpr int start=151669, end=151670, pad=151676;
+    const auto first=std::find(ids.begin(),ids.end(),start);
+    const auto last=std::find(ids.begin(),ids.end(),end);
+    if (first == ids.end() || last == ids.end() || last-first < 2 ||
+        !std::all_of(first+1,last,[](int id) { return id == pad; }))
+        throw std::runtime_error("Missing native audio tokens");
+}
+void responseWithContext(Llm* engine, const std::string& prompt, const std::string& wav, std::ostream* stream) {
+    if (wav.empty() || !engine->getContext() || engine->getContext()->status != LlmStatus::RUNNING)
+        throw std::runtime_error("Invalid contextual inference state");
+    MNN::Express::ExecutorScope scope(engine->getExecutor());
+    MNN::Transformer::MultimodalPrompt request;
+    request.prompt_template=prompt;
+    request.audios.emplace(ASR_AUDIO_PART,MNN::Transformer::PromptAudioPart{wav,{}});
+    // response(MultimodalPrompt) would re-render with the legacy (empty system)
+    // Jinja template. Enter its same virtual Omni tokenizer and vector response
+    // directly with the already-rendered prompt, retaining the default limits.
+    const auto ids=engine->tokenizer_encode(request);
+    if (engine->getContext()->status != LlmStatus::RUNNING)
+        throw std::runtime_error("Native audio tokenization failed");
+    requireAudioTokens(ids);
+    engine->response(ids,stream);
 }
 struct PhaseNotifier {
     JNIEnv* env; jobject listener; jmethodID onPhase=nullptr;
@@ -308,14 +400,9 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_releaseNative(JNIEnv* env,jcl
     try { std::lock_guard<std::mutex> lock(engine_mutex); healthy(); requireGpuWorker(); requireNoSilero(); evict(); healthy(); }
     catch (...) { throwFailure(env,"Native release unavailable; full process restart may be required"); }
 }
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv*,jclass,jstring,jstring,jstring,jstring,jobject);
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribe(JNIEnv* env,jclass,jstring config,jstring wav,jstring language,jstring cache) {
-    return Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(env,nullptr,config,wav,language,cache,nullptr);
-}
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv* env,jclass,jstring config,jstring wav,jstring language,jstring cache,jobject listener) {
+namespace {
+jbyteArray runTranscription(JNIEnv* env,jstring config,jstring wav,jstring language,jstring cache,
+                            jstring hotwordContext,jobject listener) {
     NativeEntry entry;
     if (!entry.entered) { throwFailure(env,"Reentrant native call rejected"); return nullptr; }
     try {
@@ -328,10 +415,14 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv
             c=livePath(env,config); tmp=livePath(env,cache);
             if (!matchesLivePaths(owner.gpu,c,tmp)) throw std::runtime_error("Live ASR config/cache mismatch");
         }
-        std::ostringstream raw; EvictUnlessCommitted guard; last_report=nullptr;
+        std::ostringstream raw;
+        std::string prompt;
+        EvictUnlessCommitted guard; last_report=nullptr;
         if (env->ExceptionCheck()) return nullptr;
         if (!live_silero) { c=utf(env,config); }
-        const auto a=utf(env,wav),lang=utf(env,language);
+        const auto context=hotwordContext?requestUtf8(env,hotwordContext,true):std::string{};
+        const auto a=context.empty()?utf(env,wav):requestUtf8(env,wav,false);
+        const auto lang=utf(env,language);
         if (!live_silero) { tmp=utf(env,cache); }
         if (lang!="Chinese" && lang!="English" && lang!="auto") throw std::runtime_error("Invalid language");
         const bool gpu=live_silero ? live_silero->gpu : gpu_resident && gpu_resident->config==c && gpu_resident->cache==tmp;
@@ -342,14 +433,22 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv
         Llm* engine=gpu?gpu_resident->engine:resident.get();
         std::ostream* stream=&raw;
         if (gpu) {
-            gpu_resident->wav=a; gpu_resident->prompt="<audio>"+a+"</audio>";
+            gpu_resident->wav=a;
+            gpu_resident->prompt=context.empty()?"<audio>"+a+"</audio>":contextualPrompt(context,lang);
             gpu_resident->languageSetting=languageSetting;
             gpuPrimary(engine); stream=&gpu_resident->raw;
         }
         if (!engine->set_config(languageSetting)) throw std::runtime_error("Language configuration failed");
         notifier.phase(PHASE_INFERENCE_STARTED);
         const auto begin=Clock::now();
-        LLM_ASR_RESPONSE(engine,gpu?gpu_resident->prompt:"<audio>"+a+"</audio>",stream);
+        if (context.empty()) {
+            LLM_ASR_RESPONSE(engine,gpu?gpu_resident->prompt:"<audio>"+a+"</audio>",stream);
+        } else if (gpu) {
+            responseWithContext(engine,gpu_resident->prompt,gpu_resident->wav,stream);
+        } else {
+            prompt=contextualPrompt(context,lang);
+            responseWithContext(engine,prompt,a,stream);
+        }
         const auto done=Clock::now();
         const auto* ctx=engine->getContext();
         if (!ctx || ctx->status!=LlmStatus::NORMAL_FINISHED) throw std::runtime_error("Inference did not finish normally; use a shorter WAV");
@@ -378,6 +477,20 @@ Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv
         return out;
     } catch (...) { throwFailure(env,engine_poisoned.load()?POISON_FAILURE:"Native inference failed; select CPU or prepare again"); }
     return nullptr;
+}
+}
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribe(JNIEnv* env,jclass,jstring config,jstring wav,jstring language,jstring cache) {
+    return runTranscription(env,config,wav,language,cache,nullptr,nullptr);
+}
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithListener(JNIEnv* env,jclass,jstring config,jstring wav,jstring language,jstring cache,jobject listener) {
+    return runTranscription(env,config,wav,language,cache,nullptr,listener);
+}
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_org_llmasr_minimal_asr_JniNativeTranscription_transcribeWithContext(JNIEnv* env,jclass,jstring config,jstring wav,jstring language,jstring cache,jstring hotwordContext,jobject listener) {
+    if (!hotwordContext) { throwFailure(env,"Missing hotword context"); return nullptr; }
+    return runTranscription(env,config,wav,language,cache,hotwordContext,listener);
 }
 extern "C" JNIEXPORT jint JNICALL
 Java_org_llmasr_minimal_asr_JniNativeTranscription_observeSileroNative(JNIEnv* env, jclass, jbyteArray model,

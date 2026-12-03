@@ -22,6 +22,7 @@ INVENTORY = (
     'android/app/src/org/llmasr/minimal/ImePanelUi.kt',
     'android/app/src/org/llmasr/minimal/asr/JniNativeTranscription.java',
     'android/app/src/org/llmasr/minimal/asr/InferenceAdapter.kt',
+    'android/app/src/org/llmasr/minimal/asr/TranscriptOptions.kt',
     'android/app/src/org/llmasr/minimal/asr/NativeResponse.kt',
     'android/app/src/org/llmasr/minimal/model/ModelAccess.kt',
     'android/app/src/org/llmasr/minimal/task/TaskCoordinator.kt',

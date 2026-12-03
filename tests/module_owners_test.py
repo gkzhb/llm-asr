@@ -37,6 +37,7 @@ android/app/src/org/llmasr/minimal/asr/JniNativeTranscription.java
 android/app/src/org/llmasr/minimal/asr/LoggingInferencePhaseListener.java
 android/app/src/org/llmasr/minimal/asr/NativeResponse.kt
 android/app/src/org/llmasr/minimal/asr/NativeTranscription.kt
+android/app/src/org/llmasr/minimal/asr/TranscriptOptions.kt
 android/app/src/org/llmasr/minimal/audio/AsrText.kt
 android/app/src/org/llmasr/minimal/audio/ForegroundRecorder.kt
 android/app/src/org/llmasr/minimal/audio/PcmWave.kt

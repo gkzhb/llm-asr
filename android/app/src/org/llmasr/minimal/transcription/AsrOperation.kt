@@ -8,6 +8,7 @@ import java.io.InputStream
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import org.llmasr.minimal.asr.InferenceAdapter
+import org.llmasr.minimal.asr.TranscriptOptions
 import org.llmasr.minimal.audio.ForegroundRecorder
 import java.util.function.BooleanSupplier
 import org.llmasr.minimal.audio.RecordingControl
@@ -23,10 +24,11 @@ import org.llmasr.minimal.task.TaskCoordinator
 import org.llmasr.minimal.task.TaskKind
 
 /** Named app commands; worker closures retain only application-level ports. */
-class AsrOperation(private val context: OperationContext?, private val coordinator: TaskCoordinator?,
+class AsrOperation @JvmOverloads constructor(private val context: OperationContext?, private val coordinator: TaskCoordinator?,
     private val modelRepository: ModelRepository?, private val appState: AppState?,
     private val textExport: TextExportController<Uri>?, private val inference: InferenceAdapter?,
-    private val reports: AppReportWriter?, private val modelAccess: ModelAccess) {
+    private val reports: AppReportWriter?, private val modelAccess: ModelAccess,
+    private val transcriptOptions: () -> TranscriptOptions = { TranscriptOptions.OFF }) {
     // Preserve Java null forwarding to this SDK parameter, not a general non-null conversion.
     @Suppress("UNCHECKED_CAST") private fun <T> unchanged(value: Any?): T = value as T
     private val runner = RequestRunner(coordinator, { ResultFiles.cleanTemporary(context!!.filesDir()) },
@@ -82,6 +84,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS") open fun cancelRecording() { val r = recording; if (r != null) r.cancel() }
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun startSample(language: String?): Boolean = runner.submit(TaskKind.INFERENCE, { ctx ->
+        val options = transcriptOptions()
         requestModel = modelAccess.pin()
         modelAccess.requireResidentReady()
         // Retain the internal stream contract for host fixtures; the phone trial ships no sample.
@@ -90,7 +93,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
         var primary: Throwable? = null
         try {
             if (input == null) throw IOException("此版本未包含示例音频；请录音或选择 WAV。")
-            transcribeFromStream(ctx, input, language, "public-zh-example")
+            transcribeFromStream(ctx, input, language, "public-zh-example", options)
         } catch (failure: Throwable) { primary = failure; throw failure }
         finally {
             if (input != null) {
@@ -104,6 +107,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
     })
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun startWave(uri: Uri?, language: String?): Boolean = runner.submit(TaskKind.INFERENCE, { ctx ->
+        val options = transcriptOptions()
         requestModel = modelAccess.pin()
         modelAccess.requireResidentReady()
         val cr = context!!.contentResolver()
@@ -111,7 +115,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
         var primary: Throwable? = null
         try {
             if (input == null) throw IOException("无法读取音频")
-            transcribeFromStream(ctx, input, language, "user-selected-wav")
+            transcribeFromStream(ctx, input, language, "user-selected-wav", options)
         } catch (failure: Throwable) { primary = failure; throw failure }
         finally {
             if (input != null) {
@@ -130,6 +134,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
         val control = RecordingControl()
         var observer: WaveInput.Observer? = null
         return runner.submit(TaskKind.INFERENCE, { ctx ->
+            val options = transcriptOptions()
             val wav: ByteArray
             try {
                 requestModel = modelAccess.pin()
@@ -140,7 +145,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
                 if (!control.tryCommitInference()) throw CancellationException("已取消录音，音频已丢弃")
                 if (observation != null) appState!!.setRecordingObservation(observation)
             } finally { clearRecording(control) }
-            transcribeFromStream(ctx, ByteArrayInputStream(wav), language, "user-microphone")
+            transcribeFromStream(ctx, ByteArrayInputStream(wav), language, "user-microphone", options)
         }, {
             observer = selectObserver()
             recording = control
@@ -156,6 +161,7 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
         val state = appState!!
         val control = RecordingControl()
         return runner.submit(TaskKind.INFERENCE, { ctx ->
+            val options = transcriptOptions()
             val result = state.resultState()
             val token = result.beginLive()
             try {
@@ -182,11 +188,11 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
                         claim()
                         reports!!.writeLiveComplete(ctx, segments)
                         // The recording was committed before IO; only this unedited result token can finish.
-                        result.finishLive(token, segments)
+                        result.finishLive(token, segments, options)
                         ctx.inferenceReported = true
                         state.setLastStatus("实时录音结束 · 已完成${segments}段；实验模式，未验证识别质量。")
                     }
-                })
+                }, options.hotwordContext())
             } finally { result.endLive(token) }
         }, {
             liveControl = control
@@ -212,6 +218,14 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
         if (appState!!.applyEdit(expectedRevision, edited) < 0) throw IOException("结果已变化，请重新打开编辑。")
         appState.setLastStatus("已更新当前文本；编辑仅保留在内存，请导出保存。原始推理报告未改写。")
     })
+    fun adoptOrganized(expected: ResultState.Snapshot): Boolean = runner.submit(TaskKind.MAINTENANCE, {
+        if (!appState!!.resultState().adoptOrganized(expected)) throw IOException("结果已变化，未采用整理稿。")
+        appState.setLastStatus("已采用整理稿；本次原文仍可在内存中恢复。")
+    })
+    fun restoreOriginal(expected: ResultState.Snapshot): Boolean = runner.submit(TaskKind.MAINTENANCE, {
+        if (!appState!!.resultState().restoreOriginal(expected)) throw IOException("结果已变化，未恢复原文。")
+        appState.setLastStatus("已恢复本次原文；没有改写报告或外部文件。")
+    })
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
     open fun startupOnce(): Boolean = runner.submit(TaskKind.MAINTENANCE, { ctx ->
         modelAccess.loadBackendSettings()
@@ -221,20 +235,21 @@ class AsrOperation(private val context: OperationContext?, private val coordinat
             else "\n模型尚未准备，请到模型管理完整校验；已有证明可快速恢复。")
     })
     @Throws(IOException::class)
-    private fun transcribeFromStream(ctx: RequestContext, input: InputStream, language: String?, source: String) {
+    private fun transcribeFromStream(ctx: RequestContext, input: InputStream, language: String?, source: String, options: TranscriptOptions) {
         val wav = File(context!!.filesDir(), "input-" + ctx.requestId + ".wav")
         ctx.inputWav = wav
         val seconds = WaveInput.canonicalize(input, wav)
-        runInference(ctx, wav, seconds, language, source)
+        runInference(ctx, wav, seconds, language, source, options)
     }
     @Throws(IOException::class)
-    private fun runInference(ctx: RequestContext, wav: File, seconds: Double, language: String?, source: String) {
+    private fun runInference(ctx: RequestContext, wav: File, seconds: Double, language: String?, source: String, options: TranscriptOptions) {
         appState!!.setLastStatus(if (modelAccess.executionBackend() == InferenceBackend.OPENCL) "使用已驻留 OpenCL 模型转写；CPU 音频编码，算子可能回退 CPU……" else "使用已准备模型转写中（CPU）……")
-        val r = inference!!.transcribe(RuntimeLogSource.APP, ctx.requestId,
-            modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath), wav.absolutePath, language, modelAccess.cachePath(context!!.cacheDir()!!.absolutePath))
+        val r = inference!!.transcribeContext(RuntimeLogSource.APP, ctx.requestId,
+            modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath), wav.absolutePath,
+            language, modelAccess.cachePath(context!!.cacheDir()!!.absolutePath), options.hotwordContext())
         reports!!.writeSuccess(ctx, r, wav, seconds, language, source)
         ctx.inferenceReported = true
-        appState.setLastText(r.display)
+        appState.setLastText(r.display, options)
         appState.setLastStatus(String.format(Locale.ROOT,
             "完成 · 加载 %.2fs / 推理 %.2fs / RTF %.3f\n%s；未作设备性能验收。", r.loadSeconds, r.inferenceSeconds, r.inferenceSeconds / seconds,
             r.executionReport?.status() ?: "实际主运行时尚未验证"))

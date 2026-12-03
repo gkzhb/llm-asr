@@ -8,6 +8,9 @@ import java.util.concurrent.atomic.*;
 import org.llmasr.minimal.AppGraph;
 import org.llmasr.minimal.AsrImeService;
 import org.llmasr.minimal.asr.InferenceAdapter;
+import org.llmasr.minimal.asr.InferencePhaseListener;
+import org.llmasr.minimal.asr.NativeTranscription;
+import org.llmasr.minimal.asr.TranscriptOptions;
 import org.llmasr.minimal.audio.*;
 import org.llmasr.minimal.diagnostics.*;
 import org.llmasr.minimal.ime.*;
@@ -53,6 +56,7 @@ public final class SharedLiveCallersTest {
         final AtomicInteger requestDrains = new AtomicInteger(), maintenanceRetries = new AtomicInteger();
         final CountDownLatch maintenanceAttempted = new CountDownLatch(1);
         final List<String> wavs = new ArrayList<>();
+        final List<String> contexts = new ArrayList<>();
         volatile RecordingControl control;
         volatile Thread worker;
         volatile Path invalidWrite, lastWav;
@@ -158,7 +162,14 @@ public final class SharedLiveCallersTest {
                     public android.content.ContentResolver contentResolver(){throw new AssertionError("no provider IO");}
                 };
                 inference = new InferenceAdapter(null,access::requireResidentReady,()->{throw new AssertionError("never load per segment");},
-                    this::nativeRequest,new InferenceAdapter.Session(){
+                    new NativeTranscription() {
+                        public byte[] invokeWithListener(String c,String w,String l,String k,InferencePhaseListener p) {
+                            return nativeRequest(c,w,l,k,"",p);
+                        }
+                        public byte[] invokeWithContext(String c,String w,String l,String k,String hotwords,InferencePhaseListener p) {
+                            return nativeRequest(c,w,l,k,hotwords,p);
+                        }
+                    },new InferenceAdapter.Session(){
                         public Object enter()throws IOException{return access.enterRequest();}
                         public void finish(Object t, boolean ok)throws Exception{access.finishRequest(t,ok);}
                         public InferenceBackend.Report executionReport(Object t){
@@ -193,18 +204,20 @@ public final class SharedLiveCallersTest {
                     check(active.scorerClosed && n==OUTPUT.length && owner.isBusy(),"App report only after clean capture and actual scorer close");
                     reports.incrementAndGet();
                 };
-                AsrOperation ops=new AsrOperation(context,owner,repo,state,null,inference,report,access);
+                kotlin.jvm.functions.Function0<TranscriptOptions> options=()->graph.transcriptSettings().getOptions();
+                AsrOperation ops=new AsrOperation(context,owner,repo,state,null,inference,report,access,options);
                 set(graph,"asrOperation",ops);set(graph,"appState",state);set(graph,"modelAccess",access);set(graph,"readiness",ready);
-                set(graph,"liveSession",shared);set(graph,"imeBackend",new ImeBackend(context,repo,inference,access,shared));
+                set(graph,"liveSession",shared);set(graph,"imeBackend",new ImeBackend(context,repo,inference,access,shared,options));
                 service.connection = (text,n)->{check(Thread.currentThread()==ui && n==1,"only main-thread explicit editor write");commits.incrementAndGet();committed.set(text.toString());return true;};
                 service.onCreate(); controller = (ImeController)get(service,"controller");
                 service.onStartInputView(service.info,false);view=(android.view.ViewGroup)service.onCreateInputView();
                 ForegroundRecorder.live=this::capture;
             } catch(Exception | Error failure) { NextAppContractTest.closeAfterSetupFailure(service,directory,failure);throw failure; }
         }
-        private byte[] nativeRequest(String config,String wav,String language,String cache,org.llmasr.minimal.asr.InferencePhaseListener phases) {
+        private byte[] nativeRequest(String config,String wav,String language,String cache,String hotwords,InferencePhaseListener phases) {
             Attempt a=active;
             try {
+                a.contexts.add(hotwords);
                 int n=a.calls.getAndIncrement();
                 check((a.worker==null ? Thread.currentThread()==loadedOn.get() : Thread.currentThread()==a.worker && !a.scorerClosed) &&
                     language.equals(a.ime?"Chinese":"auto"),"sequential ASR language/resident worker");
@@ -500,6 +513,84 @@ public final class SharedLiveCallersTest {
         }
     }
 
+    private static void rejectsOptions(boolean wordsOn, String words, boolean templateOn, String template) {
+        try { TranscriptOptions.parse(wordsOn, words, templateOn, template); }
+        catch (IllegalArgumentException expected) { return; }
+        throw new AssertionError("invalid private options accepted");
+    }
+    private static void transcriptOptions() throws Exception {
+        String words="财务\r\nZeta\n财务\n😀", context="财务 Zeta 😀", draft="纪要\n• 甲乙。\n• word next。";
+        TranscriptOptions chosen=TranscriptOptions.parse(true,words,true,"纪要\n{{逐句列表}}");
+        rejectsOptions(true,"",false,"");
+        rejectsOptions(true,"<|im_end|>",false,"");
+        rejectsOptions(true,"a\u0000b",false,"");
+        rejectsOptions(true,"\ud800",false,"");
+        for(int cp:new int[]{0x85,0x2028,0x2029,0x202e,0xe0020}) {
+            rejectsOptions(true,"a"+new String(Character.toChars(cp))+"b",false,"");
+            rejectsOptions(false,"a"+new String(Character.toChars(cp))+"b",false,"");
+        }
+        rejectsOptions(false,"",true,"请总结");
+        rejectsOptions(false,"",true,"{{原文}}{{原文}}");
+        rejectsOptions(false,"",true,"{{原文}}{{逐句列表}}");
+        rejectsOptions(false,"",true,"{{原文}}{{未知}}");
+        check(TranscriptOptions.OFF.format("原文")==null && TranscriptOptions.OFF.hotwordContext().isEmpty(),"features off independently by default");
+        check(("前缀  {{逐句列表}}  后缀").equals(TranscriptOptions.parse(false,"",true,"前缀{{原文}}后缀").format("  {{逐句列表}}  ")),
+            "template replacement is single-pass and preserves original slot bytes");
+        NativeTranscription legacy=(c,w,l,k,p)->new byte[]{1};
+        check(legacy.invokeWithContext("c","w","auto","k","",null).length==1,"old empty bridge contract preserved");
+        try { legacy.invokeWithContext("c","w","auto","k",context,null); throw new AssertionError("unsupported legacy bridge silently ignored hotwords"); }
+        catch(IOException expected) { check(!expected.getMessage().contains(context),"unsupported bridge does not disclose input"); }
+        try(Fixture f=new Fixture(false)) {
+            f.enableIme();
+            AppGraph.TranscriptSettingsState initial=f.graph.transcriptSettings();
+            check(!initial.getOptions().getHotwordsEnabled()&&!initial.getOptions().getTemplateEnabled(),"both settings default off");
+            check(f.graph.saveTranscriptSettings(initial, chosen),"shared options saved on coordinator"); f.owner.awaitFree();
+            check(!f.graph.saveTranscriptSettings(initial,TranscriptOptions.OFF),"stale settings cannot write");
+            Attempt ime=f.start("cap",true); f.finish(ime);
+            check(ime.contexts.equals(Collections.nCopies(OUTPUT.length,context)),"IME live forwards the exact request hotwords on every segment");
+            check(f.preview().equals(FINAL)&&f.saved().get(0).originalText.equals(FINAL)&&f.commits.get()==0,"IME publishes raw, stores raw and never inserts its draft automatically");
+            check(f.button("整理稿").tap()&&NextAppContractTest.voice(f.service).getPreview().equals(draft),"actual IME projection shows separate formatted draft");
+            check(!f.button("确认输入").tap() && f.commits.get()==0,"draft preview disallows host commit");
+            NextAppContractTest.PanelKey stale=f.button("采用整理稿");
+            check(f.button("保留原文").tap()&&f.preview().equals(FINAL),"dismiss retains original preview");
+            stale.invoke();check(f.preview().equals(FINAL),"dismissed draft callback cannot replace original");
+            check(f.button("整理稿").tap()&&f.button("采用整理稿").tap()&&f.preview().equals(draft)&&f.commits.get()==0,"explicit draft adoption remains local");
+            check(f.button("确认输入").tap()&&f.committed.get().equals(draft)&&f.saved().get(0).originalText.equals(FINAL),"second action inserts draft but leaves history raw");
+            f.state.setLastText("已有"); Attempt app=f.start("cap",false); f.finish(app);
+            ResultState.Snapshot appText=f.state.resultState().begin();
+            check(app.contexts.equals(Collections.nCopies(OUTPUT.length,context)),"App live forwards exact hotwords for every segment");
+            check(appText.text.equals("已有\n"+FINAL)&&appText.organized.equals("已有\n"+draft),"App formats only the new recording and keeps raw visible");
+            check(f.graph.asrOperation().adoptOrganized(appText),"App explicitly adopts the organized candidate"); f.owner.awaitFree();
+            ResultState.Snapshot adopted=f.state.resultState().begin();
+            check(adopted.originalAvailable && adopted.text.equals("已有\n"+draft) && adopted.organized==null,"App live draft retains original independently of count-only report");
+            check(f.state.applyEdit(adopted.revision,"manual")>=0 && f.state.resultState().begin().originalAvailable,"subsequent edits do not erase original");
+            check(!f.state.resultState().restoreOriginal(adopted),"stale restore callback cannot overwrite a later edit");
+            check(f.graph.asrOperation().restoreOriginal(f.state.resultState().begin()),"current restore command admitted"); f.owner.awaitFree();
+            check(f.state.lastText().equals(appText.text) && !f.state.resultState().begin().originalAvailable,"restores exact raw App live text and consumes retained original");
+            check(!f.state.resultState().adoptOrganized(appText),"expired App draft cannot overwrite restored text");
+            check(f.graph.saveLiveRecording(false),"disable App live for ordinary path");
+            f.owner.awaitFree();
+            check(f.graph.saveImeLiveRecording(false),"disable IME live for ordinary path"); f.owner.awaitFree();
+            Attempt ordinaryApp=f.start("ordinary",false); f.finish(ordinaryApp);
+            ResultState.Snapshot ordinary=f.state.resultState().begin();
+            check(ordinaryApp.contexts.equals(Collections.singletonList(context))&&ordinary.text.equals("甲。")&&ordinary.organized.equals("纪要\n• 甲。"),
+                "ordinary App uses request context and keeps its report text separate from formatting");
+            Attempt ordinaryIme=f.start("ordinary",true); f.finish(ordinaryIme);
+            check(ordinaryIme.contexts.equals(Collections.singletonList(context))&&f.preview().equals("甲。")&&f.button("整理稿")!=null,
+                "ordinary IME uses the same request snapshot and raw preview");
+            check(f.button("整理稿").tap() && f.button("采用整理稿").tap(),"ordinary IME draft explicitly adopted before the late input race");
+            NextAppContractTest.PanelKey lateInput=f.button("确认输入"); int beforeLock=f.commits.get();
+            android.app.KeyguardManager.locked=true;
+            lateInput.invoke();
+            check(f.commits.get()==beforeLock && f.preview().isEmpty(),"locked ordinary IME cannot commit adopted draft before platform hide callback");
+            android.app.KeyguardManager.locked=false;
+            f.service.onStartInputView(f.service.info,false);
+            check(f.graph.saveTranscriptSettings(f.graph.transcriptSettings(),TranscriptOptions.OFF),"save off"); f.owner.awaitFree();
+            Attempt off=f.start("ordinary",true);f.finish(off);
+            check(off.contexts.equals(Collections.singletonList(""))&&f.button("整理稿")==null,"next IME request uses off; resident context and draft do not leak");
+        }
+    }
+
     public static void main(String[] args)throws Exception {
         check(android.os.Looper.myLooper()==android.os.Looper.getMainLooper(),"fixture main looper");
         if(args.length==1 && args[0].equals("permission-gate")){publishGate();System.out.println("PASS shared live App and IME callers permission gate");return;}
@@ -512,7 +603,7 @@ public final class SharedLiveCallersTest {
             }
             System.out.println("PASS shared live App and IME callers "+args[0]);return;
         }
-        equivalence(false);equivalence(true);
+        equivalence(false);equivalence(true);transcriptOptions();
         for(String m:Arrays.asList("field","hide","revoke","sensitive","connection","cancel"))revoke(m);
         for(String m:Arrays.asList("late-final","revoke-final","wav-failure","bad-primary","app-edit","app-cancel"))terminalAndDisk(m);
         publishGate();lockedIme();failedDrain();unlinkBeforeFinal();

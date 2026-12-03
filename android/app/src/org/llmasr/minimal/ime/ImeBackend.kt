@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import org.llmasr.minimal.asr.InferenceAdapter
+import org.llmasr.minimal.asr.TranscriptOptions
 import org.llmasr.minimal.audio.ForegroundRecorder
 import org.llmasr.minimal.audio.RecordingControl
 import org.llmasr.minimal.audio.WaveInput
@@ -19,7 +20,9 @@ import org.llmasr.minimal.transcription.LiveRecordingSession
 /** Application-context-only adapter; no Service, View, report or text store. */
 class ImeBackend @JvmOverloads constructor(private val context: OperationContext?, private val modelRepository: ModelRepository?,
     private val inference: InferenceAdapter?, private val modelAccess: ModelAccess,
-    private val liveSession: LiveRecordingSession? = null) : ImeController.Backend {
+    private val liveSession: LiveRecordingSession? = null,
+    private val options: () -> TranscriptOptions = { TranscriptOptions.OFF }) : ImeController.Backend {
+    override fun transcriptOptions(): TranscriptOptions = options()
     private var modelBinding: ModelAccess.Binding? = null
     private var generation: String? = null
     private var captureEpoch = 0L
@@ -53,14 +56,17 @@ class ImeBackend @JvmOverloads constructor(private val context: OperationContext
             modelAccess.cachePath(context!!.cacheDir()!!.absolutePath)) { progress.update(it) }
         if (generation != modelAccess.readyGeneration()) throw IOException("模型世代已变化")
     }
-    override fun captureLive(request: RequestContext, control: RecordingControl, language: String?, events: LiveRecordingEvents) {
+    override fun captureLive(request: RequestContext, control: RecordingControl, language: String?, events: LiveRecordingEvents) =
+        captureLiveWithContext(request, control, language, events, "")
+
+    override fun captureLiveWithContext(request: RequestContext, control: RecordingControl, language: String?, events: LiveRecordingEvents, hotwords: String) {
         // ImeController qualified, pinned and prepared this same selection on this worker.
         if (generation != modelAccess.readyGeneration()) throw IOException("模型世代已变化")
         val session = liveSession ?: throw IOException("实时预览不可用，未开始录音")
         session.run(request, RuntimeLogSource.IME, language, { context!!.filesDir() }, {
             modelAccess.configPath(File(modelRepository!!.modelDir(), "config.json").absolutePath) to
                 modelAccess.cachePath(context!!.cacheDir()!!.absolutePath)
-        }, control, { true }, events) // CaptureGate + controller turn checks are in the events, not under a worker lock.
+        }, control, { true }, events, hotwords) // CaptureGate + turn checks are in the events, not under a worker lock.
     }
     @Throws(IOException::class)
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
@@ -76,7 +82,13 @@ class ImeBackend @JvmOverloads constructor(private val context: OperationContext
     }
     @Throws(Exception::class)
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS", "PLATFORM_CLASS_MAPPED_TO_KOTLIN")
-    override open fun transcribe(request: RequestContext?, wav: ByteArray?, language: String?): String? {
+    override open fun transcribe(request: RequestContext?, wav: ByteArray?, language: String?): String? =
+        transcribeRequest(request, wav, language, "")
+
+    override fun transcribeWithContext(request: RequestContext, wav: ByteArray?, language: String?, hotwords: String): String? =
+        if (hotwords.isEmpty()) transcribe(request, wav, language) else transcribeRequest(request, wav, language, hotwords)
+
+    private fun transcribeRequest(request: RequestContext?, wav: ByteArray?, language: String?, hotwords: String): String? {
         if (generation != modelAccess.readyGeneration()) throw IOException("模型世代已变化")
         modelAccess.requireResidentReady()
         val targetRequest = request
@@ -101,7 +113,7 @@ class ImeBackend @JvmOverloads constructor(private val context: OperationContext
         val wavPath = targetRequest.inputWav!!.absolutePath
         val selectedLanguage = language
         val cache = modelAccess.cachePath(context.cacheDir()!!.absolutePath)
-        val result = targetInference!!.transcribe(source, requestId, config, wavPath, selectedLanguage, cache)
+        val result = targetInference!!.transcribeContext(source, requestId, config, wavPath, selectedLanguage, cache, hotwords)
         return result.display
     }
     @Throws(IOException::class)

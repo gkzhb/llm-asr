@@ -59,8 +59,7 @@ public void setContentView(android.view.View v){content=v;}public android.view.W
     window = s['android/view/Window.java']
     require(window.count('public class Window {') == 1 and window.count('public void addFlags(int f)') == 1,
             'picker retains shared Window flag API exactly once')
-    require('void clearFlags(' not in window, 'picker clearFlags extension must not duplicate shared API')
-    s['android/view/Window.java'] = window.replace('public class Window {', 'public class Window {public void clearFlags(int n){}', 1)
+    require(window.count('public void clearFlags(int f)') == 1, 'picker retains shared Window clear flag API exactly once')
     s['android/view/WindowManager.java'] = 'package android.view;public class WindowManager {public static class LayoutParams {public static final int FLAG_KEEP_SCREEN_ON=128;}}'
     s['android/widget/TextView.java'] = '''package android.widget;public class TextView extends android.view.View {String text="";public TextView(android.content.Context c){}public void setText(CharSequence s){text=s.toString();}public CharSequence getText(){return text;}public void setTextSize(int n){}public void setTextColor(int n){}public void setTextColor(android.content.res.ColorStateList c){}public void setTextIsSelectable(boolean b){} }'''
     s['android/widget/Button.java'] = '''package android.widget;public class Button extends TextView {android.view.View.OnClickListener listener;boolean enabled=true;public Button(android.content.Context c){super(c);}public void setAllCaps(boolean b){}public void setMinHeight(int n){}public void setMinimumHeight(int n){}public void setSingleLine(boolean b){}public void setEnabled(boolean b){enabled=b;}public boolean isEnabled(){return enabled;}public void setOnClickListener(android.view.View.OnClickListener l){listener=l;}public boolean performClick(){if(!enabled)return false;listener.onClick(this);return true;}}'''

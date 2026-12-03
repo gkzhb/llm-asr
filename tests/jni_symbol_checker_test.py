@@ -20,6 +20,7 @@ for bad in [fixture.replace(')[B', ')V'), fixture.replace(')D', ')V'),
             fixture.replace('native double prepareNative', 'native void prepareNative'),
             fixture.replace('private static', 'public static'),
             fixture.replace('transcribeWithListener', 'wrong'),
+            fixture.replace(c.EXPECTED['transcribeWithContext'], c.EXPECTED['transcribeWithListener']),
             fixture.replace(c.EXPECTED['enginePoisonedNative'], '()I'),
             fixture.replace(c.EXPECTED['observeSileroNative'], '([B[B)I'),
             fixture.replace(c.EXPECTED['openSileroNative'], '([B)J'),
@@ -32,6 +33,7 @@ for bad in [fixture.replace(')[B', ')V'), fixture.replace(')D', ')V'),
     else: raise AssertionError('accepted wrong Java native ABI')
 for bad in [symbols.replace('asr_JniNativeTranscription', 'JniNativeTranscription'),
             symbols.splitlines()[0],
+            '\n'.join(line for line in symbols.splitlines() if not line.endswith('_transcribeWithContext')),
             symbols + '\n000 T Java_unexpected_extra']:
     try: c.check_symbols(methods, bad)
     except AssertionError: pass

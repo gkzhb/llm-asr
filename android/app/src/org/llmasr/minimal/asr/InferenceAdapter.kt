@@ -20,7 +20,17 @@ class InferenceAdapter(private val store: RuntimeLogStore?, private val readines
     fun interface Library { fun load() }
     @Throws(IOException::class)
     @Suppress("NON_FINAL_MEMBER_IN_FINAL_CLASS")
-    open fun transcribe(source: RuntimeLogSource?, requestId: String?, config: String?, wav: String?, language: String?, cache: String?): NativeResponse {
+    open fun transcribe(source: RuntimeLogSource?, requestId: String?, config: String?, wav: String?, language: String?, cache: String?): NativeResponse =
+        transcribeRequest(source, requestId, config, wav, language, cache, "")
+
+    @Throws(IOException::class)
+    fun transcribeContext(source: RuntimeLogSource?, requestId: String?, config: String?, wav: String?, language: String?,
+                          cache: String?, hotwords: String): NativeResponse =
+        if (hotwords.isEmpty()) transcribe(source, requestId, config, wav, language, cache)
+        else transcribeRequest(source, requestId, config, wav, language, cache, hotwords)
+
+    private fun transcribeRequest(source: RuntimeLogSource?, requestId: String?, config: String?, wav: String?, language: String?,
+                                  cache: String?, hotwords: String): NativeResponse {
         val phases = LoggingInferencePhaseListener(store, source, requestId)
         var failure = "verify-failed"
         var token: Any? = null
@@ -31,7 +41,7 @@ class InferenceAdapter(private val store: RuntimeLogStore?, private val readines
             failure = "native-runtime"
             if (session == null) library!!.load()
             else { token = session.enter(); if (!session.loadsPerRequest(token!!)) phases.residentReady() }
-            val output = nativeBridge!!.invokeWithListener(config, wav, language, cache, phases)
+            val output = nativeBridge!!.invokeWithContext(config, wav, language, cache, hotwords, phases)
             if (output == null) { failure = "native-null"; throw IOException("Native returned null") }
             failure = "parse-failed"
             val parsed = parse(output)

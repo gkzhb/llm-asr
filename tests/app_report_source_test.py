@@ -27,9 +27,9 @@ GUARD = 'llm_asr_graph::inspectDeployment(c);'
 GPU_FACTORY = 'graph->engine=LLM_ASR_ENGINE_FACTORY(c);'
 CPU_FACTORY = 'std::unique_ptr<Llm> fresh(LLM_ASR_ENGINE_FACTORY(c));'
 PREFIX = 'Java_org_llmasr_minimal_asr_JniNativeTranscription_'
-# Fixed canonical v26 bridge source identity, NOT learned from the input at
-# runtime. Artifact admission and historical provenance are separate checks.
-CURRENT_JNI = 'd326bde7c8860eaf21239ce942234ecf5e67eb16321105cad435d2a15da33c38'
+# Fixed canonical bridge source identity with the contextual request route.
+# This lexical source snapshot is separate from native DSO admission.
+CURRENT_JNI = 'abfa0dd179157af2dcadb4fe0a02ae553f1444e0775193cfa1d8dccdeb612742'
 HISTORICAL_JNI = '707460652058aad84ee47f8f545525664de7987972e4d708780976a4d93da3de'
 
 
@@ -157,10 +157,14 @@ def check_jni_semantics(source):
     code = executable(source)
     exports = re.findall(r'JNIEXPORT\s+\w+\s+JNICALL\s+' + PREFIX + r'(\w+)\s*\([^;{}]*\)\s*\{', code)
     expected = {'prepareNative', 'prepareBackendNative', 'enginePoisonedNative', 'executionReportNative',
-                'releaseNative', 'transcribe', 'transcribeWithListener', 'observeSileroNative',
-                'openSileroNative', 'stepSileroNative', 'closeSileroNative'}
-    require(len(exports) == len(expected) and set(exports) == expected, 'JNI eleven actual method definitions')
-    transcribe = body(source, PREFIX + 'transcribeWithListener(JNIEnv* env')
+                'releaseNative', 'transcribe', 'transcribeWithListener', 'transcribeWithContext',
+                'observeSileroNative', 'openSileroNative', 'stepSileroNative', 'closeSileroNative'}
+    require(len(exports) == len(expected) and set(exports) == expected, 'JNI twelve actual method definitions')
+    for method, arguments in [('transcribe', 'nullptr,nullptr'), ('transcribeWithListener', 'nullptr,listener'),
+                              ('transcribeWithContext', 'hotwordContext,listener')]:
+        require('return runTranscription(env,config,wav,language,cache,' + arguments + ');'
+                in executable(body(source, PREFIX + method + '(JNIEnv* env')), 'JNI transcription delegation: ' + method)
+    transcribe = body(source, 'jbyteArray runTranscription(')
     local = executable(transcribe)
     require(local.count('const double load=0;') == 1, 'JNI resident load starts at zero')
     require(not re.search(r'(?<![\w])load\s*=(?!=)', local.replace('const double load=0;', '')),
@@ -320,7 +324,7 @@ def semantic_negatives(cpp):
     for label, old, new, diagnostic in cases:
         require(old in cpp, 'JNI semantic mutation anchor: ' + label)
         rejected('semantics-' + label, check_jni_semantics, cpp.replace(old, new), diagnostic)
-    scopes = [('prepare', 'double prepare('), ('request', PREFIX + 'transcribeWithListener(JNIEnv* env'),
+    scopes = [('prepare', 'double prepare('), ('request', 'jbyteArray runTranscription('),
               ('report', PREFIX + 'executionReportNative(')]
     for name, marker in scopes:
         scope = body(cpp, marker)
@@ -349,9 +353,11 @@ def semantic_negatives(cpp):
         rejected('semantics-report-' + label, check_jni_semantics, cpp.replace(scope, changed), 'JNI report fail-closed publication order')
     signature = PREFIX + 'enginePoisonedNative(JNIEnv*,jclass)'
     rejected('semantics-export-missing', check_jni_semantics, cpp.replace(signature, signature.replace('enginePoisonedNative', 'wrongNative')),
-             'JNI eleven actual method definitions')
+             'JNI twelve actual method definitions')
+    legacy = 'return runTranscription(env,config,wav,language,cache,nullptr,listener);'
+    rejected('semantics-legacy-wrong-delegation', check_jni_semantics, cpp.replace(legacy, legacy.replace('nullptr,listener', 'nullptr,nullptr')),
+             'JNI transcription delegation: transcribeWithListener')
     forward = 'extern "C" JNIEXPORT jbyteArray JNICALL\n' + PREFIX + 'transcribeWithListener(JNIEnv*,jclass,jstring,jstring,jstring,jstring,jobject);'
-    require(forward in cpp, 'JNI forward declaration fixture')
     check_jni_semantics(cpp + '\n' + forward)
     print('SOURCE_CASE ' + json.dumps({'case': 'semantics-forward-not-definition', 'result': 'ACCEPTED'}))
 

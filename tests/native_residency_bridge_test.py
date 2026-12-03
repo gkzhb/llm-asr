@@ -30,8 +30,9 @@ cases=['normal','unprepared','loadfail','allocation','copy','utf','pending','res
        'reentry-1-release','reentry-2-prepare','reentry-2-request','reentry-3-release','reentry-4-prepare','reentry-4-request','legacy','thread-serial',
        'gpu-normal','gpu-unconfirmed','gpu-terminal-failure','gpu-allocation','gpu-copy',
        'gpu-foreign-worker','gpu-report-allocation','gpu-report-copy',
-       'gpu-report-allocation-terminal','gpu-report-copy-terminal']
-require(len(cases)==29 and len(set(cases))==29,'exact bridge inventory: original24 +foreignworker +four independentreportfaultcases')
+       'gpu-report-allocation-terminal','gpu-report-copy-terminal',
+       'context','context-reject','context-audio-failure','gpu-context','gpu-context-unconfirmed']
+require(len(cases)==34 and len(set(cases))==34,'exact bridge inventory: existing 29 + five contextual cases')
 for c in cases:
  r=run([str(out/'probe'),c],out,c,60);require(r.returncode==0,'bridge control failed '+c+': '+r.stderr.decode());print(r.stdout.decode(),end='')
 mutant_results=[]

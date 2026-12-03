@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity;
 import org.llmasr.minimal.AppGraph.RecordingChoice;
 import org.llmasr.minimal.AppGraph.RecordingChoiceState;
 import org.llmasr.minimal.audio.RecordingControl;
+import org.llmasr.minimal.asr.TranscriptOptions;
 import org.llmasr.minimal.platform.ActivityWindow;
 import org.llmasr.minimal.model.InferenceBackend;
 import org.llmasr.minimal.model.ModelReadiness;
@@ -36,6 +37,7 @@ public final class MainActivity extends ComponentActivity {
     private Page pendingEntry;
     private long captureDialogGeneration;
     private AlertDialog captureDialog;
+    private AlertDialog transcriptDialog;
     private int wavePending;
     private Uri waveDeferred;
     private boolean waveInvalid;
@@ -98,6 +100,10 @@ public final class MainActivity extends ComponentActivity {
         if(value!=null) ui.text("最近一次手动停录 · "+value.label+"（不影响转写）");
         ui.secondary("复制",available,this::copyResult);
         ui.secondary("编辑",available,() -> { if(canTranscribe())editResult(); });
+        ResultState.Snapshot original=state.resultState().begin();
+        if(original.organized!=null && !original.organized.equals(original.text))
+            ui.secondary("查看整理稿",available,() -> previewOrganized(original));
+        if(original.originalAvailable)ui.secondary("恢复本次原文…",available,() -> confirmRestoreOriginal(original));
         ui.secondary("分享",available,() -> { if(canTranscribe())guardCapture(this::shareText); });
         ui.secondary("导出 TXT",foreground && !state.lastText().isEmpty() && !exportState.busy(),() -> {
             if(foreground && page==Page.TRANSCRIBE)guardCapture(this::beginTextExport);
@@ -143,6 +149,7 @@ public final class MainActivity extends ComponentActivity {
         }));
         recordingChoice(ui, Page.IME_SETTINGS, RecordingChoice.IME_LIVE);
         ui.text("实验模式，默认关闭，与主 App 的开关各自独立。先准备当前模型，再录音，最长30秒。片段只在键盘内预览；结束后仍需手动确认输入。");
+        ui.secondary("热词与整理模板 · App / 输入法共用",foreground,() -> requestPage(Page.INFERENCE_SETTINGS));
         ui.disclosure("首次使用与隐私","1. 授权麦克风；2. 在系统设置启用；3. 切换到本输入法后手动录音。敏感输入框不可录音；临时预览需确认才输入。缺少模型时，返回首页→模型。");
     }
     private void imeAction(Runnable action) { if(foreground && page==Page.IME_SETTINGS)guardCapture(action); }
@@ -152,6 +159,7 @@ public final class MainActivity extends ComponentActivity {
         ui.text("只在普通录音手动停录后离线观察。主 App 和输入法共用；不影响完整录音转写。");
         recordingChoice(ui, Page.INFERENCE_SETTINGS, RecordingChoice.APP_LIVE);
         ui.text("实验模式 · CPU 语音检测，使用已准备的 CPU 或 OpenCL 模型，最长30秒。仅追加到 App 文本；输入法设置独立。");
+        transcriptSettings(ui,busy);
         InferenceBackend.Selection selection=graph.modelAccess().backendSelection();
         ui.text("当前选择："+selection.backend.id+(selection.persistenceUncertain?"；"+graph.modelAccess().settingsStatus():selection.warning?"；设置读取无效，已安全使用 CPU，未改写存储。":"")
             +"\n"+ModelUiText.residency(graph.modelAccess().residentSnapshot())
@@ -160,6 +168,90 @@ public final class MainActivity extends ComponentActivity {
             selection.persistenceUncertain?-1:selection.backend==InferenceBackend.OPENCL?1:0,foreground && !busy,
             index -> selectBackend(index==1?InferenceBackend.OPENCL:InferenceBackend.CPU));
         ui.text("切换会释放原实例，保存确认成功后需重新准备。失败时持久化状态可能不确定，暂停推理；请明确选择并重试保存。OpenCL 仅主解码运行时；音频编码为 CPU，算子可能回退 CPU。驱动可能不可用，未验证速度或质量。完成状态未确认时禁用本进程推理，须完整重启进程。");
+    }
+    private boolean canChangeTranscriptSettings(AppGraph.TranscriptSettingsState expected) {
+        return foreground && page==Page.INFERENCE_SETTINGS && !isFinishing() && !isDestroyed()
+            && !graph.coordinator().isBusy() && graph.transcriptSettings()==expected;
+    }
+    private void transcriptSettings(AppScreen.Page ui, boolean busy) {
+        AppGraph.TranscriptSettingsState expected=graph.transcriptSettings();
+        TranscriptOptions options=expected.getOptions();
+        boolean enabled=foreground && !busy && transcriptDialog==null;
+        ui.localToggle("自定义热词",options.getHotwordsEnabled(),enabled,target ->
+            submitTranscriptSettings(expected,target,options.getHotwords(),options.getTemplateEnabled(),options.getTemplate()));
+        ui.secondary("编辑热词",enabled,() -> editTranscriptSetting(expected,true));
+        ui.text("每行一个人名或术语，最多 32 个。只辅助识别，不保证出现，也不替换转写结果。设置仅在本机保存，下次转写生效。");
+        ui.localToggle("离线整理模板",options.getTemplateEnabled(),enabled,target ->
+            submitTranscriptSettings(expected,options.getHotwordsEnabled(),options.getHotwords(),target,options.getTemplate()));
+        ui.secondary("编辑整理模板",enabled,() -> editTranscriptSetting(expected,false));
+        ui.text("支持 {{原文}} 或 {{逐句列表}}，可自定义前后文字。不是自由指令，不会润色或总结；整理稿需手动查看和采用。");
+        ui.text(expected.getMessage());
+    }
+    private boolean submitTranscriptSettings(AppGraph.TranscriptSettingsState expected, boolean wordsOn, String words,
+        boolean templateOn, String template) {
+        if(!canChangeTranscriptSettings(expected)) { toast("设置已变化或任务处理中，未保存。"); return false; }
+        try {
+            if(graph.saveTranscriptSettings(expected,TranscriptOptions.parse(wordsOn,words,templateOn,template))) return true;
+            toast("任务处理中，未保存。");
+        } catch(IllegalArgumentException invalid) { toast(invalid.getMessage()); }
+        return false;
+    }
+    private void editTranscriptSetting(AppGraph.TranscriptSettingsState expected, boolean words) {
+        if(transcriptDialog!=null || !canChangeTranscriptSettings(expected)) return;
+        TranscriptOptions options=expected.getOptions();
+        EditText field=new EditText(this);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        field.setSaveEnabled(false); field.setFreezesText(false); field.setMinLines(3); field.setMaxLines(8);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(
+            words ? TranscriptOptions.MAX_CONTEXT_BYTES*2 : TranscriptOptions.MAX_TEMPLATE)});
+        field.setHint(words?"每行一个热词":"示例：会议纪要\n{{逐句列表}}");
+        field.setText(words?options.getHotwords():options.getTemplate());
+        field.setContentDescription(words?"热词词表":"整理模板");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(words?"编辑本机热词":"编辑离线整理模板")
+            .setView(field).setNegativeButton("取消",null).setPositiveButton("保存",null).create();
+        showTranscriptDialog(dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            if(transcriptDialog!=dialog) return;
+            String value=field.getText().toString();
+            if(submitTranscriptSettings(expected,options.getHotwordsEnabled(),words?value:options.getHotwords(),
+                options.getTemplateEnabled(),words?options.getTemplate():value)) dialog.dismiss();
+        });
+    }
+    private void previewOrganized(ResultState.Snapshot original) {
+        if(transcriptDialog!=null || !canTranscribe() || !graph.appState().resultState().live(original.revision)) return;
+        android.widget.ScrollView viewport=new android.widget.ScrollView(this);
+        android.widget.TextView draft=new android.widget.TextView(this);
+        draft.setTextIsSelectable(false); draft.setSaveEnabled(false); draft.setText(original.organized);
+        viewport.setSaveEnabled(false); viewport.addView(draft);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("整理稿预览 · 可恢复本次原文").setView(viewport)
+            .setNegativeButton("保留原文",null).setPositiveButton("采用整理稿",(d,w) -> {
+                if(transcriptDialog==d && canTranscribe() && !graph.asrOperation().adoptOrganized(original))
+                    toast("任务处理中，未采用。");
+            }).create();
+        showTranscriptDialog(dialog);
+    }
+    private void confirmRestoreOriginal(ResultState.Snapshot snapshot) {
+        if(transcriptDialog!=null || !canTranscribe() || !graph.appState().resultState().live(snapshot.revision)) return;
+        showTranscriptDialog(new AlertDialog.Builder(this).setTitle("恢复本次未整理原文？")
+            .setMessage("将替换当前应用内文本及其编辑，不会改写已经分享或导出的文件。")
+            .setNegativeButton("取消",null).setPositiveButton("恢复原文",(d,w) -> {
+                if(transcriptDialog==d && canTranscribe() && !graph.asrOperation().restoreOriginal(snapshot))
+                    toast("任务处理中，未恢复原文。");
+            }).create());
+    }
+    private void showTranscriptDialog(AlertDialog dialog) {
+        transcriptDialog=dialog;
+        dialog.setOnDismissListener(d -> { if(transcriptDialog==d) { transcriptDialog=null; if(foreground)refresh(); } });
+        if(dialog.getWindow()!=null)dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+    private void revokeTranscriptDialog() {
+        AlertDialog previous=transcriptDialog; transcriptDialog=null;
+        if(previous!=null)previous.dismiss();
     }
     private boolean canChangeRecordingChoice(Page owner, RecordingChoiceState state) {
         return foreground && page==owner && !isFinishing() && !isDestroyed()
@@ -190,6 +282,7 @@ public final class MainActivity extends ComponentActivity {
     private void changePage(Page target) {
         if(target==Page.HOME)revokeCaptureDialog();
         if(page==target)return;
+        revokeTranscriptDialog();
         if(page==Page.TRANSCRIBE) {
             graph.cancelLiveRecording();
             revokeWave(); exportPage.destroy(); exportPage=new TextExportPage<>(graph.textExport());
@@ -347,7 +440,7 @@ public final class MainActivity extends ComponentActivity {
         return intent!=null && ACTION_IME_SETTINGS.equals(intent.getAction());
     }
     @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent); revokeCaptureDialog();
+        super.onNewIntent(intent); revokeCaptureDialog(); revokeTranscriptDialog();
         pendingEntry=isImeSettingsEntry(intent)?Page.IME_SETTINGS:Page.HOME;
     }
     private void consumeEntry() {
@@ -384,7 +477,7 @@ public final class MainActivity extends ComponentActivity {
         exportPage.foreground(page==Page.TRANSCRIBE); consumeWave(); refresh();
     }
     @Override protected void onPause() {
-        windowBack.paused(); foreground=false; revokeCaptureDialog();
+        windowBack.paused(); foreground=false; revokeCaptureDialog(); revokeTranscriptDialog();
         if(graph!=null) {
             refresh();
             graph.appState().removeListener(appStateListener); graph.coordinator().removeListener(appStateListener);
@@ -396,7 +489,7 @@ public final class MainActivity extends ComponentActivity {
     }
     @Override protected void onDestroy() {
         if(graph!=null && foreground)graph.cancelLiveRecording();
-        revokeCaptureDialog(); revokeWave(); if(exportPage!=null)exportPage.destroy(); appStateListener.detach(); super.onDestroy();
+        revokeCaptureDialog(); revokeTranscriptDialog(); revokeWave(); if(exportPage!=null)exportPage.destroy(); appStateListener.detach(); super.onDestroy();
     }
     private final UiRefresh appStateListener=new UiRefresh(this);
     private static final class UiRefresh implements AppState.Listener, ModelReadiness.Listener, TaskCoordinator.Listener, TextExportController.Listener, ModelManagementState.Listener, Runnable {

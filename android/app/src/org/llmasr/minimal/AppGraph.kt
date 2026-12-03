@@ -4,7 +4,16 @@ import android.content.Context
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.ArrayList
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicReference
@@ -13,6 +22,7 @@ import org.json.JSONObject
 import org.llmasr.minimal.asr.InferenceAdapter
 import org.llmasr.minimal.asr.JniNativeTranscription
 import org.llmasr.minimal.asr.LoggingInferencePhaseListener
+import org.llmasr.minimal.asr.TranscriptOptions
 import org.llmasr.minimal.audio.WaveInput
 import org.llmasr.minimal.diagnostics.LogExportController
 import org.llmasr.minimal.diagnostics.RuntimeLogEventKind
@@ -54,7 +64,8 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     private val textExport: TextExportController<android.net.Uri>?, private val asrOperation: AsrOperation?,
     private val readiness: ModelReadiness?, private val modelAccess: ModelAccess?, private val catalog: ModelCatalog?,
     private val runtimeLogStore: RuntimeLogStore?, private val runtimeLogWorker: RuntimeLogWorker?,
-    private val imeBackend: ImeBackend, private val liveSession: LiveRecordingSession) {
+    private val imeBackend: ImeBackend, private val liveSession: LiveRecordingSession,
+    private val transcriptSettings: TranscriptSettings) {
     private val modelState = ModelManagementState()
     private val modelControl = ModelOperationControl()
     private val modelManagement: ModelManagementController
@@ -115,6 +126,88 @@ class AppGraph private constructor(private val context: OperationContext?, priva
             if (!admitted && before.pending == null && settings.reject(before, before, enabled)) appState!!.notifyChange()
             admitted && attempt != null
         } catch (rejected: RejectedExecutionException) { false }
+    }
+
+    class TranscriptSettingsState internal constructor(val options: TranscriptOptions, val message: String)
+    fun transcriptSettings(): TranscriptSettingsState = transcriptSettings.current
+
+    /** Shared worker orders durable publication and admission on both surfaces. */
+    fun saveTranscriptSettings(expected: TranscriptSettingsState, next: TranscriptOptions): Boolean {
+        if (transcriptSettings.current !== expected) return false
+        var currentAtAdmission = false
+        return try {
+            val accepted = coordinator!!.submit({
+                if (currentAtAdmission) {
+                    transcriptSettings.save(next)
+                    appState!!.notifyChange()
+                }
+            }, { currentAtAdmission = transcriptSettings.current === expected })
+            accepted && currentAtAdmission
+        } catch (rejected: RejectedExecutionException) { false }
+    }
+
+    private class TranscriptSettings(private val app: Context) {
+        private val directory get() = app.noBackupFilesDir.toPath()
+        private val maxBytes = 4096
+        @Volatile var current = try { TranscriptSettingsState(load(), "") }
+        catch (failure: Exception) { TranscriptSettingsState(TranscriptOptions.OFF, "无法读取设置；本进程使用关闭状态。") }
+            private set
+
+        private fun load(): TranscriptOptions {
+            val target = directory.resolve("transcript-options-v1")
+            if (Files.notExists(target, NOFOLLOW_LINKS)) return TranscriptOptions.OFF
+            if (!Files.isRegularFile(target, NOFOLLOW_LINKS)) throw IOException("设置文件无效")
+            val bytes = ByteBuffer.allocate(maxBytes + 1)
+            FileChannel.open(target, READ, NOFOLLOW_LINKS).use { input ->
+                while (bytes.hasRemaining() && input.read(bytes) > 0) { /* bounded local read */ }
+            }
+            if (!bytes.hasRemaining()) throw IOException("设置文件过大")
+            bytes.flip()
+            val encoded = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(bytes).toString()
+            val fields = encoded.split('\u0000')
+            if (fields.size != 5 || fields[0] != "v1") throw IOException("设置格式无效")
+            fun flag(value: String): Boolean = when (value) {
+                "0" -> false
+                "1" -> true
+                else -> throw IOException("设置开关无效")
+            }
+            return TranscriptOptions.parse(flag(fields[1]), fields[2], flag(fields[3]), fields[4])
+        }
+
+        private fun persist(options: TranscriptOptions) {
+            fun flag(on: Boolean) = if (on) "1" else "0"
+            val encoded = listOf("v1", flag(options.hotwordsEnabled), options.hotwords,
+                flag(options.templateEnabled), options.template).joinToString("\u0000").toByteArray(StandardCharsets.UTF_8)
+            check(encoded.size <= maxBytes) { "设置编码过大" }
+            val directory = directory
+            val target = directory.resolve("transcript-options-v1")
+            val part = Files.createTempFile(directory, ".transcript-options-", ".part")
+            try {
+                FileChannel.open(part, WRITE, NOFOLLOW_LINKS).use { output ->
+                    val buffer = ByteBuffer.wrap(encoded)
+                    while (buffer.hasRemaining()) output.write(buffer)
+                    output.force(true)
+                }
+                Files.move(part, target, ATOMIC_MOVE, REPLACE_EXISTING)
+                val directoryFd = android.system.Os.open(directory.toString(), android.system.OsConstants.O_RDONLY or
+                    android.system.OsConstants.O_NOFOLLOW, 0)
+                try {
+                    if (!android.system.OsConstants.S_ISDIR(android.system.Os.fstat(directoryFd).st_mode)) throw IOException("设置目录无效")
+                    android.system.Os.fsync(directoryFd)
+                } finally { android.system.Os.close(directoryFd) }
+            } finally { Files.deleteIfExists(part) }
+        }
+
+        fun save(options: TranscriptOptions) {
+            current = try {
+                persist(options)
+                TranscriptSettingsState(options, "已保存；下次转写生效。")
+            } catch (failure: Exception) {
+                TranscriptSettingsState(TranscriptOptions.disabled(current.options),
+                    "无法确认保存；本进程两项均已关闭，重启后以磁盘为准。请重试保存。")
+            }
+        }
     }
 
     private class RecordingSettings(private val app: Context, private val choice: RecordingChoice) {
@@ -268,6 +361,8 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                     override fun read(): String? = app.getSharedPreferences("inference-backend", Context.MODE_PRIVATE).getString("backend", null)
                     override fun commit(value: String): Boolean = app.getSharedPreferences("inference-backend", Context.MODE_PRIVATE).edit().putString("backend", value).commit()
                 }))
+                val transcriptSettings = TranscriptSettings(app)
+                val transcriptOptions = { transcriptSettings.current.options }
                 val logPersistence = RuntimeLogPersistence(opCtx.filesDir())
                 val logFailure = RuntimeLogPersistence.FailureSink { reason -> logStore.append(RuntimeLogEventKind.LOG_PERSISTENCE_FAILED, RuntimeLogSource.SHARED, null, reason) }
                 val logWorker = RuntimeLogWorker(logStore, logPersistence, logFailure)
@@ -275,6 +370,9 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                     override fun invokeWithListener(config: String?, wav: String?, language: String?, cache: String?, listener: org.llmasr.minimal.asr.InferencePhaseListener?): ByteArray? {
                         return nativeCall { bridge.invokeWithListener(config, wav, language, cache, listener) }
                     }
+                    override fun invokeWithContext(config: String?, wav: String?, language: String?, cache: String?, hotwordContext: String,
+                        listener: org.llmasr.minimal.asr.InferencePhaseListener?): ByteArray? =
+                        nativeCall { bridge.invokeWithContext(config, wav, language, cache, hotwordContext, listener) }
                 }
                 val inference = InferenceAdapter(logStore, access::requireResidentReady, null, checkedBridge, object : InferenceAdapter.Session {
                     override fun enter(): Any = access.enterRequest()
@@ -292,9 +390,9 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                         override fun close() = stream.close() // Also close after ASR reports poison.
                     }
                 }
-                val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access)
-                val imeBackend = ImeBackend(opCtx, repository, inference, access, liveSession)
-                val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, imeBackend, liveSession)
+                val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access, transcriptOptions)
+                val imeBackend = ImeBackend(opCtx, repository, inference, access, liveSession, transcriptOptions)
+                val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, imeBackend, liveSession, transcriptSettings)
                 built.recordingObserver = WaveInput.Observer { pcm, control ->
                     when (bridge.observeSilero(sileroAsset, pcm, control)) {
                         1 -> WaveInput.Observation.SPEECH

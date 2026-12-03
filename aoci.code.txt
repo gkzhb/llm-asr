@@ -1,0 +1,7 @@
+#AOCI-CODE-VOLUME: 1
+
+===/home/zhb/gitrep/llm-asr/===
+
+===/home/zhb/gitrep/llm-asr/android/app/src/org/llmasr/minimal/asr/===
+InferencePhase.kt[IO5T]: F:定义 model load 与 inference 的 JNI 阶段码显式 ABI，避免依赖 enum ordinal | R:code:android/app/src/org/llmasr/minimal/asr/InferencePhaseListener.kt | A:@JvmField code: Int 与四个枚举常量 MODEL_LOAD_STARTED(1)/MODEL_LOAD_COMPLETED(2)/INFERENCE_STARTED(3)/INFERENCE_COMPLETED(4) | S:code 须与 asr_jni.cpp 保持同步；failures/terminals 不在该枚举中
+InferencePhaseListener.kt[IO5T]: F:接收每请求同步 native-worker 阶段回调 | R:code:android/app/src/org/llmasr/minimal/asr/InferencePhase.kt | A:onPhase(code: Int)；伴生 @JvmField NONE | S:无 Activity/文件系统/UI 工作；JNI 解析 onPhase(I)V 并隔离任何新 Java throwable，不得清除日志前已挂起异常；无 native 终态回调，成功仅在 Java 解析后决定

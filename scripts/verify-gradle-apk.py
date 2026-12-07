@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+from native_build_lease import lease
 import os
 import re
 import shutil
@@ -40,7 +41,7 @@ def collect_build_inputs(root):
                      'core/build.gradle.kts', 'core/gradle.lockfile',
                      'android/asr-runtime/build.gradle.kts', 'android/asr-runtime/gradle.lockfile']:
         inputs.add(relative)
-    for folder in ['gradle', 'scripts', 'tests', 'android/app/res', 'native/cmake',
+    for folder in ['gradle', 'scripts', 'tests', 'android/app/res', 'native/cmake', 'native/tts',
                    'core/src', 'android/asr-runtime/src']:
         inputs.update(str(p.relative_to(root)) for p in (root / folder).rglob('*')
                       if p.is_file() and '__pycache__' not in p.parts)
@@ -333,13 +334,19 @@ def verify_legacy_binding(apk, report, native_build, report_names, baseline, *, 
 
 
 def verify(apk_dir, report_dir, native_build):
+    # One generation from native reads/replay through APK/native report copies.
+    with lease(native_build.absolute()) as fd:
+        return _verify_locked(apk_dir, report_dir, native_build, fd)
+
+
+def _verify_locked(apk_dir, report_dir, native_build, lock_fd):
     baseline = json.loads((ROOT / 'gradle/baseline-inputs.json').read_text())
     subprocess.run(['python3', str(ROOT / 'tests/module_owners_test.py')], check=True)
     import importlib.util
     spec = importlib.util.spec_from_file_location('native_verify', ROOT / 'scripts/verify-native-artifact.py')
     native_verify = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(native_verify)
-    native_result = native_verify.verify(native_build.absolute(), approved_native_source())
+    native_result = native_verify.verify(native_build.absolute(), approved_native_source(), lock_fd)
     package_assets.validate_notice_pins(ROOT, baseline)
     package_assets.read_model(ROOT, baseline)
     apks = sorted(apk_dir.glob('*.apk'))
@@ -384,16 +391,16 @@ def verify(apk_dir, report_dir, native_build):
         with zipfile.ZipFile(apk) as archive:
             native.write_bytes(archive.read('lib/arm64-v8a/libqwen_asr_jni.so'))
         subprocess.run(['python3', str(ROOT / 'scripts/check-jni-symbols.py'),
-                        str(classes), str(native)], check=True)
+                        str(classes), str(native), '--combined'], check=True, pass_fds=(lock_fd,))
     verify_legacy_binding(apk, report, native_build, commands, baseline)
     shutil.copyfile(native_build / 'artifact/verification.json', report / 'native-verification.json')
-    for name in ('native-link.rsp', 'native-link.map', 'native-link-driver.txt'):
+    for name in ('native-link.rsp', 'native-link.map', 'native-link-driver.txt', 'native-dynamic-exports.map'):
         shutil.copyfile(native_build / 'artifact' / name, report / name)
     fingerprints = collect_build_inputs(ROOT)
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.32-debug', 'version_code': 32,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.33-debug', 'version_code': 33,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

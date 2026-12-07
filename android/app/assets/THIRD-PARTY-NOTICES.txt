@@ -4,7 +4,7 @@ Pinned commit: a03b005cf6f888ebf092e4753840f935827f9c36
 Local modifications: mnn-p0, mnn-whisper-periodic-hann, mnn-asr-boundary-positions,
 mnn-asr-primary-runtime, mnn-asr-opencl-isolation and mnn-asr-request-cleanup.
 See the exact project patches and locks. License: MNN-LICENSE.txt.
-Native library: lib/arm64-v8a/libqwen_asr_jni.so (the App's combined MNN/ASR/VAD library).
+Native library: lib/arm64-v8a/libqwen_asr_jni.so (the App's combined MNN/ASR/VAD/TTS library).
 FlatBuffers, half and TensorFlow contributions: FLATBUFFERS-LICENSE.txt,
 HALF-LICENSE.txt and TENSORFLOW-LICENSE.txt.
 Skia/AOSP adaptations: SKIA-ATTRIBUTION.txt and SKIA-LICENSE.txt.
@@ -34,8 +34,20 @@ Weights are NOT included in this APK. Model import is pinned to project SHA-256 
 Model revision: 4ce9cc728b473a5aedbe7b6e1ea45646316824dc
 Source: https://modelscope.cn/models/Qwen/Qwen3-ASR-0.6B
 
-App debug version 0.27-debug is scoped to the requester's private phone test;
-no public distribution claim. This edition does not include the example WAV.
+MeloTTS on-device playback uses a locally adapted text frontend from Sherpa-MNN
+(MNN a03b005cf6f888ebf092e4753840f935827f9c36), Kaldifst 1.7.11, OpenFST
+sherpa-onnx-2024-06-19, and cppjieba sherpa-onnx-2024-04-19 with bundled limonp.
+The exact source archives, original source revisions and transformations are
+recorded in native/tts/source-lock.json and scripts/prepare-melo-sources.py.
+Local changes: quiet and checked failure paths in Sherpa-MNN, limonp and
+OpenFST; no process exit, untrusted filename dispatch or content logging on
+the intended application path. Kaldifst normalizer arithmetic is unchanged.
+See MELOTTS-FRONTEND-NOTICES.txt for the upstream Apache-2.0 and MIT terms and
+credits. MyShell.ai MeloTTS model is not included in the APK; the separate
+model pack retains the published MIT license and fixes all asset hashes.
+
+This debug build is scoped to the requester's private phone test; no public
+distribution claim. This edition does not include the example WAV.
 
 Kotlin standard library 2.0.21 and JetBrains JVM annotations: JetBrains and respective authors.
 Source: https://github.com/JetBrains/kotlin

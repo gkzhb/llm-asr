@@ -373,14 +373,15 @@ def switch_sources(out, baseline):
         generated[name] = next_app.STUBS[name]
     for name in ('LogsActivity', 'ModelManagementActivity'):
         generated[f'org/llmasr/minimal/{name}.java'] = f'package org.llmasr.minimal; public class {name} {{}}'
-    for name in ('org/llmasr/minimal/platform/ActivityWindow.java', 'androidx/activity/ComponentActivity.java', 'org/llmasr/minimal/AppScreen.java'):
+    for name in ('org/llmasr/minimal/platform/ActivityWindow.java', 'androidx/activity/ComponentActivity.java', 'org/llmasr/minimal/AppScreen.java',
+                 'org/llmasr/minimal/tts/MeloApp.kt'):
         generated[name] = nav.stubs()[name]
     generated['org/llmasr/minimal/RecordingSwitchContractTest.java'] = BASELINE_HARNESS if baseline else SWITCH_HARNESS
     names = (ROOT / 'scripts/test-minimal-apk.sh').read_text().split('host_classes=(', 1)[1].split(')', 1)[0].split()
     names += ['MainActivity', 'AppGraph', 'transcription.AsrOperation', 'platform.OperationContext',
               'ime.ImeBackend', 'model.AndroidModelVerificationIo', 'model.SafModelZipSource', 'audio.SpeechSegmenter',
               'transcription.LiveRecording', 'transcription.LiveRecordingEvents', 'transcription.LiveRecordingSession',
-              'transcription.LiveParagraph']
+              'transcription.LiveParagraph', 'tts.MeloReadAloud', 'tts.MeloModelStore', 'MeloUi', 'ActivityRefresh']
     for name in dict.fromkeys(names):
         path = next_app.source(name.replace('.', '/'))
         generated['org/llmasr/minimal/' + str(path.relative_to(nav.BASE))] = path.read_text()
@@ -404,7 +405,7 @@ def switches(out, baseline=False, negative=False):
         require(original.count(anchor) == 1, 'exact retry mutant anchor')
         # The ignored copied source is intentionally retained, including on failure.
         graph.write_bytes(original.replace(anchor, b'submitRecordingChoice(choice, !it, expected)'))
-    nav.owned.write_json(out / 'inputs.json', [next_app.identity(p) for p in sources + [Path(__file__)]])
+    nav.owned.write_json(out / 'inputs.json', [next_app.identity(p) for p in sources + [Path(__file__), ROOT / 'tests/fixtures/melotts/MeloAppHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationHost.kt']])
     classes = out / 'classes'
     result = nav.lifecycle.run(['bash', str(ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '',
                                 *map(str, sources)], out, 'switches-compile', 270)
@@ -437,6 +438,9 @@ def suite(out):
     nav.owned.write_json(out / 'tools.json', nav.owned.tool_identity(out))
     old, = [p for p in sources if p.name == 'NavigationContractTest.java']
     sources.remove(old)
+    # Navigation-only Kotlin caller targets the old navigation harness; this
+    # settings suite deliberately replaces that harness, not the Melo adapter.
+    sources = [p for p in sources if p.name not in ('MeloNavigationHost.kt', 'MeloNavigationEntry.kt')]
     caller = old.with_name('SettingsContractTest.java')
     caller.write_text(HARNESS)
     sources.append(caller)
@@ -464,13 +468,13 @@ def suite(out):
         else:
             require(result.returncode == 0 and b'PASS real MainActivity settings' in result.stdout, 'actual listener failed: ' + result.stderr.decode())
     route('green')
-    activity, = [p for p in sources if p.name == 'MainActivity.java']
+    activity, = [p for p in sources if p.name == 'MainActivity.kt']
     original = activity.read_bytes()
-    before = b'if(!foreground || page!=Page.INFERENCE_SETTINGS)return;'
+    before = b'if (!foreground || page != Page.INFERENCE_SETTINGS) return'
     require(original.count(before) == 1, 'exact listener mutant anchor')
     # A busy click must still reach the authoritative rejecting transaction, not
     # fabricate local acceptance/skip the listener with stale presentation state.
-    activity.write_bytes(original.replace(before, b'if(!foreground || page!=Page.INFERENCE_SETTINGS || graph.coordinator().isBusy())return;'))
+    activity.write_bytes(original.replace(before, b'if (!foreground || page != Page.INFERENCE_SETTINGS || graph.coordinator()!!.isBusy()) return'))
     try:
         route('mutant', True)
     finally:

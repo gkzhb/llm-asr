@@ -28,7 +28,7 @@ def validated_inputs(root, native_path):
         raise ValueError('Unknown baseline schema')
     package_assets.validate_notice_pins(root, baseline)
     silero_bytes = package_assets.read_model(root, baseline)
-    for folder in ('android/app/src', 'android/app/assets', 'native/apk', 'patches'):
+    for folder in ('android/app/src', 'android/app/assets', 'native/apk', 'native/tts', 'patches'):
         expected_files = {relative for relative in baseline['files']
                           if relative.startswith(folder + '/')}
         actual_files = {str(path.relative_to(root)) for path in (root / folder).rglob('*')

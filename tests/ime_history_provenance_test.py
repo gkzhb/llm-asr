@@ -56,6 +56,23 @@ def basic():
         inputs.write_text(json.dumps([protocol.mixed.identity(sink)]))
         if protocol.validate_inputs(root) != [str(sink)]:
             raise RuntimeError('exact snapshot sink must validate')
+        melo_rel = 'org/llmasr/minimal/tts/MeloApp.kt'
+        fake = root / 'fakes' / melo_rel
+        fake.parent.mkdir(parents=True)
+        expected = protocol.mixed.stubs()[melo_rel] + '\n'
+        fake.write_text(expected)
+        inputs.write_text(json.dumps([protocol.mixed.identity(p) for p in (sink, fake)]))
+        if protocol.validate_inputs(root) != [str(sink), str(fake)]:
+            raise RuntimeError('exact Melo assembly host fake must validate')
+        fake.write_text(expected.replace('Unexpected TTS use', 'Unexpected changed TTS use'))
+        inputs.write_text(json.dumps([protocol.mixed.identity(p) for p in (sink, fake)]))
+        try:
+            protocol.validate_inputs(root)
+        except ValueError as error:
+            if str(error) != 'history provenance: current calibrated fake input':
+                raise
+        else:
+            raise RuntimeError('forged Melo host fake with refreshed hash accepted')
         sink.write_text(sink.read_text().replace('val description: String', 'val description: Int'))
         inputs.write_text(json.dumps([protocol.mixed.identity(sink)]))
         reject(lambda: protocol.validate_inputs(root), 'forged generated snapshot sink with fresh hash')

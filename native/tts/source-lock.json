@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "mnn_revision": "a03b005cf6f888ebf092e4753840f935827f9c36",
+  "tree_sha256": "d3746d39df9bd9b062c9cb005f88190cfc9f338af6cdf1bc6eb43515f7d7b856",
+  "archives": {
+    "openfst-sherpa-onnx-2024-06-19": {
+      "url": "https://github.com/csukuangfj/openfst/archive/refs/tags/sherpa-onnx-2024-06-19.tar.gz",
+      "bytes": 1244216,
+      "sha256": "5c98e82cc509c5618502dde4860b8ea04d843850ed57e6d6b590b644b268853d",
+      "license": "Apache-2.0"
+    },
+    "kaldifst-1.7.11": {
+      "url": "https://github.com/k2-fsa/kaldifst/archive/refs/tags/v1.7.11.tar.gz",
+      "bytes": 170847,
+      "sha256": "b43b3332faa2961edc730e47995a58cd4e22ead21905d55b0c4a41375b4a525f",
+      "license": "Apache-2.0"
+    },
+    "cppjieba-sherpa-onnx-2024-04-19": {
+      "url": "https://github.com/csukuangfj/cppjieba/archive/refs/tags/sherpa-onnx-2024-04-19.tar.gz",
+      "bytes": 39180,
+      "sha256": "03e5264687f0efaef05487a07d49c3f4c0f743347bfbf825df4b30cc75ac5288",
+      "license": "MIT (cppjieba and bundled limonp)"
+    }
+  },
+  "sherpa_files": {
+    "melo-tts-lexicon.cc": "00788d101b76093e57ed427a20dbe6adf2b64e661db8830915e180ab1a964c60",
+    "symbol-table.cc": "6c24eccc07f97d14ec42170271a0ce47f6156c32b3bc98f4d998116ffd69d9e9",
+    "text-utils.cc": "7fbae090d1c9a6946c2561bc008d43fd6715a3dbe42af47f413ef9981258bf73",
+    "file-utils.cc": "25a910ec22f35c0cd7091421eaa24d33236208b6ae72a7796eb510c3f87a1108",
+    "lexicon.cc": "7abc40aa0955ea28970ffa5c68b9f5a7e13bfbf68d41802fbf51973f4341cd57"
+  }
+}

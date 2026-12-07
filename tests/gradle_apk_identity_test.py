@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed checks over an existing public development APK; no device/key access."""
+import fcntl
 import importlib.util
 import json
 import os
@@ -17,6 +18,23 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 spec = importlib.util.spec_from_file_location('gradle_apk_verify', ROOT / 'scripts/verify-gradle-apk.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+
+
+def assert_native_lease(case, build, lease_fd):
+    # Observe the real lease at the actual native verifier call boundary, not a
+    # mocked lock or a lock-file-exists proxy for generation ownership.
+    lock = build / '.artifact-build.lock'
+    held, actual = os.fstat(lease_fd), lock.stat()
+    case.assertEqual((held.st_dev, held.st_ino), (actual.st_dev, actual.st_ino))
+    info = Path('/proc/self/fdinfo/' + str(lease_fd)).read_text()
+    case.assertTrue(any('FLOCK' in line and 'WRITE' in line
+                        for line in info.splitlines() if line.startswith('lock:')))
+    competing = os.open(lock, os.O_RDWR)
+    try:
+        with case.assertRaises(BlockingIOError):
+            fcntl.flock(competing, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    finally:
+        os.close(competing)
 
 
 class ComposeManifestPolicyTests(unittest.TestCase):
@@ -109,7 +127,8 @@ class NativeBoundaryTests(unittest.TestCase):
         class StopAfterNativeBoundary(Exception):
             pass
         called = []
-        def intercept(build, prepared):
+        def intercept(build, prepared, lease_fd):
+            assert_native_lease(self, build, lease_fd)
             called.append((build, prepared))
             self.assertEqual(prepared, fixture.source)
             raise StopAfterNativeBoundary()
@@ -128,6 +147,7 @@ class NativeBoundaryTests(unittest.TestCase):
                 spec.loader.exec_module = execute_native
             return spec
         build = fixture.repo / 'android/app/build/native-debug'
+        build.mkdir(parents=True)
         with patch.object(importlib.util, 'spec_from_file_location', side_effect=loader), patch.object(module.subprocess, 'run') as owners:
             with self.assertRaises(StopAfterNativeBoundary):
                 module.verify(fixture.repo / 'apk', fixture.repo / 'report', build)
@@ -169,7 +189,8 @@ class IdentityTests(unittest.TestCase):
         class StopAfterNativeBoundary(Exception):
             pass
         called = []
-        def intercept(build, prepared):
+        def intercept(build, prepared, lease_fd):
+            assert_native_lease(self, build, lease_fd)
             called.append((build, prepared))
             if prepared != module.approved_native_source():
                 raise AssertionError('APK verifier selected stale/override prepared root')
@@ -185,6 +206,7 @@ class IdentityTests(unittest.TestCase):
                 spec.loader.exec_module = execute
             return spec
         build = self.report / 'native-build'
+        build.mkdir()
         with patch.object(importlib.util, 'spec_from_file_location', side_effect=loader), \
              patch.object(module.subprocess, 'run') as module_owner:
             with self.assertRaises(StopAfterNativeBoundary):

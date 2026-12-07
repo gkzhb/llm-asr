@@ -59,7 +59,7 @@ INVENTORY = (
     'docs/model-management.md',
     'docs/runtime-logs.md',
     'docs/voice-ime.md',
-    'android/app/src/org/llmasr/minimal/MainActivity.java',
+    'android/app/src/org/llmasr/minimal/MainActivity.kt',
     'android/app/src/org/llmasr/minimal/ModelManagementActivity.java',
     'android/app/src/org/llmasr/minimal/AsrImeService.kt',
     'android/app/src/org/llmasr/minimal/ImeTextEditActivity.java',

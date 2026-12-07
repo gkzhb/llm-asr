@@ -25,18 +25,33 @@ file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qwen-target-object-paths.txt"
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qwen-objects.txt"
     CONTENT "$<JOIN:${qwen_objects},\n>\n")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+file(STRINGS "${CMAKE_CURRENT_BINARY_DIR}/melo-native/melo-objects.txt" qwen_melo_link_objects)
+if(NOT qwen_melo_link_objects)
+    message(FATAL_ERROR "Verified MeloTTS native build is required")
+endif()
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/artifact/libqwen_asr_jni.so"
            "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-link-provenance.json"
     BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-link.map"
                "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-link.rsp"
                "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-link-driver.txt"
+               "${CMAKE_CURRENT_BINARY_DIR}/artifact/native-dynamic-exports.map"
     COMMAND "${Python3_EXECUTABLE}" "${QWEN_LINK_SCRIPT}"
         --objects "${CMAKE_CURRENT_BINARY_DIR}/qwen-objects.txt"
         --compiler "${QWEN_COMPILER}" --source "${QWEN_JNI_SOURCE}"
         --mnn-source "${CMAKE_CURRENT_SOURCE_DIR}" --header "${QWEN_JNI_HEADER}"
         --output "${CMAKE_CURRENT_BINARY_DIR}/artifact/libqwen_asr_jni.so"
-    DEPENDS ${qwen_objects} "${QWEN_LINK_SCRIPT}" "${QWEN_JNI_SOURCE}" "${QWEN_JNI_HEADER}"
+    DEPENDS ${qwen_objects} ${qwen_melo_link_objects} "${QWEN_LINK_SCRIPT}" "${QWEN_JNI_SOURCE}" "${QWEN_JNI_HEADER}"
+            "${CMAKE_CURRENT_BINARY_DIR}/melo-native/melo-objects.txt"
+            "${CMAKE_CURRENT_BINARY_DIR}/melo-native/CMakeCache.txt"
+            "${CMAKE_CURRENT_BINARY_DIR}/melo-native/compile_commands.json"
+            "${CMAKE_CURRENT_BINARY_DIR}/jni-check/headers/org_llmasr_minimal_tts_JniMeloSynthesis.h"
+            "${CMAKE_CURRENT_LIST_DIR}/../../scripts/melo_object_binding.py"
+            "${CMAKE_CURRENT_LIST_DIR}/../../scripts/native_build_lease.py"
+            "${CMAKE_CURRENT_LIST_DIR}/../../scripts/prepare-melo-sources.py"
+            "${CMAKE_CURRENT_LIST_DIR}/../tts/source-lock.json"
+            "${CMAKE_CURRENT_LIST_DIR}/../tts/dynamic-exports.txt"
+            "${CMAKE_CURRENT_LIST_DIR}/../../scripts/native_dynamic_abi.py"
             "${CMAKE_CURRENT_LIST_DIR}/../apk/model_graph_policy.h"
             "${CMAKE_CURRENT_LIST_DIR}/../apk/silero_observation.h"
             "${CMAKE_CURRENT_LIST_DIR}/../object-inventory.json"

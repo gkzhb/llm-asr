@@ -52,6 +52,7 @@ import org.llmasr.minimal.modelmanagement.ModelOperationControl
 import org.llmasr.minimal.modelmanagement.ModelPickerTickets
 import org.llmasr.minimal.platform.OperationContext
 import org.llmasr.minimal.task.TaskCoordinator
+import org.llmasr.minimal.tts.MeloApp
 import org.llmasr.minimal.transcription.AppReportWriter
 import org.llmasr.minimal.transcription.AppState
 import org.llmasr.minimal.transcription.LiveRecordingSession
@@ -71,6 +72,9 @@ class AppGraph private constructor(private val context: OperationContext?, priva
     private val modelManagement: ModelManagementController
     private val pickerTickets = ModelPickerTickets()
     private var recordingObserver: WaveInput.Observer? = null
+    private var meloFactory: (() -> MeloApp)? = null
+    private val melo by lazy { meloFactory?.invoke() }
+    fun meloReadAloud(): MeloApp? = melo
     enum class RecordingChoice(val label: String, internal val preference: String) {
         OBSERVATION("离线语音观察", "recording-observation"),
         APP_LIVE("实时分段（主 App）", "app-live-recording"),
@@ -398,6 +402,9 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                 val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access, transcriptOptions)
                 val imeBackend = ImeBackend(opCtx, repository, inference, access, liveSession, transcriptOptions)
                 val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, imeBackend, liveSession, transcriptSettings)
+                built.meloFactory = {
+                    MeloApp(app, coordinator, { access.requestRelease(); access.release() }) { state.notifyChange() }
+                }
                 built.recordingObserver = WaveInput.Observer { pcm, control ->
                     when (bridge.observeSilero(sileroAsset, pcm, control)) {
                         1 -> WaveInput.Observation.SPEECH

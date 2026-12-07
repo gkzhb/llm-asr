@@ -12,22 +12,22 @@ def require_contract(condition, diagnostic):
     if not condition:
         raise AssertionError(diagnostic)
 
-require_contract(manifest.get(ns+'versionName') == '0.32-debug', 'manifest/package contract assertion')
-require_contract(manifest.get(ns+'versionCode') == '32', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionName') == '0.33-debug', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionCode') == '33', 'manifest/package contract assertion')
 def check_version_declarations(source, xml):
     # AGP owns final package version after staging removes the source attributes.
     code = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', source, re.M)
     name = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', source, re.M)
-    if code != ['32'] or name != ['0.32-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
-        raise AssertionError('App version declarations must agree at 32 / 0.32-debug')
+    if code != ['33'] or name != ['0.33-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
+        raise AssertionError('App version declarations must agree at 33 / 0.33-debug')
 dsl = (android / 'build.gradle.kts').read_text()
 check_version_declarations(dsl, manifest)
-for before, after in [('versionCode = 32', 'versionCode = 31'), ('versionName = "0.32-debug"', 'versionName = "0.31-debug"')]:
+for before, after in [('versionCode = 33', 'versionCode = 32'), ('versionName = "0.33-debug"', 'versionName = "0.32-debug"')]:
     require_contract(dsl.count(before) == 1, 'unique version declaration fixture')
     try:
         check_version_declarations(dsl.replace(before, after), manifest)
     except AssertionError as failure:
-        require_contract(str(failure) == 'App version declarations must agree at 32 / 0.32-debug', 'manifest/package contract assertion')
+        require_contract(str(failure) == 'App version declarations must agree at 33 / 0.33-debug', 'manifest/package contract assertion')
     else:
         raise AssertionError('version declaration guard accepted independent stale field')
 merge_remove = '{http://schemas.android.com/tools}node'
@@ -291,7 +291,7 @@ for old, replacement in [(queue, queue.replace('(1)', '(2)')), (codec, 'bytesWit
         raise AssertionError('log export guard accepted target mutation')
 require_contract(('runtimeLogStore()!!.snapshot()' if log_kotlin else 'runtimeLogStore().snapshot()') in log_page and 'RuntimeLogText.export(state)' in log_page, 'manifest/package contract assertion')
 require_contract('refresh.stop()' in log_page and ('WeakReference(a)' if log_kotlin else 'WeakReference<LogsActivity>') in log_page, 'manifest/package contract assertion')
-require_contract('if(foreground && page==Page.HOME)guardCapture(() -> startActivity(new Intent(this,LogsActivity.class)))' in java('MainActivity'), 'manifest/package contract assertion')
+require_contract('if (foreground && page == Page.HOME) guardCapture { startActivity(Intent(this, LogsActivity::class.java)) }' in java('MainActivity'), 'manifest/package contract assertion')
 require_contract('reportCancellation(r.cancel()); action.run()' in java('MainActivity'), 'manifest/package contract assertion')
 require_contract('LogsActivity' not in activity and 'page.cancelOwn(); returnHome();' in activity, 'manifest/package contract assertion')
 # Isolate weakening of just the LogsActivity node, leaving the model page intact.

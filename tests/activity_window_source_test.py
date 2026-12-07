@@ -31,7 +31,8 @@ def check_pages(pages, manifest):
         # The same Compose viewport renders both ready and initialization-failure states.
         if '初始化失败，请重新安装完整应用。' not in text or text.index(configure) > text.index('AppGraph.install'):
             raise ValueError(name + ' failure viewport missing')
-        if syntax(text, 'new ActivityWindow.BackRegistration(this, this::onBackPressed)', 'ActivityWindow.BackRegistration(this, this::onBackPressed)') not in text:
+        kotlin_callback = 'ActivityWindow.BackRegistration(this, ::onBackPressed)' if name == 'MainActivity' else 'ActivityWindow.BackRegistration(this, this::onBackPressed)'
+        if syntax(text, 'new ActivityWindow.BackRegistration(this, this::onBackPressed)', kotlin_callback) not in text:
             raise ValueError(name + ' callback must use existing back policy')
         if syntax(text, 'windowBack.resumed();', 'windowBack.resumed()') not in text or syntax(text, 'windowBack.paused();', 'windowBack.paused()') not in text:
             raise ValueError(name + ' back lifecycle missing')
@@ -43,11 +44,14 @@ def check_pages(pages, manifest):
         if matching[0].get(NS + 'windowSoftInputMode') != 'adjustResize':
             raise ValueError(name + ' resize policy missing')
     main = pages['MainActivity']
-    back = main[main.index('    @Override public void onBackPressed()'):main.index('    @Override protected void onDestroy()')]
-    if not (back.index('guardCapture(() ->') < back.index('coordinator().isBusy()') < back.rindex('super.onBackPressed()')):
+    kotlin = syntax(main, False, True)
+    back = main[main.index('    override fun onBackPressed()' if kotlin else '    @Override public void onBackPressed()'):
+                main.index('    public override fun onDestroy()' if kotlin else '    @Override protected void onDestroy()')]
+    if not (back.index('guardCapture {' if kotlin else 'guardCapture(() ->') < back.index('coordinator()!!.isBusy()' if kotlin else 'coordinator().isBusy()') < back.rindex('super.onBackPressed()')):
         raise ValueError('recording guard/busy/default order changed')
-    guard = main[main.index('    private void guardCapture('):main.index('    private void reportCancellation(')]
-    if 'setNegativeButton("继续录音",null)' not in guard or 'r.stop()' not in guard or 'reportCancellation(r.cancel()); action.run()' not in guard:
+    guard = main[main.index('    private fun guardCapture(' if kotlin else '    private void guardCapture('):
+                 main.index('    private fun reportCancellation(' if kotlin else '    private void reportCancellation(')]
+    if ('setNegativeButton("继续录音", null)' if kotlin else 'setNegativeButton("继续录音",null)') not in guard or 'r.stop()' not in guard or 'reportCancellation(r.cancel()); action.run()' not in guard:
         raise ValueError('capture navigation requires explicit three-choice arbitration')
     if 'page.cancelOwn(); returnHome();' not in pages['ModelManagementActivity']:
         raise ValueError('model cancel confirmation must retain real owner cleanup')
@@ -114,6 +118,7 @@ class WiringTests(unittest.TestCase):
                 actual = before
                 if syntax(pages[name], 'java', 'kotlin') == 'kotlin':
                     actual = actual.removeprefix('new ').rstrip(';')
+                    if name == 'MainActivity': actual = actual.replace('this::onBackPressed', '::onBackPressed')
                 self.assertEqual(pages[name].count(actual), 1)
                 pages[name] = pages[name].replace(actual, '')
                 with self.assertRaises(ValueError):

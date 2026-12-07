@@ -1,0 +1,46 @@
+# MeloTTS 离线朗读
+
+任务 `llm-asr-3iv`。本页记录实现中的资产协议与接入边界；**不代表当前 APK 已支持朗读**。
+
+## 固定模型包
+
+首版只选中英单音色 MeloTTS MNN FP16 **权重存储**，与[实测](research/cosyvoice-offline-tts-feasibility.md)同源。原始模型包是官方 sherpa-onnx `vits-melo-tts-zh_en.tar.bz2` release asset `203769960`，原始 ONNX SHA-256 `bf30582eb1b012250a35b1a4a80e7dfbcf8485e7bb9de0d95efbbeef0e4ad86d`；MNNConvert 3.6.1 转换后的 `model.mnn` 为 85,829,760 字节，SHA-256 `b51a8c3337230e8590db57ce8dc7ddcd4e76bdb4b14701e9da36c7963912a392`。保留原包的 MyShell.ai MIT 许可；第三方词表/字典/前端与原生代码的 NOTICE 闭包在正式引入前另核。
+
+已有校验通过的本地研究资产可用以下无网工具封装。命令拒绝覆盖已有结果；不下载、不重新量化、不把权重加入 APK 或 Git。
+
+```sh
+python3 -B model-tools/pack_melotts.py \
+  --model .work/gv4-tts/melo-convert-01/mnn-fp16.mnn \
+  --assets .work/gv4-tts/melo-prep-v2/assets \
+  --output .work/melotts-zh-en-fp16.melotts
+```
+
+`.melotts` 是固定字节串而不是 ZIP 或用户配置：魔数 `LLMASR-MELO-V1` 加 LF，之后按 `MeloModelStore` 的固定顺序串联 11 个文件，不含用户可控制的名称、路径、长度、压缩、链接或配置。每项必须满足 APK 源码固定的大小与 SHA-256，末尾不许附加字节。复制及核验使用有界缓冲；提供方流关闭成功、校验完成并通过发布仲裁后，才在 App 私有目录原子发布。取消若先于发布准入则不安装；下一次安装会回收唯一受管残片，绝不追随字典链接。文件提供方的打开、读取或关闭卡住时只占安装线程，ASR/IME 工作线程不受阻；仍运行的安装线程不会被提前释放。锁屏/交互状态检查也不持有安装仲裁锁；离页会撤销独立令牌，安装线程不保留 Activity。不涉及 ASR 的固定 ZIP 或模型管理策略。
+
+首个本机输出为 104,391,473 字节，SHA-256 `cb733dce2c54e21de9bb6576c4c8b58a69d28c71a13fee3bab1d54c8aa8d723a`。JVM 导入实测通过：完整包可导入并重新校验；拒绝取消、坏魔数、尾随字节、同大小坏哈希、单文件或安装目录符号链接及覆盖安装。该测试不调用 Android 文件选择器。
+
+## 前端源码与工程复现
+
+构建不联网。在已有并通过 `prepare-native-sources.py --check` 的 MNN source root 上，单独运行 `python3 -B scripts/prepare-melo-sources.py --cache <固定归档目录> --mnn-sources .work/clq-native/sources --output .work/melo-sources-v2`。仅承认 `native/tts/source-lock.json` 中的确切公开归档和派生树指纹；不得复制研究编译产物替代 prepare。生成 528 个普通源码和许可文件；CMake 只编译列出的 17 个对象（含 JNI 和声学入口），不运行上游 CMake，也不引入其他 Sherpa-MNN 功能或第二份 `.so`。原 ASR/MNN 对象门槛不变，MeloTTS 对象与源码另绑定至最终 native 报告。许可证和 NOTICE 收录在 `android/app/assets/MELOTTS-FRONTEND-NOTICES.txt`；模型包另带原模型 MIT。最终 ELF 源码归因和正式审查待完成。
+
+## Kotlin 与 JNI 来源
+
+新增 JVM 产品与主机测试实现均为 Kotlin。六个 Melo owner 保持原类名；App 层的 `MeloUi.kt` 负责按钮、有限 picker ticket、保存高水位和撤销令牌，`ActivityRefresh.kt` 将 TXT 轮询与终态通知使用不同回调身份。原 `MainActivity.java` 已删除，由相同 package/class 的 `MainActivity.kt` 保持 Manifest 入口与原生命周期、路由和公开 ABI。相对实施基点不新增或修改 Java 源；新导航接线与测试入口也在 Kotlin fixture，不藏在 Python 的 Java 字符串中。`JniMeloSynthesis.kt` 仍归 `asr-runtime`，其余 Melo owner 归 App；公用 coordinator 与 IME 不引入 TTS 依赖。
+
+`JniMeloSynthesis` 通过 `@JvmStatic external` 保持原 `private static native generateNative(byte[], byte[], BooleanSupplier): short[]`，不改 13 个 JNI 符号与 descriptor。原 ASR 继续 `javac -h`；Melo 由 `scripts/melo_kotlin_compilation.py` 在受控 Kotlin 2.0.21 / JDK17 工具和最小环境中将当前 canonical 源编译成 Java 8 class，保留实际命令终态。`scripts/generate-melo-jni-header.py` 先独立重编译当前源/工具，逐字节核对两个 standalone class，再对实际 `javap -p -s` 的 owner、static/native 形状和 descriptor 严格校验，生成 canonical C 头及绑定回执。C++ 强制包含该头；link 对象绑定与最终 native verifier 均再次独立 replay，并将编译/头回执关联到实际对象与 link provenance。不能通过把同 ABI 旧 class 换进来再更新摘要冒充当前源；负例实际编译旧 body、保持相同 ABI 后验证拒绝。AGP 和 standalone 编译器产出的 class 不要求 raw 字节相同，但必须有相同精确 native owner/ABI。没有新增长期 Java 镜像；旧 Java 候选的编译/审查回执不能替代当前 Kotlin 来源证据。
+
+### 同一 native build-root 重试
+
+受控编译的 `melo-kotlin-compilation/` 不是可复用 class 缓存。`build-native-artifact.sh` 实际持有原 `.artifact-build.lock` 的独占锁后，先调用受控工具的 `--prepare-only --lock-fd 9`，只退役该编译目录及紧邻 `jni-check/`；两个精确路径先递归 `lstat` 核查，发现 symlink/特殊文件即拒绝，不跟随、不删除。旧成功、编译失败或后续 native 失败留下的源码/class/header/stdout/stderr/receipt 一并移到 build-root 内 `.melo-kotlin-history/<独占新ID>/`，记录原路径和逐文件摘要，不覆盖旧归档；再由 ASR/JNI 当前源重新生成，`--compile-only` 不允许残留编译目录或旧 Melo class 冒充新编译。
+
+`native_build_lease.py` 为 builder、header/link replay、standalone native verifier 和 APK/native 报告绑定共用同一 `.artifact-build.lock` 协议。内部调用必须验证继承 FD 与原锁 inode、实际 FLOCK WRITE 状态，不递归另开同锁；无继承 FD 的独立 verifier 取得同一独占锁后才读取、复编或写回执。APK 路径从 native verifier 到读取 link evidence、复制 native 回执和写 APK 绑定报告全程持有同一代 lease，不能中途混代。无效继承 FD 不 fallback 到新锁。
+
+受控工具不凭锁文件存在推断有权处置：验证继承 FD 与原锁 inode、实际 FLOCK WRITE 状态一致。真实 header、link 和 verifier 的 Kotlin 独立 replay 编译子进程也继承经验证的同一锁 FD；lease 退出仅 close、不显式 LOCK_UN，祖先被结束后仍运行的真实编译器继续保护所读代。回归会控制真实 header Kotlin JVM、结束祖先、确认归档竞争拒绝，待实际编译结束后再正常进入第二代，不以合成 reader 代替此证据。编译子进程继承同一锁 FD；父失去控制而读者仍活跃时，新入口不能取得原构建锁，不会覆盖其输入。直接无锁调用、symlink 与 stale compile-only 路径均为拒绝；普通/优化模式回归覆盖同一受控 build-root 连续两次真实编译、实际编译失败残片的归档恢复和仍持锁 reader 的竞争拒绝。重试不跳 canonical source/header/replay/ABI 检查，也不授权更新 native ELF pin 或复用历史对象作为本次证据。
+
+## 接入边界
+
+App 转写结果页的接入候选有「安装 MeloTTS 模型」「朗读结果」「停止朗读」；不接 IME、系统 TTS、自动申请权限或网络。首次安装需手动选上面的 `.melotts`；已有模型不覆盖。朗读只用当前结果快照，最多 192 个 UTF-16 单元（非所有 Unicode 字符都恰好占一个单元），音频最多 30 秒，超限或不支持的文本返回失败，不退回平台或云引擎。
+
+TTS 与 ASR/IME 共用一条进程任务队列。加载 TTS 前检查整个私有模型闭包并真实卸载 ASR 驻留模型，后续 ASR 依原规则重载。离页、后台、锁屏、失去音频焦点时停播；未完成的推理不会被假装中断，迟到 PCM 丢弃，只有本次 JNI 和 `AudioTrack` 真正结束才释放任务所有权。播放以读取 `AudioTrack` 播放头到达末尾为完成，不以提交 PCM 数据为完成。朗读轨使用 `ALLOW_CAPTURE_BY_NONE` 明确禁止 Android 播放捕获，不写音频文件或记转写日志。生产 JNI 只接收完整校验返回的私有模型目录。
+
+主机请求控制测试用实际 `TaskCoordinator` 加合成/播放替身，覆盖取消、迟到 PCM、拒绝重入与输入边界。维护入口另外编译无模型的 JNI exception-only stub：由 native 调用的 callback 证明实际进入两条 JNI 路径，分别核 JVM OOM 转安全 IOException 与 native IOException、FAILED/no PCM/worker release；缺库和错符号必须形成精确行为红，不可因捕获 LinkageError 假绿。以上不等同于真机音频焦点或 Android 生命周期验收。完整原生构建、源码/依赖及许可证归档、APK 和 ARM64 真机状态以正式验证为准。

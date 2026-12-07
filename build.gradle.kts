@@ -30,13 +30,14 @@ extra["approvedDebugKeyFile"] = approvedDebugKeyFile
 // Exact source ownership, shared by real module compilers; physical paths stay
 // stable during this first extraction. No source is compiled by two modules.
 extra["appSources"] = listOf("AppGraph.kt", "AppScreen.kt", "AsrImeService.kt", "ImeCardGesture.kt",
-    "ImePanelContent.kt", "ImePanelUi.kt", "MainActivity.java",
-    "LogsActivity.kt", "ModelManagementActivity.java", "ImeTextEditActivity.java", "platform/ImeTextEditDraft.java", "platform/ActivityWindow.kt", "platform/ImePanelWindow.kt",
-    "transcription/AsrOperation.kt", "transcription/AppReportWriter.java")
+    "ImePanelContent.kt", "ImePanelUi.kt", "MainActivity.kt",
+    "LogsActivity.kt", "ModelManagementActivity.java", "ImeTextEditActivity.java", "platform/ImeTextEditDraft.java", "platform/ActivityWindow.kt", "ActivityRefresh.kt", "platform/ImePanelWindow.kt",
+    "transcription/AsrOperation.kt", "transcription/AppReportWriter.java",
+    "tts/MeloApp.kt", "tts/MeloImport.kt", "tts/MeloPlayback.kt", "tts/MeloReadAloud.kt", "tts/MeloModelStore.kt", "MeloUi.kt")
     .map { "org/llmasr/minimal/$it" }
 extra["runtimeSources"] = listOf("asr/JniNativeTranscription.java", "audio/ForegroundRecorder.kt",
     "model/SafModelSource.kt", "model/SafModelZipSource.kt", "model/AndroidModelVerificationIo.kt", "platform/OperationContext.kt", "ime/ImeBackend.kt",
-    "transcription/LiveRecording.kt", "transcription/LiveRecordingSession.kt")
+    "transcription/LiveRecording.kt", "transcription/LiveRecordingSession.kt", "tts/JniMeloSynthesis.kt")
     .map { "org/llmasr/minimal/$it" }
 
 // javac otherwise implicitly recompiles excluded .java files from a shared

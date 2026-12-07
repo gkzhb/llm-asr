@@ -370,6 +370,12 @@ android.os.Handler.drain();check(android.os.Handler.pending.isEmpty(),"all owned
 }}
 '''
 MUTANTS = (
+    ('confirm-connection', 'AsrImeService',
+     'fun mayWrite() = sameEditor() && localEditorConnection() === connection && sameEditor() && !deviceLocked()',
+     'fun mayWrite() = sameEditor() && !deviceLocked()', 'confirm-guards', 'current editor revalidation rejects changed connection-before'),
+    ('confirm-field', 'AsrImeService',
+     'fun sameEditor() = session === expected && currentInputEditorInfo === info &&',
+     'fun sameEditor() = session === expected && true &&', 'confirm-guards', 'current editor revalidation rejects changed field'),
     ('horizontal-margin', 'ImePanelGeometry', 'Box(viewport.left, viewport.top + dp(MARGIN_DP),\n        viewport.right, viewport.bottom - dp(MARGIN_DP))',
      'Box(viewport.left + dp(MARGIN_DP), viewport.top + dp(MARGIN_DP),\n        viewport.right - dp(MARGIN_DP), viewport.bottom - dp(MARGIN_DP))', 'edge-margin', 'NO_ARTIFICIAL_HORIZONTAL_MARGIN_LEFT'),
     ('horizontal-gestures-api30', 'ImePanelWindow', 'WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())',
@@ -421,11 +427,17 @@ def run_suite(out, green_only=False):
     caller = out / 'callers/ImeFloatingContractTest.java'
     caller.write_text(HARNESS)
     sources.append(caller)
+    # Legacy Java caller bytes remain immutable; current confirm protocol is Kotlin.
+    current = ROOT / 'tests/fixtures/kotlin-next/ImeFloatingCurrentContract.kt'
+    target = out / 'callers' / current.name
+    target.write_bytes(current.read_bytes())
+    sources.append(target)
     owned.write_json(out / 'inputs.json', [mixed.identity(p) for p in sources])
     owned.write_json(out / 'tools.json', owned.tool_identity(out))
     owned.write_json(out / 'driver-inputs.json', [mixed.identity(ROOT / p) for p in (
         'tests/ime_floating_contract_test.py', 'tests/kotlin_next_migration_test.py',
-        'tests/fixtures/kotlin-next/NextAppContractTest.java', 'scripts/compile-jvm-sources.sh',
+        'tests/fixtures/kotlin-next/NextAppContractTest.java', 'tests/fixtures/kotlin-next/ImeFloatingCurrentContract.kt',
+        'scripts/compile-jvm-sources.sh',
         'tests/mixed_compiler_lifecycle.py', 'tests/logs_activity_picker_test.py')] +
         [mixed.identity(mixed.PANEL_UI), mixed.identity(mixed.PANEL_SINK)])
     attempts = []
@@ -443,7 +455,7 @@ def run_suite(out, green_only=False):
         result = execute(['bash', str(ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '', *map(str, sources)], label + '-compile', 270)
         require(result.returncode == 0, 'compile error NOT target red ' + label + '\n' + result.stderr.decode(errors='replace'))
         cp = str(classes) + ':' + str(Path(os.environ['KOTLIN_HOME']) / 'lib/kotlin-stdlib.jar')
-        result = execute(['java', '-Xmx256m', '-Djava.io.tmpdir=' + str(tmp), '-cp', cp, 'ImeFloatingContractTest', mode], label + '-jvm', 45)
+        result = execute(['java', '-Xmx256m', '-Djava.io.tmpdir=' + str(tmp), '-cp', cp, 'ImeFloatingCurrentContract', mode], label + '-jvm', 45)
         expected = ('java.lang.AssertionError: ' + diagnostic).encode() if diagnostic else b'PASS floating production contracts'
         require(result.returncode == (1 if diagnostic else 0) and expected in (result.stderr if diagnostic else result.stdout),
                 'not exact behavior result ' + label + '\n' + result.stderr.decode(errors='replace'))

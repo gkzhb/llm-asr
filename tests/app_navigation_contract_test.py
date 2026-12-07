@@ -98,6 +98,10 @@ public boolean isChecked(){return checked;} public void setChecked(boolean next)
 public void setShowText(boolean b){} public void setSwitchPadding(int n){}
 }'''
     s['org/llmasr/minimal/AppScreen.java'] = recording_projection(s['org/llmasr/minimal/AppScreen.java'])
+    s.pop('org/llmasr/minimal/tts/MeloApp.kt', None)
+    s['org/llmasr/minimal/tts/MeloApp.kt'] = MELO_PORT
+    for name in ('MeloNavigationHost', 'MeloNavigationEntry', 'MeloGraphHost'):
+        s['org/llmasr/minimal/' + name + '.kt'] = (ROOT / ('tests/fixtures/melotts/' + name + '.kt')).read_text()
     s['org/llmasr/minimal/AppGraph.java'] = GRAPH
     s['org/llmasr/minimal/NavigationContractTest.java'] = HARNESS
     return s
@@ -116,6 +120,8 @@ def recording_projection(source):
         if(s.getRetry()!=null)secondary("重试"+c.action(s.getRetry()),enabled,retry);
     }''')
 
+
+MELO_PORT = (ROOT / 'tests/fixtures/melotts/MeloAppHost.kt').read_text()
 
 GRAPH = '''package org.llmasr.minimal;
 import java.util.*;import org.llmasr.minimal.model.*;import org.llmasr.minimal.modelmanagement.*;import org.llmasr.minimal.task.*;import org.llmasr.minimal.transcription.*;import org.llmasr.minimal.diagnostics.*;import org.llmasr.minimal.audio.*;
@@ -264,7 +270,8 @@ public static void main(String[] args)throws Exception{String mode=args.length==
 def prepare(directory):
     generated = stubs()
     names = (ROOT / 'scripts/test-minimal-apk.sh').read_text().split('host_classes=(', 1)[1].split(')', 1)[0].split()
-    names += ['model.SafModelSource', 'model.SafModelZipSource', 'MainActivity', 'ModelManagementActivity', 'LogsActivity']
+    names += ['model.SafModelSource', 'model.SafModelZipSource', 'MainActivity', 'ModelManagementActivity', 'LogsActivity',
+              'tts.MeloReadAloud', 'tts.MeloModelStore', 'MeloUi', 'ActivityRefresh']
     for name in dict.fromkeys(names):
         path = mixed.source(name.replace('.', '/'))
         generated['org/llmasr/minimal/' + str(path.relative_to(BASE))] = path.read_text()
@@ -278,20 +285,24 @@ def prepare(directory):
 
 
 MUTATIONS = [
-    ('IME-settings-cold', 'MainActivity.java', 'if(state==null && isImeSettingsEntry(getIntent())) page=Page.IME_SETTINGS;', 'if(false) page=Page.IME_SETTINGS;', 'settings', 'cold IME action must open actual settings page'),
-    ('IME-settings-task', 'MainActivity.java', 'pendingEntry=isImeSettingsEntry(intent)?Page.IME_SETTINGS:Page.HOME;', 'pendingEntry=Page.HOME;', 'settings', 'existing task IME action must open actual settings page'),
+    ('MELO-1', 'ActivityRefresh.kt',
+     'main.removeCallbacks(exportPoll)\n        if (busy) main.postDelayed(exportPoll, 250L)',
+     'main.removeCallbacks(this)\n        if (busy) main.postDelayed(this, 250L)',
+     'melo-refresh', 'export poll must not erase import terminal notification'),
+    ('IME-settings-cold', 'MainActivity.kt', 'if (state == null && isImeSettingsEntry(intent)) page = Page.IME_SETTINGS', 'if (false) page = Page.IME_SETTINGS', 'settings', 'cold IME action must open actual settings page'),
+    ('IME-settings-task', 'MainActivity.kt', 'pendingEntry = if (isImeSettingsEntry(intent)) Page.IME_SETTINGS else Page.HOME', 'pendingEntry = Page.HOME', 'settings', 'existing task IME action must open actual settings page'),
     ('NAV-1', 'ModelManagementActivity.java', 'else returnHome();', 'else startActivity(new Intent(this, LogsActivity.class));', 'tree', 'models back must reveal HOME without sibling launch'),
     ('NAV-2', 'ModelManagementActivity.java', 'if (detailModel != null) { detailModel = null; invalidation.onChange(); return; }', 'if (detailModel != null) { finish(); return; }', 'tree', 'detail back must remain models list'),
-    ('NAV-3', 'MainActivity.java', 'pendingEntry=isImeSettingsEntry(intent)?Page.IME_SETTINGS:Page.HOME;', 'pendingEntry=null;', 'entry', 'external app entry must normalize HOME through capture guard'),
-    ('NAV-4', 'MainActivity.java', 'if(request!=wavePending || wavePending==0 || page!=Page.TRANSCRIBE)return;', 'if(request<20 || request>99)return;', 'wave', 'stale picker must start zero transcription'),
+    ('NAV-3', 'MainActivity.kt', 'pendingEntry = if (isImeSettingsEntry(intent)) Page.IME_SETTINGS else Page.HOME', 'pendingEntry = null', 'entry', 'external app entry must normalize HOME through capture guard'),
+    ('NAV-4', 'MainActivity.kt', 'if (request != wavePending || wavePending == 0 || page != Page.TRANSCRIBE) return', 'if (request < 20 || request > 99) return', 'wave', 'stale picker must start zero transcription'),
     ('NAV-5', 'ModelManagementActivity.java', 'if (detailModel != null) { detailModel = null;', 'if (detailModel != null) { page.cancelOwn(); detailModel = null;', 'detail', 'detail back must not cancel owned import'),
-    ('APP-R1', 'MainActivity.java', 'pendingEntry=isImeSettingsEntry(intent)?Page.IME_SETTINGS:Page.HOME;', 'guardCapture(() -> changePage(Page.HOME));', 'lifecycle', 'new Intent must defer HOME without background capture dialog'),
-    ('APP-R2-status', 'MainActivity.java', 'ui.text(exportState.phase==TextExportController.Phase.IDLE ? "" : "TXT："+TextExportController.statusText(exportState)', 'ui.text(page==Page.HOME ? "" : exportState.phase==TextExportController.Phase.IDLE ? "" : "TXT："+TextExportController.statusText(exportState)', 'txt', 'queued export keeps visible lane until actual worker'),
-    ('APP-R2-back', 'MainActivity.java', 'graph.coordinator().isBusy() || graph.textExport().state().busy()', 'graph.coordinator().isBusy()', 'txt', 'root Back must include independent TXT busy'),
-    ('APP-R3-queued', 'MainActivity.java', 'revokeWave(); exportPage.destroy(); exportPage=new TextExportPage', 'revokeWave(); exportPage=new TextExportPage', 'txt', 'queued logical leave revokes before provider open'),
+    ('APP-R1', 'MainActivity.kt', 'pendingEntry = if (isImeSettingsEntry(intent)) Page.IME_SETTINGS else Page.HOME', 'guardCapture { changePage(Page.HOME) }', 'lifecycle', 'new Intent must defer HOME without background capture dialog'),
+    ('APP-R2-status', 'MainActivity.kt', 'ui.text(if (exportState.phase == TextExportController.Phase.IDLE) "" else "TXT：" + TextExportController.statusText(exportState)', 'ui.text(if (page == Page.HOME) "" else if (exportState.phase == TextExportController.Phase.IDLE) "" else "TXT：" + TextExportController.statusText(exportState)', 'txt', 'queued export keeps visible lane until actual worker'),
+    ('APP-R2-back', 'MainActivity.kt', 'graph.coordinator()!!.isBusy() || graph.textExport()!!.state().busy()', 'graph.coordinator()!!.isBusy()', 'txt', 'root Back must include independent TXT busy'),
+    ('APP-R3-queued', 'MainActivity.kt', 'revokeWave(); exportPage!!.destroy(); exportPage = TextExportPage', 'revokeWave(); exportPage = TextExportPage', 'txt', 'queued logical leave revokes before provider open'),
     ('APP-R3-model', 'ModelManagementActivity.java', 'page.cancelOwn(); returnHome();', 'returnHome();', 'model-back', 'model cancel confirmation only cancels own IMPORT VERIFY not DELETE'),
-    ('APP-R1-showing', 'MainActivity.java', ' || !captureDialog.isShowing()', '', 'dismiss-gap', 'closed capture window must reject callbacks before dismiss notification'),
-    ('APP-R1-dialog-token', 'MainActivity.java', 'if(generation!=captureDialogGeneration || captureDialog==null || !captureDialog.isShowing() || !foreground || isDestroyed() || isFinishing()\n            || graph.asrOperation().recording()!=expected || expected.cancelled())return false;', 'if(false)return false;', 'dialog', 'expired capture dialog must not navigate or launch after HOME reentry'),
+    ('APP-R1-showing', 'MainActivity.kt', ' || !captureDialog!!.isShowing', '', 'dismiss-gap', 'closed capture window must reject callbacks before dismiss notification'),
+    ('APP-R1-dialog-token', 'MainActivity.kt', 'if (generation != captureDialogGeneration || captureDialog == null || !captureDialog!!.isShowing || !foreground || isDestroyed || isFinishing ||\n            graph.asrOperation()!!.recording() !== expected || expected.cancelled()) return false', 'if (false) return false', 'dialog', 'expired capture dialog must not navigate or launch after HOME reentry'),
 ]
 
 
@@ -305,7 +316,7 @@ def run_suite(out):
     owned.write_json(out / 'inputs.json', [{'path': str(p), 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in sources])
     tools = owned.tool_identity(out)
     owned.write_json(out / 'tools.json', tools)
-    owned.write_json(out / 'driver-inputs.json', [mixed.identity(p) for p in (Path(__file__), ROOT / 'tests/model_zip_picker_test.py', ROOT / 'tests/kotlin_next_migration_test.py', ROOT / 'tests/logs_activity_picker_test.py', ROOT / 'tests/mixed_compiler_lifecycle.py', ROOT / 'scripts/compile-jvm-sources.sh')])
+    owned.write_json(out / 'driver-inputs.json', [mixed.identity(p) for p in (Path(__file__), ROOT / 'tests/model_zip_picker_test.py', ROOT / 'tests/kotlin_next_migration_test.py', ROOT / 'tests/logs_activity_picker_test.py', ROOT / 'tests/mixed_compiler_lifecycle.py', ROOT / 'scripts/compile-jvm-sources.sh', ROOT / 'tests/fixtures/melotts/MeloAppHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationEntry.kt', ROOT / 'tests/fixtures/melotts/MeloGraphHost.kt')])
     attempts = []
 
     def execute(argv, label, budget):
@@ -319,7 +330,7 @@ def run_suite(out):
         compiled = execute(['bash', str(ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '', *map(str, sources)], label + '-compile', 270)
         require(compiled.returncode == 0, 'compile/tool failure NOT behavioral red ' + label + '\n' + compiled.stderr.decode(errors='replace'))
         cp = str(classes) + ':' + str(Path(os.environ['KOTLIN_HOME']) / 'lib/kotlin-stdlib.jar')
-        result = execute(['java', '-Xmx256m', '-cp', cp, 'org.llmasr.minimal.NavigationContractTest', mode], label + '-jvm', 45)
+        result = execute(['java', '-Xmx256m', '-cp', cp, 'org.llmasr.minimal.MeloNavigationEntry', mode], label + '-jvm', 45)
         expected = ('java.lang.AssertionError: ' + diagnostic).encode() if diagnostic else b'PASS real Activity navigation'
         require(result.returncode == (1 if diagnostic else 0) and expected in (result.stderr if diagnostic else result.stdout),
                 'not exact ' + ('red' if diagnostic else 'green') + ' ' + label + '\n' + result.stderr.decode(errors='replace'))

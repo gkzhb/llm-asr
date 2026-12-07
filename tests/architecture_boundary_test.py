@@ -15,7 +15,7 @@ def require_architecture(condition, diagnostic):
 
 
 PACKAGE_MAP = {
-    'AppGraph': '', 'MainActivity': '', 'AsrImeService': '', 'ImePanelUi': '', 'ImePanelContent': '', 'ImeCardGesture': '',
+    'AppGraph': '', 'MainActivity': '', 'MeloUi': '', 'ActivityRefresh': '', 'AsrImeService': '', 'ImePanelUi': '', 'ImePanelContent': '', 'ImeCardGesture': '',
     'ModelManagementActivity': '', 'LogsActivity': '', 'ImeTextEditActivity': '', 'ImeTextEditDraft': 'platform', 'AppScreen': '',
     'TaskKind': 'task', 'RequestContext': 'task', 'TaskCoordinator': 'task', 'RequestRunner': 'task',
     'WaveInput': 'audio', 'PcmWave': 'audio', 'AsrText': 'audio', 'SpeechSegmenter': 'audio',
@@ -48,6 +48,8 @@ PACKAGE_MAP = {
     'RuntimeLogWorker': 'diagnostics', 'LogExportController': 'diagnostics',
     'LogExportPage': 'diagnostics', 'RuntimeLogText': 'diagnostics',
     'OperationContext': 'platform', 'ActivityWindow': 'platform',
+    'MeloApp': 'tts', 'MeloImport': 'tts', 'MeloModelStore': 'tts', 'MeloPlayback': 'tts',
+    'MeloReadAloud': 'tts', 'JniMeloSynthesis': 'tts',
 }
 # Reverse map for "package for class X" queries.
 def pkg_of(name):
@@ -105,7 +107,13 @@ for name in ['MainActivity', 'AsrImeService', 'ModelManagementActivity']:
     source = path_of(name).read_text()
     listener_receiver = 'coordinator()!!.' if path_of(name).suffix == '.kt' else 'coordinator().'
     require_architecture(listener_receiver + 'addListener(' in source and listener_receiver + 'removeListener(' in source, 'architecture contract assertion')
-    require_architecture(('WeakReference<' in source or 'WeakReference(' in source) and re.search(r'main\.post(?:Delayed)?\(this', source), 'architecture contract assertion')
+    refresh_source = source
+    if name == 'MainActivity':
+        require_architecture('ActivityRefresh(this, { it.foreground }, MainActivity::refresh)' in source,
+                             'MainActivity Kotlin refresh adapter must be wired')
+        refresh_source = path_of('ActivityRefresh').read_text()
+    require_architecture(('WeakReference<' in refresh_source or 'WeakReference(' in refresh_source) and
+                         re.search(r'main\.post(?:Delayed)?\(this', refresh_source), 'architecture contract assertion')
 require_architecture('TaskKind.INFERENCE' in path_of('ImeController').read_text(), 'architecture contract assertion')
 require_architecture('TaskKind.MAINTENANCE' not in path_of('ImeController').read_text(), 'architecture contract assertion')
 require_architecture(not (references(path_of('AppState').read_text()) & {'ModelReadiness', 'verified', 'setVerified'}), 'architecture contract assertion')
@@ -206,6 +214,7 @@ ALLOWED = {
     'ime': {'asr', 'audio', 'diagnostics', 'model', 'platform', 'task'},
     'transcription': {'asr', 'audio', 'diagnostics', 'model', 'platform', 'task'},
     'modelmanagement': {'diagnostics', 'model', 'task'},
+    'tts': {'model', 'task'},
     'root': {'asr', 'audio', 'diagnostics', 'ime', 'model', 'modelmanagement',
              'platform', 'task', 'transcription'},
 }
@@ -227,6 +236,8 @@ def check_package(package, text, owner=None):
         checked_refs = checked_refs - {'LiveRecordingEvents', 'LiveParagraph'}
     if owner == 'ImeBackend' and package == 'ime':
         checked_refs = checked_refs - {'LiveRecordingEvents', 'LiveRecordingSession'}
+    if package == 'root' and owner in {'MeloUi', 'AppGraph'}:
+        checked_refs = checked_refs - {'MeloApp', 'MeloReadAloud'}
     destinations = {pkg_of(name) for name in checked_refs & PACKAGE_MAP.keys()}
     forbidden = destinations - {package} - ALLOWED[package]
     require_architecture(not forbidden, f'{package} forbidden dependencies: {sorted(forbidden)}')
@@ -300,6 +311,7 @@ negatives = [('model', 'ModelManagementState'), ('ime', 'AppState'),
              ('task', 'ModelRepository'), ('task', 'InferenceAdapter'),
              ('platform', 'AppRequestPolicy'), ('diagnostics', 'ImeController')]
 negatives += [(package, 'AppGraph') for package in ALLOWED if package != 'root']
+negatives += [('ime', 'MeloApp'), ('asr', 'JniMeloSynthesis'), ('root', 'MeloApp'), ('tts', 'ImeController')]
 # Newly registered model owners are subject to the same existing package edge policy.
 negatives += [(package, name) for package in ('task', 'audio', 'platform', 'diagnostics', 'asr')
               for name in ('ModelPackagePolicy', 'ModelDeployment', 'ModelCatalog')]

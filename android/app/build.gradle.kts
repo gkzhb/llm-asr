@@ -24,6 +24,7 @@ val buildNativeArtifact by tasks.registering(Exec::class) {
     description = "Build pinned explicit MNN OBJECT/JNI artifact and recheck source/config/ELF identity"
     workingDir(rootProject.projectDir)
     inputs.dir(nativeSources)
+    inputs.dir(rootProject.file(".work/melo-sources-v2"))
     inputs.files(rootProject.fileTree("native"), rootProject.fileTree("patches"),
         rootProject.fileTree("android/app/src"), rootProject.fileTree("scripts"),
         rootProject.file("flake.nix"), rootProject.file("flake.lock"))
@@ -46,6 +47,7 @@ val prepareInputs by tasks.registering(Exec::class) {
     inputs.dir("assets")
     inputs.dir("src")
     inputs.dir(rootProject.file("native/apk"))
+    inputs.dir(rootProject.file("native/tts"))
     inputs.dir(rootProject.file("patches"))
     inputs.files(rootProject.file("models/mnn-16/config.json"),
         rootProject.file("models/mnn-16/llm_config.json"),
@@ -65,8 +67,8 @@ android {
         applicationId = "org.llmasr.minimal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 32
-        versionName = "0.32-debug"
+        versionCode = 33
+        versionName = "0.33-debug"
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets.named("main") {

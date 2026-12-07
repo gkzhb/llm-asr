@@ -255,6 +255,11 @@ timeout 15 python3 tests/text_export_source_test.py
 timeout 15 python3 tests/architecture_boundary_test.py
 timeout 15 python3 tests/app_report_source_test.py
 timeout 15 python3 tests/jni_symbol_checker_test.py
+timeout 15 python3 tests/melo_kotlin_jni_test.py
+timeout 15 python3 -O tests/melo_kotlin_jni_test.py
+melo_evidence=$(mktemp -d "$root/.work/build/melo-kotlin-XXXXXX")
+timeout 360 python3 -B "$root/tests/melo_kotlin_contract_test.py" --evidence-dir "$melo_evidence/model-free"
+timeout 360 python3 -B "$root/tests/melo_kotlin_compilation_test.py" --evidence-dir "$melo_evidence/current-compiler"
 
 for issue in history terminal window boundary deletion liveDeletion planning publication; do run ModelReviewFixTest "$issue"; done
 run ModelProviderBoundaryTest

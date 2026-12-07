@@ -11,9 +11,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = {'AppGraph', 'AppScreen', 'AsrImeService', 'ImeCardGesture', 'ImePanelContent', 'ImePanelUi', 'MainActivity', 'LogsActivity',
-       'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter'}
+       'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter',
+       'MeloApp', 'MeloImport', 'MeloPlayback', 'MeloReadAloud', 'MeloModelStore', 'MeloUi', 'ActivityRefresh'}
 RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo',
-           'OperationContext', 'ImeBackend', 'LiveRecording', 'LiveRecordingSession'}
+           'OperationContext', 'ImeBackend', 'LiveRecording', 'LiveRecordingSession', 'JniMeloSynthesis'}
 
 
 # Reviewed source inventory (including the core-only speech segmenter).
@@ -28,8 +29,16 @@ android/app/src/org/llmasr/minimal/ImePanelUi.kt
 android/app/src/org/llmasr/minimal/LogsActivity.kt
 android/app/src/org/llmasr/minimal/ImeTextEditActivity.java
 android/app/src/org/llmasr/minimal/platform/ImeTextEditDraft.java
-android/app/src/org/llmasr/minimal/MainActivity.java
+android/app/src/org/llmasr/minimal/MainActivity.kt
 android/app/src/org/llmasr/minimal/ModelManagementActivity.java
+android/app/src/org/llmasr/minimal/MeloUi.kt
+android/app/src/org/llmasr/minimal/ActivityRefresh.kt
+android/app/src/org/llmasr/minimal/tts/MeloApp.kt
+android/app/src/org/llmasr/minimal/tts/MeloImport.kt
+android/app/src/org/llmasr/minimal/tts/MeloPlayback.kt
+android/app/src/org/llmasr/minimal/tts/MeloReadAloud.kt
+android/app/src/org/llmasr/minimal/tts/MeloModelStore.kt
+android/app/src/org/llmasr/minimal/tts/JniMeloSynthesis.kt
 android/app/src/org/llmasr/minimal/asr/InferenceAdapter.kt
 android/app/src/org/llmasr/minimal/asr/InferencePhase.kt
 android/app/src/org/llmasr/minimal/asr/InferencePhaseListener.kt

@@ -148,12 +148,31 @@ def compiler_alias_policy(out):
     return alias, identity
 
 
+def production_mnn_configure(script):
+    # Parse logical configure commands, not the first cmake clause: Melo has a
+    # separate preceding target. Both source and build endpoint identify MNN.
+    commands = []
+    for line in script.replace('\\\n', ' ').splitlines():
+        if not line.lstrip().startswith('cmake '):
+            continue
+        tokens = shlex.split(line)
+        if '-S' not in tokens:
+            continue
+        require(tokens.count('-S') == tokens.count('-B') == 1 and
+                tokens.index('-S') + 1 < len(tokens) and tokens.index('-B') + 1 < len(tokens),
+                'production configure endpoints malformed/ambiguous')
+        commands.append(tokens)
+    selected = [tokens for tokens in commands if tokens[tokens.index('-S') + 1] == '$sources/mnn' and
+                tokens[tokens.index('-B') + 1] == '$build']
+    require(len(selected) == 1, 'production MNN configure must be uniquely identified by source/build')
+    return selected[0]
+
+
 def production_configure_policy(out):
     root = Path(__file__).resolve().parents[1]
     script = (root / 'scripts/build-native-artifact.sh').read_text()
-    begin = script.index('cmake -S ')
-    end = script.index('\ncmake --build ', begin)
-    clause = script[begin:end]
+    tokens = production_mnn_configure(script)
+    clause = shlex.join(tokens)
     required = ['-DMNN_LLM_BUILD_DEMO=OFF', '-DMNN_LLM_BUILD_TEST=OFF', '-DBUILD_MLS=OFF']
 
     def check(text):
@@ -166,13 +185,40 @@ def production_configure_policy(out):
     failures = []
     for expected in required:
         for label, changed in [('absent', clause.replace(expected, '')),
-                               ('wrong', clause.replace(expected, expected.replace('=OFF', '=ON')))]:
+                               ('wrong', clause.replace(expected, expected.replace('=OFF', '=ON'))),
+                               ('duplicate', clause + ' ' + expected)]:
             try: check(changed)
-            except AssertionError: failures.append(expected + ':' + label)
+            except AssertionError as error:
+                require(str(error) == 'production configure missing/wrong/duplicate ' + expected.split('=')[0],
+                        'wrong required flag rejection diagnostic')
+                failures.append(expected + ':' + label)
             else: raise AssertionError('accepted incorrect production LLM flags')
         check(clause)
+    # Synthetic two-configure inputs exercise the actual selector, including a
+    # convincing TTS clause carrying all MNN flags: flags alone never choose it.
+    tts = 'cmake -S "$root/native/tts" -B "$build/melo-native" ' + ' '.join(required)
+    pair = tts + '\n' + clause + '\n'
+    require(production_mnn_configure(pair) == tokens and production_mnn_configure(clause + '\n' + tts) == tokens,
+            'two configure order must not select TTS as MNN')
+    selector_failures = []
+    for label, changed, diagnostic in [
+        ('TTS-only-with-MNN-flags', tts, 'production MNN configure must be uniquely identified'),
+        ('missing-MNN', '', 'production MNN configure must be uniquely identified'),
+        ('duplicate-MNN', pair + clause, 'production MNN configure must be uniquely identified'),
+        ('wrong-MNN-build', pair.replace("-B '$build'", "-B '$build/melo-native'"), 'production MNN configure must be uniquely identified'),
+        ('duplicate-source', pair + '\ncmake -S x -S y -B z', 'production configure endpoints malformed/ambiguous'),
+        ('missing-build', pair + '\ncmake -S x', 'production configure endpoints malformed/ambiguous'),
+    ]:
+        try: production_mnn_configure(changed)
+        except AssertionError as error:
+            require(str(error).startswith(diagnostic), 'wrong configure selector rejection diagnostic')
+            selector_failures.append({'case': label, 'diagnostic': str(error)})
+        else: raise AssertionError('accepted ambiguous or wrong production configure: ' + label)
+        require(production_mnn_configure(script) == tokens, 'actual MNN configure not restored')
     (out / 'production-configure-policy.json').write_text(json.dumps({'required': required,
-        'negative_cases': failures, 'script_sha256': m.sha(root / 'scripts/build-native-artifact.sh'),
+        'negative_cases': failures, 'selector_negative_cases': selector_failures,
+        'selected_source': '$sources/mnn', 'selected_build': '$build',
+        'script_sha256': m.sha(root / 'scripts/build-native-artifact.sh'),
         'configure_clause_sha256': hashlib.sha256(clause.encode()).hexdigest()}, indent=2) + '\n')
 
 

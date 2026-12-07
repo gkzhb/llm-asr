@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+from native_build_lease import lease
 import os
 from pathlib import Path
 import re
@@ -54,16 +55,25 @@ def elf_check(path):
 def input_hashes():
     paths = [ROOT / 'flake.nix', ROOT / 'flake.lock', ROOT / 'native/source-lock.json',
              ROOT / 'scripts/compile-jni-object.sh', ROOT / 'scripts/compile-jvm-sources.sh',
-             ROOT / 'scripts/check-jni-symbols.py', ROOT / 'scripts/native_object_inventory.py',
+             ROOT / 'scripts/check-jni-symbols.py', ROOT / 'scripts/generate-melo-jni-header.py',
+             ROOT / 'scripts/melo_kotlin_compilation.py', ROOT / 'scripts/native_build_lease.py',
+             ROOT / 'scripts/native_object_inventory.py',
              ROOT / 'native/object-inventory.json',
              ROOT / 'scripts/prepare-native-sources.py', ROOT / 'scripts/build-native-artifact.sh',
-             ROOT / 'scripts/link-native-artifact.py', ROOT / 'scripts/verify-native-artifact.py']
-    for folder in ['native/cmake', 'native/apk', 'android/app/src', 'patches']:
+             ROOT / 'scripts/link-native-artifact.py', ROOT / 'scripts/verify-native-artifact.py',
+             ROOT / 'scripts/prepare-melo-sources.py', ROOT / 'scripts/melo_object_binding.py',
+             ROOT / 'scripts/native_dynamic_abi.py']
+    for folder in ['native/cmake', 'native/apk', 'native/tts', 'android/app/src', 'patches']:
         paths.extend(p for p in (ROOT / folder).rglob('*') if p.is_file())
     return {str(p.relative_to(ROOT)): s.sha(p) for p in sorted(set(paths))}
 
 
-def verify(build, prepared):
+def verify(build, prepared, lock_fd=None):
+    with lease(build, lock_fd) as fd:
+        return _verify_locked(build, prepared, fd)
+
+
+def _verify_locked(build, prepared, lock_fd):
     s.safe_path(build)
     s.validate(prepared)
     artifact = build / 'artifact/libqwen_asr_jni.so'
@@ -76,7 +86,7 @@ def verify(build, prepared):
     if report['output_sha256'] != actual:
         raise ValueError('Native output/provenance identity mismatch')
     link_evidence = {}
-    for name in ('native-link.rsp', 'native-link.map', 'native-link-driver.txt'):
+    for name in ('native-link.rsp', 'native-link.map', 'native-link-driver.txt', 'native-dynamic-exports.map'):
         path = artifact.parent / name
         s.safe_path(path)
         if not path.is_file() or path.stat().st_size == 0:
@@ -118,23 +128,57 @@ def verify(build, prepared):
     compiler = ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++'
     if report['compiler_sha256'] != s.sha(compiler):
         raise ValueError('NDK compiler drift')
+    melo_spec = importlib.util.spec_from_file_location('melo_binding', ROOT / 'scripts/melo_object_binding.py')
+    melo_binding = importlib.util.module_from_spec(melo_spec)
+    melo_spec.loader.exec_module(melo_binding)
+    _, melo = melo_binding.bind(build, compiler, mnn, lock_fd)
+    if report.get('melo') != melo:
+        raise ValueError('MeloTTS object/provenance drift')
+    abi_spec = importlib.util.spec_from_file_location('dynamic_abi', ROOT / 'scripts/native_dynamic_abi.py')
+    abi = importlib.util.module_from_spec(abi_spec)
+    abi_spec.loader.exec_module(abi)
+    dynamic_abi = abi.check(artifact, compiler.with_name('llvm-nm'))
+    if report.get('dynamic_abi') != dynamic_abi or (artifact.parent / 'native-dynamic-exports.map').read_text() != abi.version_script():
+        raise ValueError('MeloTTS link ABI/provenance drift')
     cache = dict(re.findall(r'^([^#/:\n]+):[^=\n]+=(.*)$', (build / 'CMakeCache.txt').read_text(), re.M))
     if any(cache.get(key) != value for key, value in EXPECTED_CONFIG.items()):
         raise ValueError('Effective MNN configuration mismatch')
     if Path(cache['KLEIDIAI_SRC_DIR']).resolve() != (prepared / 'kleidiai').resolve():
         raise ValueError('KleidiAI source boundary mismatch')
     readelf = ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf'
-    dynamic = subprocess.check_output([str(readelf), '-d', str(artifact)], text=True)
+    dynamic = subprocess.check_output([str(readelf), '-d', str(artifact)], text=True, pass_fds=(lock_fd,))
     needed = re.findall(r'\(NEEDED\).*?\[(.*?)\]', dynamic)
     if set(needed) != {'liblog.so', 'libdl.so', 'libm.so', 'libandroid.so', 'libc.so'}:
         raise ValueError('Single DSO/static C++ runtime dependency mismatch: ' + str(needed))
     loads = elf_check(artifact)
+    melo_header = build / 'jni-check/headers/org_llmasr_minimal_tts_JniMeloSynthesis.h'
+    melo_receipt = json.loads(melo_header.with_suffix('.json').read_text())
+    melo_source = ROOT / 'android/app/src/org/llmasr/minimal/tts/JniMeloSynthesis.kt'
+    if (melo_receipt['source_sha256'] != s.sha(melo_source) or
+            melo_receipt['header_sha256'] != s.sha(melo_header) or
+            melo_receipt['generator_sha256'] != s.sha(ROOT / 'scripts/generate-melo-jni-header.py') or
+            melo_receipt['descriptor_policy_sha256'] != s.sha(ROOT / 'scripts/check-jni-symbols.py') or
+            melo_receipt['declarations'] != {'generateNative': '([B[BLjava/util/function/BooleanSupplier;)[S'} or
+            set(melo_receipt['classes']) != {
+                'org/llmasr/minimal/tts/JniMeloSynthesis.class',
+                'org/llmasr/minimal/tts/JniMeloSynthesis$Companion.class'} or any(
+                s.sha(build / 'jni-check/classes' / name) != digest
+                for name, digest in melo_receipt['classes'].items())):
+        raise ValueError('Kotlin JNI source/class/header receipt differs')
+    compile_spec = importlib.util.spec_from_file_location('melo_kotlin_compile', ROOT / 'scripts/melo_kotlin_compilation.py')
+    compile_module = importlib.util.module_from_spec(compile_spec)
+    compile_spec.loader.exec_module(compile_module)
+    # Independently compile current source/tools, not a producer's asserted digest.
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='melo-current-replay-', dir=build) as replay:
+        compile_module.verify_current(build / 'jni-check/classes',
+            build / 'melo-kotlin-compilation/compilation.json', Path(replay) / 'fresh', lock_fd)
     subprocess.run(['python3', str(ROOT / 'scripts/check-jni-symbols.py'),
-                    str(build / 'jni-check/classes'), str(artifact)], check=True)
+                    str(build / 'jni-check/classes'), str(artifact), '--combined'], check=True, pass_fds=(lock_fd,))
     result = {'schema': 1, 'native_sha256': actual, 'inputs': input_hashes(),
               'source_lock_sha256': s.sha(ROOT / 'native/source-lock.json'),
               'sources_report_sha256': s.sha(prepared / 'sources.json'),
-              'effective_config': {k: cache[k] for k in EXPECTED_CONFIG},
+              'effective_config': {k: cache[k] for k in EXPECTED_CONFIG}, 'melo': melo, 'dynamic_abi': dynamic_abi,
               'ndk_source_properties_sha256': s.sha(ndk / 'source.properties'),
               'compiler_sha256': s.sha(compiler), 'readelf_sha256': s.sha(readelf),
               'build_tools': {tool: {'sha256': s.sha(Path(shutil.which(tool))),
@@ -150,5 +194,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build', type=Path, required=True)
     parser.add_argument('--sources', type=Path, required=True)
+    parser.add_argument('--lock-fd', type=int)
     args = parser.parse_args()
-    verify(args.build.absolute(), args.sources.absolute())
+    verify(args.build.absolute(), args.sources.absolute(), args.lock_fd)

@@ -5,6 +5,7 @@ import importlib.util
 import os
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import unittest
 
@@ -13,7 +14,13 @@ ROOT = Path(__file__).resolve().parents[1]
 def load(name, filename):
     spec = importlib.util.spec_from_file_location(name, ROOT / 'scripts' / filename)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # Match the CLI's sibling imports when loading the script by file for tests.
+    original_path = sys.path[:]
+    try:
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = original_path
     return module
 
 v = load('native_verify', 'verify-native-artifact.py')
@@ -31,6 +38,9 @@ class NativeTests(unittest.TestCase):
         self.assertIn('native/cmake/finalize-mnn.cmake', inputs)
         self.assertIn('scripts/verify-native-artifact.py', inputs)
         self.assertIn('native/apk/model_graph_policy.h', inputs)
+        self.assertIn('scripts/generate-melo-jni-header.py', inputs)
+        self.assertIn('android/app/src/org/llmasr/minimal/tts/JniMeloSynthesis.kt', inputs)
+        self.assertNotIn('android/app/src/org/llmasr/minimal/tts/JniMeloSynthesis.java', inputs)
         self.assertTrue(all(len(value) == 64 for value in inputs.values()))
 
     def test_real_elf_and_alignment_stack_relro_mutants(self):

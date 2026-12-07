@@ -1,4 +1,4 @@
-"""Exact private v27 asset and native NOTICE admission; never selects models or builds."""
+"""Exact fixed asset and native NOTICE admission; never selects models or builds."""
 import hashlib
 import json
 import os
@@ -15,12 +15,12 @@ MIT = 'SILERO-VAD-MIT.txt'
 MIT_SHA256 = '2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b'
 NOTICE_INDEX = 'THIRD-PARTY-NOTICES.txt'
 NATIVE_NOTICE_NAMES = frozenset({NOTICE_INDEX, 'MNN-LICENSE.txt', 'FLATBUFFERS-LICENSE.txt', 'HALF-LICENSE.txt',
-                                'KLEIDIAI-LICENSE.txt', 'NDK-HEADER-SUPPLEMENT.txt', 'NDK-JNI-HEADER-NOTICE.txt',
+                                'KLEIDIAI-LICENSE.txt', 'MELOTTS-FRONTEND-NOTICES.txt', 'NDK-HEADER-SUPPLEMENT.txt', 'NDK-JNI-HEADER-NOTICE.txt',
                                 'NDK-SYSROOT-NOTICE.txt', 'NDK-TOOLCHAIN-NOTICE.txt', 'OPENCL-KHRONOS-NOTICES.txt',
                                 'SKIA-ATTRIBUTION.txt', 'SKIA-LICENSE.txt', 'STB-NOTICES.txt', 'TENSORFLOW-LICENSE.txt'})
 MODEL_PIN = {'path': MODEL_PATH, 'bytes': MODEL_BYTES, 'sha256': MODEL_SHA256}
 # The private-phone review admits only the fresh formal-layout ELF, not an ABI match.
-REVIEWED_PHONE_ELF = '51577689e1040506358db763a36c563d9777f866ee6f96c41acb329e6bbf28e7'
+REVIEWED_PHONE_ELF = '1f48874528241ff4e4163a12b318a092e1569135f13778c28946c06f95697458'
 
 
 def sha(data):
@@ -58,7 +58,7 @@ def validate_notice_pins(root, baseline):
         raise ValueError('Bundled sample.wav is forbidden for the private v27 phone trial')
     record = baseline.get('native_notices')
     if not isinstance(record, dict) or set(record) != {'elf_sha256', 'assets'}:
-        raise ValueError('App native NOTICE attribution not adopted for v27')
+        raise ValueError('App native NOTICE attribution not adopted')
     elf = record['elf_sha256']
     if elf != REVIEWED_PHONE_ELF or elf != baseline['native']['sha256']:
         raise ValueError('App native NOTICE ELF identity mismatch')
@@ -97,5 +97,5 @@ if __name__ == '__main__':
         validate_notice_pins(ROOT, baseline)
         read_model(ROOT, baseline)
     except (OSError, ValueError, KeyError) as error:
-        raise SystemExit('BLOCKED v27 package inputs: ' + str(error)) from error
-    print('PASS v27 exact model and ELF-bound App native NOTICE inputs')
+        raise SystemExit('BLOCKED package inputs: ' + str(error)) from error
+    print('PASS exact model and ELF-bound App native NOTICE inputs')

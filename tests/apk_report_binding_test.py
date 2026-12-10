@@ -61,7 +61,7 @@ with zipfile.ZipFile(apk,'w') as z:
         **{'assets/'+name:data for name,data in licenses.items()}}.items():z.writestr(name,data)
 (reports/'native-link-provenance.json').write_text(json.dumps({'output_sha256':hashlib.sha256(native).hexdigest()}))
 (reports/'permissions.txt').write_text("uses-permission: name='android.permission.RECORD_AUDIO'\n")
-(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='33' versionName='0.33-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
+(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='34' versionName='0.34-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
 (reports/'signature.txt').write_text('Verifies (synthetic fixture, not signature evidence)\n')
 (reports/'manifest-tree.txt').write_text('''  E: application
     E: uses-native-library
@@ -144,8 +144,8 @@ for label,contents,want in [('original',licenses[notice.name],None),('missing',N
 # Keep report binding valid: each stale version field must fail the actual
 # version oracle independently, not a detached-report or unrelated ZIP check.
 badging=reports/'badging.txt';current_badging=badging.read_text()
-for label, current, stale in [('version-code', "versionCode='33'", "versionCode='32'"),
-                               ('version-name', "versionName='0.33-debug'", "versionName='0.32-debug'")]:
+for label, current, stale in [('version-code', "versionCode='34'", "versionCode='32'"),
+                               ('version-name', "versionName='0.34-debug'", "versionName='0.32-debug'")]:
     require(current_badging.count(current)==1,'unique version fixture')
     badging.write_text(current_badging.replace(current,stale));bind()
     run(label,False,'AssertionError: '+current)

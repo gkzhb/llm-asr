@@ -8,6 +8,7 @@ object MeloNavigationEntry {
         val mode = args.firstOrNull() ?: "all"
         when (mode) {
             "melo" -> MeloNavigationHost.picker()
+            "melo-picker" -> MeloPickerHost.main(emptyArray())
             "melo-refresh" -> MeloNavigationHost.refresh()
             "entry" -> entry()
             "all" -> {
@@ -15,7 +16,7 @@ object MeloNavigationEntry {
                 NavigationContractTest.capture(); NavigationContractTest.waveAndText(); NavigationContractTest.vadOptIn()
                 NavigationContractTest.detailOwner(); NavigationContractTest.lifecycleEntry(); NavigationContractTest.txtLifecycle()
                 NavigationContractTest.modelBackMatrix(); NavigationContractTest.staleCaptureDialogs(); NavigationContractTest.platformDismissGap()
-                MeloNavigationHost.picker(); MeloNavigationHost.refresh()
+                MeloPickerHost.main(emptyArray())
             }
             else -> NavigationContractTest.main(args)
         }

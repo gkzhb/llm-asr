@@ -400,7 +400,7 @@ def _verify_locked(apk_dir, report_dir, native_build, lock_fd):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.33-debug', 'version_code': 33,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.34-debug', 'version_code': 34,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

@@ -79,6 +79,8 @@ internal class MeloImport(
             result = "MeloTTS 模型已安装。"
         } catch (_: CancellationException) {
             result = "已取消安装 MeloTTS。"
+        } catch (failure: MeloModelStore.Failure) {
+            result = failure.kind.status
         } catch (_: IOException) {
             // Provider/OS information remains private.
         } catch (_: RuntimeException) {

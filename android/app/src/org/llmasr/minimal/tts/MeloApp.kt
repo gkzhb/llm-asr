@@ -6,7 +6,6 @@ import android.content.Context
 import android.media.AudioManager
 import android.net.Uri
 import android.os.PowerManager
-import org.llmasr.minimal.model.ModelProviderBoundary
 import org.llmasr.minimal.task.TaskCoordinator
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
@@ -49,8 +48,7 @@ class MeloApp(app: Context, coordinator: TaskCoordinator, releaseAsr: ReleaseAsr
 
     fun install(uri: Uri?, visible: BooleanSupplier): Boolean {
         if (uri == null || ContentResolver.SCHEME_CONTENT != uri.scheme) return false
-        return modelImport.install({ ModelProviderBoundary.open { resolver.openInputStream(uri) } },
-            visible, ::readableHere)
+        return modelImport.install({ resolver.openInputStream(uri) }, visible, ::readableHere)
     }
 
     private fun check(cancelled: BooleanSupplier) {

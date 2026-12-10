@@ -440,7 +440,7 @@ def suite(out):
     sources.remove(old)
     # Navigation-only Kotlin caller targets the old navigation harness; this
     # settings suite deliberately replaces that harness, not the Melo adapter.
-    sources = [p for p in sources if p.name not in ('MeloNavigationHost.kt', 'MeloNavigationEntry.kt')]
+    sources = [p for p in sources if p.name not in ('MeloNavigationHost.kt', 'MeloNavigationEntry.kt', 'MeloPickerHost.kt')]
     caller = old.with_name('SettingsContractTest.java')
     caller.write_text(HARNESS)
     sources.append(caller)

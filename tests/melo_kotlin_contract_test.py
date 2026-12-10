@@ -32,7 +32,8 @@ def suite(out, pack=None):
     production = [BASE / 'task/TaskCoordinator.kt'] + [BASE / ('tts/' + name + '.kt') for name in
                   ('MeloModelStore', 'MeloReadAloud', 'MeloImport', 'JniMeloSynthesis')]
     sources = production + [FIXTURES / (name + '.kt') for name in
-                            ('MeloReadAloudTest', 'MeloImportTest', 'MeloModelStoreTest', 'MeloJniFailureTest')]
+                            ('MeloReadAloudTest', 'MeloImportTest', 'MeloModelStoreTest', 'MeloJniFailureTest',
+                             'MeloImportStatusTest', 'MeloAndroidStorageTest')]
     driver_inputs = [Path(__file__).resolve(), ROOT / 'scripts/compile-jvm-sources.sh',
                      ROOT / 'tests/mixed_compiler_lifecycle.py', ROOT / 'tests/logs_activity_picker_test.py',
                      ROOT / 'tests/melo_jni_failure_stub.cpp']
@@ -43,6 +44,12 @@ def suite(out, pack=None):
                    out, 'compile', 270)
     require(compiled.returncode == 0, 'compile/tool failure NOT behavioral red\n' + compiled.stderr.decode(errors='replace'))
     cp = str(classes) + ':' + str(Path(os.environ['KOTLIN_HOME']) / 'lib/kotlin-stdlib.jar')
+    status_root = out / 'status-private'
+    status_root.mkdir()
+    status = run(['java', '-Xmx256m', '-cp', cp, 'org.llmasr.minimal.tts.MeloImportStatusTest', str(status_root)],
+                 out, 'import-status', 45)
+    require(status.returncode == 0 and b'PASS Melo import queued start' in status.stdout,
+            'import stage/status contract failed\n' + status.stderr.decode(errors='replace'))
     jni_failure(out, cp)
     lifecycle = run(['java', '-Xmx256m', '-cp', cp, 'MeloReadAloudTest'], out, 'request', 45)
     require(lifecycle.returncode == 0 and b'MeloTTS request lifecycle contracts passed' in lifecycle.stdout,
@@ -57,7 +64,8 @@ def suite(out, pack=None):
         (out / 'public-pack.json').write_text(json.dumps({'path': str(pack), 'sha256': PACK_SHA}) + '\n')
         for owner, directory, marker in (
                 ('MeloModelStoreTest', 'store-private', 'MeloTTS model store fixed-pack'),
-                ('org.llmasr.minimal.tts.MeloImportTest', 'import-private', 'MeloTTS provider and publication eligibility')):
+                ('org.llmasr.minimal.tts.MeloImportTest', 'import-private', 'MeloTTS provider and publication eligibility'),
+                ('org.llmasr.minimal.tts.MeloAndroidStorageTest', 'android-storage-private', 'PASS synthetic Android file-store denial')):
             private = out / directory
             private.mkdir()
             result = run(['java', '-Xmx256m', '-cp', cp, owner, str(pack), str(private)], out, directory, 90)

@@ -40,7 +40,7 @@ object MeloModelStoreTest {
             reject("校验不匹配") { store.install({ input }, neverCancel, neverCancel) }
         }
         empty(base)
-        reject("close failed") {
+        reject("无法读取所选 MeloTTS") {
             store.install({ object : FilterInputStream(Files.newInputStream(pack)) {
                 override fun close() { super.close(); throw IOException("close failed") }
             } }, neverCancel, { throw AssertionError("closed-failed source was admitted") })

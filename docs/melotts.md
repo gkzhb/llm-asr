@@ -1,6 +1,6 @@
 # MeloTTS 离线朗读
 
-任务 `llm-asr-3iv`。本页记录实现中的资产协议与接入边界；**不代表当前 APK 已支持朗读**。
+任务 `llm-asr-3iv`，选包修复 `llm-asr-2sc`。本页记录实现中的资产协议与接入边界；设备验收仍以对应批次证据为准。
 
 ## 固定模型包
 
@@ -18,6 +18,14 @@ python3 -B model-tools/pack_melotts.py \
 `.melotts` 是固定字节串而不是 ZIP 或用户配置：魔数 `LLMASR-MELO-V1` 加 LF，之后按 `MeloModelStore` 的固定顺序串联 11 个文件，不含用户可控制的名称、路径、长度、压缩、链接或配置。每项必须满足 APK 源码固定的大小与 SHA-256，末尾不许附加字节。复制及核验使用有界缓冲；提供方流关闭成功、校验完成并通过发布仲裁后，才在 App 私有目录原子发布。取消若先于发布准入则不安装；下一次安装会回收唯一受管残片，绝不追随字典链接。文件提供方的打开、读取或关闭卡住时只占安装线程，ASR/IME 工作线程不受阻；仍运行的安装线程不会被提前释放。锁屏/交互状态检查也不持有安装仲裁锁；离页会撤销独立令牌，安装线程不保留 Activity。不涉及 ASR 的固定 ZIP 或模型管理策略。
 
 首个本机输出为 104,391,473 字节，SHA-256 `cb733dce2c54e21de9bb6576c4c8b58a69d28c71a13fee3bab1d54c8aa8d723a`。JVM 导入实测通过：完整包可导入并重新校验；拒绝取消、坏魔数、尾随字节、同大小坏哈希、单文件或安装目录符号链接及覆盖安装。该测试不调用 Android 文件选择器。
+
+## v34 选包与安装反馈修复（设备待验证）
+
+v33 用户反馈选包后仍未安装、未看见校验文字；手机 provider、SDK 和原提示未知。主机实际 `MainActivity → MeloUi` 路径已复现：旧实现静默拒绝所有非空 ClipData，`data` 单 URI 可入队，同 URI 的 `data + single ClipData` 和 clip-only 均不入队。v34 仅接受一个 `content` URI（data、单 clip 或两者编码完全一致）；多项、冲突、文本/嵌套 Intent、非 content 和畸形结果拒绝并在恢复前台后给固定提示。取消无误报，离页/新 Intent/重建/迟到结果仍撤销，request id 高水位不复用，不获取持久授权或添加权限。
+
+另一确定的平台兼容缺口在读包之前：AOSP [API29 libcore](https://android.googlesource.com/platform/libcore/+/refs/tags/android-10.0.0_r47/ojluni/src/main/java/sun/nio/fs/LinuxFileSystemProvider.java) 与 [API35 libcore](https://android.googlesource.com/platform/libcore/+/refs/tags/android-15.0.0_r1/ojluni/src/main/java/sun/nio/fs/LinuxFileSystemProvider.java) 的 `getFileStore(UnixPath)` 因 SELinux 信息不可用明确抛 `SecurityException`，并非本次实际证明的 `UnsupportedOperationException`。旧主机系统不触发此 Android 差异；synthetic denial 回归在真实 Store/Import 路径复现零 provider open、未安装终态。改为私有目录 `File.usableSpace`（[API29 File 实现](https://android.googlesource.com/platform/libcore/+/refs/tags/android-10.0.0_r47/ojluni/src/main/java/java/io/File.java)，项目 ASR 同样使用此 API）；空间不足/不可确定仍 fail closed，不跳过预检。
+
+导入入队即通知「正在校验并安装」，终态再次通知。空间不足、本地 staging/私有路径不可用、包校验不符、提供方不可读使用受控枚举固定文案；不安全的 staging 文件或链接在读包前拒绝并提示私有存储问题，不误称包校验失败；未知存储/平台失败保留笼统提示，不显示 exception、路径或 URI，不记录私人内容，不重复打开读取。完整字节哈希、关闭后发布、取消和原子改名不变。快速失败可能直接显示终态而非肉眼可见进度，不能用未见进度证明根本未入队。维护入口：`tests/melo_picker_contract_test.py`（实际 Activity、主机平台替身）、`tests/melo_kotlin_contract_test.py --pack dist/melotts-zh-en-fp16.melotts`（只允许已锁定公开 pack；不联网）。这些不是 Android Binder/grant、设备或真实朗读验收。
 
 ## 前端源码与工程复现
 

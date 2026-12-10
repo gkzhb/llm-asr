@@ -66,7 +66,10 @@ public void setContentView(android.view.View v){content=v;}public android.view.W
 '''
     s['android/app/AlertDialog.java'] = '''package android.app;public class AlertDialog {public static Click positive,neutral,negative;public static String title,message;public static int shows,dismisses;public static AlertDialog shownDialog;public static android.view.View shownView;private android.view.View view;private final android.widget.Button positiveButton=new android.widget.Button(null);private Dismiss listener;private boolean showing;public static final int BUTTON_POSITIVE=-1;public android.view.Window getWindow(){return new android.view.Window();}public android.widget.Button getButton(int n){return positiveButton;}private static long eventOrder;public long shownOrder,deliveredOrder;public int deliveredCount;public Dismiss lastDeliveredListener;public AlertDialog lastDeliveredDialog;public interface Click{void click(Object d,int w);}public interface Dismiss{void dismiss(Object dialog);}public void setOnDismissListener(Dismiss d){listener=d;}public Dismiss pendingDismissListener(){return listener;}public void show(){shows++;showing=true;shownOrder=++eventOrder;shownDialog=this;shownView=view;}public boolean isShowing(){return showing;}public void closeWindowWithoutNotification(){showing=false;dismisses++;}public void deliverDismissNotification(){Dismiss d=listener;listener=null;if(d!=null){d.dismiss(this);deliveredCount++;lastDeliveredListener=d;lastDeliveredDialog=this;deliveredOrder=++eventOrder;}}public void dismiss(){if(!showing)return;closeWindowWithoutNotification();deliverDismissNotification();}public static class Builder {private android.view.View view;public Builder(android.content.Context a){positive=neutral=negative=null;}public Builder setTitle(String s){title=s;return this;}public Builder setMessage(String s){message=s;return this;}public Builder setView(android.view.View v){view=v;return this;}public Builder setNegativeButton(String s,Click c){negative=c;return this;}public Builder setNeutralButton(String s,Click c){neutral=c;return this;}public Builder setPositiveButton(String s,Click c){positive=c;return this;}public AlertDialog create(){AlertDialog dialog=new AlertDialog();dialog.view=view;return dialog;}public void show(){create().show();}}}'''
     s['android/content/ActivityNotFoundException.java'] = 'package android.content;public class ActivityNotFoundException extends RuntimeException {}'
-    s['android/content/ClipData.java'] = 'package android.content;public class ClipData {public int getItemCount(){return 1;}public static ClipData newPlainText(String l,CharSequence s){return new ClipData();}}'
+    s.pop('android/content/ClipData.java', None)
+    s['android/content/MeloPickerPlatform.kt'] = (ROOT / 'tests/fixtures/melotts/MeloPickerPlatform.kt').read_text()
+    s.pop('android/widget/Toast.java', None)
+    s['android/widget/MeloToastPlatform.kt'] = (ROOT / 'tests/fixtures/melotts/MeloToastPlatform.kt').read_text()
     s['android/content/ClipboardManager.java'] = 'package android.content;public class ClipboardManager {public void setPrimaryClip(ClipData c){}}'
     s['android/provider/Settings.java'] = 'package android.provider;public class Settings {public static final String ACTION_INPUT_METHOD_SETTINGS="ime-settings";}'
     s['android/text/InputFilter.java'] = 'package android.text;public interface InputFilter {public static class LengthFilter implements InputFilter {public LengthFilter(int n){}}}'
@@ -100,7 +103,7 @@ public void setShowText(boolean b){} public void setSwitchPadding(int n){}
     s['org/llmasr/minimal/AppScreen.java'] = recording_projection(s['org/llmasr/minimal/AppScreen.java'])
     s.pop('org/llmasr/minimal/tts/MeloApp.kt', None)
     s['org/llmasr/minimal/tts/MeloApp.kt'] = MELO_PORT
-    for name in ('MeloNavigationHost', 'MeloNavigationEntry', 'MeloGraphHost'):
+    for name in ('MeloNavigationHost', 'MeloNavigationEntry', 'MeloGraphHost', 'MeloPickerHost'):
         s['org/llmasr/minimal/' + name + '.kt'] = (ROOT / ('tests/fixtures/melotts/' + name + '.kt')).read_text()
     s['org/llmasr/minimal/AppGraph.java'] = GRAPH
     s['org/llmasr/minimal/NavigationContractTest.java'] = HARNESS
@@ -316,7 +319,7 @@ def run_suite(out):
     owned.write_json(out / 'inputs.json', [{'path': str(p), 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in sources])
     tools = owned.tool_identity(out)
     owned.write_json(out / 'tools.json', tools)
-    owned.write_json(out / 'driver-inputs.json', [mixed.identity(p) for p in (Path(__file__), ROOT / 'tests/model_zip_picker_test.py', ROOT / 'tests/kotlin_next_migration_test.py', ROOT / 'tests/logs_activity_picker_test.py', ROOT / 'tests/mixed_compiler_lifecycle.py', ROOT / 'scripts/compile-jvm-sources.sh', ROOT / 'tests/fixtures/melotts/MeloAppHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationEntry.kt', ROOT / 'tests/fixtures/melotts/MeloGraphHost.kt')])
+    owned.write_json(out / 'driver-inputs.json', [mixed.identity(p) for p in (Path(__file__), ROOT / 'tests/model_zip_picker_test.py', ROOT / 'tests/kotlin_next_migration_test.py', ROOT / 'tests/logs_activity_picker_test.py', ROOT / 'tests/mixed_compiler_lifecycle.py', ROOT / 'scripts/compile-jvm-sources.sh', ROOT / 'tests/fixtures/melotts/MeloAppHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationEntry.kt', ROOT / 'tests/fixtures/melotts/MeloGraphHost.kt', ROOT / 'tests/fixtures/melotts/MeloPickerPlatform.kt', ROOT / 'tests/fixtures/melotts/MeloPickerHost.kt', ROOT / 'tests/fixtures/melotts/MeloToastPlatform.kt')])
     attempts = []
 
     def execute(argv, label, budget):

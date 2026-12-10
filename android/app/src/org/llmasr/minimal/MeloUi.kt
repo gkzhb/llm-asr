@@ -21,6 +21,7 @@ class MeloUi(
 ) {
     private var pending = 0
     private var deferred: Uri? = null
+    private var selectionFailure = false
     private var pickerInvalid = false
     private var active: MeloApp? = null
     private var visibility = AtomicBoolean(true)
@@ -101,10 +102,15 @@ class MeloUi(
         }
     }
 
-    fun revoke() { pending = 0; deferred = null }
+    fun revoke() { pending = 0; deferred = null; selectionFailure = false }
 
     fun consume() {
         if (!foreground.asBoolean || !onTranscribePage.asBoolean) return
+        if (selectionFailure) {
+            revoke()
+            toast.accept("未选择有效的 MeloTTS 模型文件；请只选择一个本地模型包。")
+            return
+        }
         val selected = deferred ?: return
         revoke()
         // Bound method reference captures the token, not this Activity-local controller.
@@ -118,10 +124,32 @@ class MeloUi(
         if (request < FIRST || request > LAST) return false
         if (request != pending || !onTranscribePage.asBoolean) return true
         pending = 0
-        val uri = if (code == Activity.RESULT_OK && data != null && data.clipData == null) data.data else null
-        if (uri != null && uri.scheme == "content") deferred = uri
+        if (code == Activity.RESULT_CANCELED) return true
+        val uri = if (code == Activity.RESULT_OK) selectedUri(data) else null
+        deferred = uri
+        selectionFailure = uri == null
         consume()
         return true
+    }
+
+    /** No coercion, extra-stream fallback or multi-selection; compare exact encoded URI identity. */
+    private fun selectedUri(data: Intent?): Uri? {
+        return try {
+            val direct = data?.data
+            val clip = data?.clipData
+            val selected = if (clip == null) direct else {
+                if (clip.itemCount != 1) return null
+                val item = clip.getItemAt(0)
+                if (item.intent != null || item.text != null || item.htmlText != null) return null
+                val single = item.uri ?: return null
+                if (direct != null && direct.toString() != single.toString()) return null
+                single
+            }
+            selected?.takeIf { it.scheme == "content" }
+        } catch (_: RuntimeException) {
+            // Malformed provider parcel/selection is never shown or opened.
+            null
+        }
     }
 
     companion object {

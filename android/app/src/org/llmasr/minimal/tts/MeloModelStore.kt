@@ -1,5 +1,6 @@
 package org.llmasr.minimal.tts
 
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -15,7 +16,17 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.security.MessageDigest
 
 /** Fixed model, imported privately. No input-controlled names, sizes or metadata. */
-class MeloModelStore(private val base: Path) {
+class MeloModelStore internal constructor(private val base: Path, private val usableSpace: (Path) -> Long) {
+    constructor(base: Path) : this(base, { it.toFile().usableSpace })
+
+    internal enum class FailureKind(val status: String) {
+        SPACE("存储空间不足，无法安装 MeloTTS 模型。"),
+        STORAGE("无法访问 MeloTTS 私有存储；请检查存储状态后重试。"),
+        PACKAGE("MeloTTS 模型包不完整或校验不匹配。"),
+        PRESENT("MeloTTS 模型已安装；不覆盖现有模型。"),
+        PROVIDER("无法读取所选 MeloTTS 模型文件；请重新选择或改用本地文件提供方。"),
+    }
+    internal class Failure(val kind: FailureKind) : IOException(kind.status)
     fun interface Check {
         @Throws(IOException::class)
         fun run()
@@ -31,15 +42,15 @@ class MeloModelStore(private val base: Path) {
         val root = privateRoot()
         val staging = root.resolveSibling(STAGING)
         reclaim(staging)
-        if (exists(root)) throw IOException("MeloTTS 模型已安装；不覆盖现有模型。")
+        if (exists(root)) throw Failure(FailureKind.PRESENT)
         val needed = ASSETS.fold(SPACE_PAD) { size, asset -> size + asset.size }
-        if (Files.getFileStore(root.parent).usableSpace < needed)
-            throw IOException("存储空间不足，无法安装 MeloTTS 模型。")
+        // Android libcore getFileStore throws SecurityException; query only our private directory.
+        if (usableSpace(root.parent) < needed) throw Failure(FailureKind.SPACE)
         check.run()
         Stage(Files.createDirectory(staging)).use { stage ->
-            source.open().use { input -> stage.receive(input, check) }
+            providerStream(source).use { input -> stage.receive(input, check) }
             check.run()
-            if (exists(root)) throw bad()
+            if (exists(root)) throw Failure(FailureKind.STORAGE)
             // Cancellation competes with admission, not atomic rename. Once admitted report reality.
             admitPublish.run()
             Files.move(stage.root, root, ATOMIC_MOVE)
@@ -76,7 +87,7 @@ class MeloModelStore(private val base: Path) {
     private fun privateRoot(): Path {
         // Platform supplies this private app-owned base; a system alias is legitimate.
         val dir = base.toRealPath()
-        if (!Files.isDirectory(dir)) throw bad()
+        if (!Files.isDirectory(dir)) throw Failure(FailureKind.STORAGE)
         return dir.resolve(SLOT)
     }
 
@@ -126,7 +137,6 @@ class MeloModelStore(private val base: Path) {
         private val MAGIC = "LLMASR-MELO-V1\n".toByteArray(StandardCharsets.US_ASCII)
         private const val SLOT = "melo-zh-en-mnn-fp16-v1"
         private const val DICT = "dict"
-        private const val INVALID = "MeloTTS 模型包不完整或校验不匹配。"
         private const val SPACE_PAD = 8L * 1024 * 1024
         private const val STAGING = ".melo-stage-v1"
         private class Asset(val name: String, val size: Int, val sha256: String)
@@ -145,9 +155,23 @@ class MeloModelStore(private val base: Path) {
             Asset("LICENSE", 1053, "88a50e5a02bbc2a5c2f084dc19da751aa97b1690f5fda76cd8005c8634d1ca70"),
         )
 
+        private fun <T> provider(call: () -> T): T = try { call() }
+        catch (_: IOException) { throw Failure(FailureKind.PROVIDER) }
+        catch (_: RuntimeException) { throw Failure(FailureKind.PROVIDER) }
+        catch (_: LinkageError) { throw Failure(FailureKind.PROVIDER) }
+
+        private fun providerStream(source: Open): InputStream {
+            val input = provider { source.open() } ?: throw Failure(FailureKind.PROVIDER)
+            return object : FilterInputStream(input) {
+                override fun read(): Int = provider { `in`.read() }
+                override fun read(b: ByteArray, off: Int, len: Int): Int = provider { `in`.read(b, off, len) }
+                override fun close() { provider { `in`.close() } }
+            }
+        }
+
         private fun reclaim(staging: Path) {
             if (!exists(staging)) return
-            if (!Files.isDirectory(staging, NOFOLLOW_LINKS)) throw bad()
+            if (!Files.isDirectory(staging, NOFOLLOW_LINKS)) throw Failure(FailureKind.STORAGE)
             Stage(staging).close()
         }
         private fun exists(path: Path): Boolean = try {
@@ -176,6 +200,6 @@ class MeloModelStore(private val base: Path) {
             }
             if (!MessageDigest.isEqual(actual, expected)) throw bad()
         }
-        private fun bad() = IOException(INVALID)
+        private fun bad() = Failure(FailureKind.PACKAGE)
     }
 }

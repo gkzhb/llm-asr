@@ -260,6 +260,14 @@ timeout 15 python3 -O tests/melo_kotlin_jni_test.py
 melo_evidence=$(mktemp -d "$root/.work/build/melo-kotlin-XXXXXX")
 timeout 360 python3 -B "$root/tests/melo_kotlin_contract_test.py" --evidence-dir "$melo_evidence/model-free"
 timeout 360 python3 -B "$root/tests/melo_picker_contract_test.py" --evidence-dir "$melo_evidence/picker"
+# Actual UI draft-revision revocation and recovery; retain all original host gates/budgets.
+timeout 900 python3 -B "$root/tests/read_aloud_draft_contract_test.py" --evidence-dir "$melo_evidence/draft"
+timeout 900 python3 -O "$root/tests/read_aloud_draft_contract_test.py" --evidence-dir "$melo_evidence/draft-optimized"
+# Separate foreground system client contracts; retain all original host gates and budgets.
+timeout 2400 python3 -B "$root/tests/system_read_aloud_contract_test.py" --evidence-dir "$melo_evidence/system-owner"
+timeout 2400 python3 -O "$root/tests/system_read_aloud_contract_test.py" --evidence-dir "$melo_evidence/system-owner-optimized"
+timeout 360 python3 -B "$root/tests/android_speech_client_contract_test.py" --evidence-dir "$melo_evidence/system-sdk"
+timeout 360 python3 -O "$root/tests/android_speech_client_contract_test.py" --evidence-dir "$melo_evidence/system-sdk-optimized"
 timeout 360 python3 -B "$root/tests/melo_kotlin_compilation_test.py" --evidence-dir "$melo_evidence/current-compiler"
 
 for issue in history terminal window boundary deletion liveDeletion planning publication; do run ModelReviewFixTest "$issue"; done

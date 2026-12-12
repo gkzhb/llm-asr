@@ -16,10 +16,14 @@ class TaskCoordinator(executor: Executor?) {
     fun interface Listener { fun onChange() }
     private val running = AtomicBoolean()
     private val poisoned = AtomicBoolean()
+    @Volatile private var externalPlaybackUncertain = false
     /** Execution can finish while native resource ownership remains quarantined. */
     fun isPoisoned(): Boolean = poisoned.get()
     fun poison() { if (poisoned.compareAndSet(false, true)) notifyChanged() }
-    fun poisonStatus(): String = if (isPoisoned()) RESTART_REQUIRED else ""
+    fun poisonExternalPlayback() { externalPlaybackUncertain = true; poison() }
+    fun poisonStatus(): String = if (!isPoisoned()) "" else if (externalPlaybackUncertain)
+        "系统朗读停止状态未确认；为避免录音与播放重叠，本进程暂停新任务。请完整重启应用后重试。"
+        else RESTART_REQUIRED
     private val executor: Executor
     private val listeners = CopyOnWriteArrayList<Listener>()
     @Volatile private var idle = CountDownLatch(0)

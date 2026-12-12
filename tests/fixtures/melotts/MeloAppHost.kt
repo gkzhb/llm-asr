@@ -9,6 +9,10 @@ import java.util.function.BooleanSupplier
 @Suppress("UNUSED_PARAMETER")
 class MeloApp(app: Context?, tasks: TaskCoordinator?, release: ReleaseAsr?, changed: Runnable?) {
     fun interface ReleaseAsr { fun release() }
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<Runnable>()
+    fun addListener(listener: Runnable) { listeners.addIfAbsent(listener) }
+    fun removeListener(listener: Runnable) { listeners.remove(listener) }
+    fun changed() { listeners.forEach { it.run() } }
     @JvmField var installs = 0
     @JvmField var cancels = 0
     @JvmField var stops = 0
@@ -25,6 +29,7 @@ class MeloApp(app: Context?, tasks: TaskCoordinator?, release: ReleaseAsr?, chan
     fun readableHere() = true
     fun importing() = busy
     fun modelPresent() = present
+    fun modelFiles() = "固定模型合成测试清单"
     fun requestedAsrRelease() = false
     fun modelStatus(): String {
         val snapshot = if (present) "MeloTTS 模型已安装。" else if (busy) "正在安装测试模型…" else ""

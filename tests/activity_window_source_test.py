@@ -22,6 +22,33 @@ def syntax(text, java, kotlin):
     return kotlin if text.startswith('package org.llmasr.minimal\n') or 'class ActivityWindow private constructor' in text else java
 
 
+def back_registration(text):
+    if not syntax(text, False, True):
+        return 'new ActivityWindow.BackRegistration(this, this::onBackPressed)'
+    # Both Kotlin bound-reference spellings target the same existing policy.
+    matches = re.findall(r'ActivityWindow\.BackRegistration\(this,\s*(?:this)?::onBackPressed\)', text)
+    if len(matches) != 1:
+        raise ValueError('callback must use existing back policy')
+    return matches[0]
+
+
+def check_model_cleanup(text):
+    # Bind the alias to the actual page owner, not a class-name-specific spelling.
+    kotlin = syntax(text, False, True)
+    start = text.index('fun onBackPressed()' if kotlin else 'void onBackPressed()')
+    end = text.index('private fun returnHome()' if kotlin else 'private void returnHome()', start)
+    text = text[start:end]
+    owner = 'page'
+    if kotlin:
+        alias = re.search(r'\bval\s+(\w+)\s*=\s*page\s*(?:\n|;)', text)
+        if alias:
+            owner = alias[1]
+    callback = re.search(r'\.setPositiveButton\("取消并返回"\s*,?\s*[^{}]*\{([^{}]*)\}', text)
+    expected = re.escape(owner) + r'\.cancelOwn\(\)\s*;\s*returnHome\(\)\s*;?\s*'
+    if callback is None or re.fullmatch(r'\s*(?:\w+\s*,\s*\w+\s*->\s*)?' + expected, callback[1]) is None:
+        raise ValueError('model cancel confirmation must retain real owner cleanup')
+
+
 def check_pages(pages, manifest):
     activities = ET.fromstring(manifest).find('application').findall('activity')
     for name, text in pages.items():
@@ -31,8 +58,7 @@ def check_pages(pages, manifest):
         # The same Compose viewport renders both ready and initialization-failure states.
         if '初始化失败，请重新安装完整应用。' not in text or text.index(configure) > text.index('AppGraph.install'):
             raise ValueError(name + ' failure viewport missing')
-        kotlin_callback = 'ActivityWindow.BackRegistration(this, ::onBackPressed)' if name == 'MainActivity' else 'ActivityWindow.BackRegistration(this, this::onBackPressed)'
-        if syntax(text, 'new ActivityWindow.BackRegistration(this, this::onBackPressed)', kotlin_callback) not in text:
+        if back_registration(text) not in text:
             raise ValueError(name + ' callback must use existing back policy')
         if syntax(text, 'windowBack.resumed();', 'windowBack.resumed()') not in text or syntax(text, 'windowBack.paused();', 'windowBack.paused()') not in text:
             raise ValueError(name + ' back lifecycle missing')
@@ -53,8 +79,7 @@ def check_pages(pages, manifest):
                  main.index('    private fun reportCancellation(' if kotlin else '    private void reportCancellation(')]
     if ('setNegativeButton("继续录音", null)' if kotlin else 'setNegativeButton("继续录音",null)') not in guard or 'r.stop()' not in guard or 'reportCancellation(r.cancel()); action.run()' not in guard:
         raise ValueError('capture navigation requires explicit three-choice arbitration')
-    if 'page.cancelOwn(); returnHome();' not in pages['ModelManagementActivity']:
-        raise ValueError('model cancel confirmation must retain real owner cleanup')
+    check_model_cleanup(pages['ModelManagementActivity'])
 
 
 def check_api_contract(source):
@@ -111,21 +136,62 @@ class WiringTests(unittest.TestCase):
     def test_real_guard_negative_fixtures(self):
         for name in self.pages:
             configure = syntax(self.pages[name], 'ActivityWindow.configure(this, screen.getView());', 'ActivityWindow.configure(this, screen.view)')
-            for before in [configure,
-                           'windowBack.resumed();', 'windowBack.paused();',
-                           'new ActivityWindow.BackRegistration(this, this::onBackPressed)']:
+            for actual in [configure,
+                           syntax(self.pages[name], 'windowBack.resumed();', 'windowBack.resumed()'),
+                           syntax(self.pages[name], 'windowBack.paused();', 'windowBack.paused()'),
+                           back_registration(self.pages[name])]:
                 pages = dict(self.pages)
-                actual = before
-                if syntax(pages[name], 'java', 'kotlin') == 'kotlin':
-                    actual = actual.removeprefix('new ').rstrip(';')
-                    if name == 'MainActivity': actual = actual.replace('this::onBackPressed', '::onBackPressed')
                 self.assertEqual(pages[name].count(actual), 1)
                 pages[name] = pages[name].replace(actual, '')
                 with self.assertRaises(ValueError):
                     check_pages(pages, self.manifest)
+        for name, source in self.pages.items():
+            callback = back_registration(source)
+            self.assertEqual(source.count(callback), 1)
+            pages = dict(self.pages)
+            pages[name] = source.replace(callback, callback.replace('onBackPressed', 'finish'))
+            with self.assertRaisesRegex(ValueError, 'callback must use existing back policy'):
+                check_pages(pages, self.manifest)
         with self.assertRaises(ValueError):
             check_pages(self.pages, self.manifest.replace('enableOnBackInvokedCallback="true"',
                                                          'enableOnBackInvokedCallback="false"'))
+
+    def test_kotlin_bound_callback_spellings(self):
+        for name, source in self.pages.items():
+            if not syntax(source, False, True):
+                continue
+            before = back_registration(source)
+            for after in ('ActivityWindow.BackRegistration(this, ::onBackPressed)',
+                          'ActivityWindow.BackRegistration(this, this::onBackPressed)'):
+                pages = dict(self.pages)
+                pages[name] = source.replace(before, after)
+                check_pages(pages, self.manifest)
+
+    def test_model_cleanup_real_mutants(self):
+        source = self.pages['ModelManagementActivity']
+        cleanup = syntax(source, 'page.cancelOwn(); returnHome();', 'session.cancelOwn(); returnHome()')
+        self.assertEqual(source.count(cleanup), 1)
+        for replacement in ('returnHome()', 'session.cancelOwn()', 'returnHome(); session.cancelOwn()',
+                            'other.cancelOwn(); returnHome()', 'session.cancelOwn(); finish()'):
+            pages = dict(self.pages)
+            pages['ModelManagementActivity'] = source.replace(cleanup, replacement)
+            with self.assertRaisesRegex(ValueError, 'model cancel confirmation must retain real owner cleanup'):
+                check_pages(pages, self.manifest)
+
+    def test_cleanup_syntax_contract_both_languages(self):
+        # Use actual maintained current Kotlin and committed Java, not a Java mirror.
+        fixtures = [self.pages['ModelManagementActivity'], subprocess.check_output([
+            'git', 'show', 'b35044119e4babb1e59261c4ca0b0487630f1f22:android/app/src/org/llmasr/minimal/ModelManagementActivity.java'],
+            cwd=ROOT, text=True)]
+        for source in fixtures:
+            check_model_cleanup(source)
+            for before, after in [('cancelOwn()', 'unrelated()'),
+                                  ('page.cancelOwn(); returnHome();', 'returnHome(); page.cancelOwn();'),
+                                  ('session.cancelOwn(); returnHome()', 'returnHome(); session.cancelOwn()')]:
+                if before not in source:
+                    continue
+                with self.assertRaisesRegex(ValueError, 'model cancel confirmation must retain real owner cleanup'):
+                    check_model_cleanup(source.replace(before, after))
 
 
 if __name__ == '__main__':

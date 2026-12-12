@@ -129,8 +129,39 @@ def check_identity(apk, baseline, reports):
             raise ValueError('Manifest policy mismatch: ' + key)
 
 
+def check_tts_queries(tree):
+    """Fail closed on exact Android 11+ TTS visibility, including nested/extra queries."""
+    nodes = []
+    for line in tree.splitlines():
+        match = re.fullmatch(r'(\s*)E: ([\w-]+)(?:\s.*)?', line)
+        if match: nodes.append((len(match[1]), match[2], line))
+    roots = [i for i, (_, kind, _) in enumerate(nodes) if kind == 'queries']
+    if len(roots) != 1:
+        raise ValueError('TTS query budget mismatch')
+    start = roots[0]
+    depth = nodes[start][0]
+    end = next((i for i in range(start + 1, len(nodes)) if nodes[i][0] <= depth), len(nodes))
+    block_nodes = nodes[start:end]
+    parent = next((nodes[i] for i in range(start - 1, -1, -1) if nodes[i][0] < depth), None)
+    if parent is None or parent[1] != 'manifest':
+        raise ValueError('TTS query budget mismatch')
+    if [n[1] for n in block_nodes] != ['queries', 'intent', 'action'] or not (block_nodes[0][0] < block_nodes[1][0] < block_nodes[2][0]):
+        raise ValueError('TTS query budget mismatch')
+    lines = tree.splitlines()
+    begin = lines.index(nodes[start][2])
+    finish = next((i for i in range(begin + 1, len(lines)) if re.match(r'^\s*E:', lines[i]) and len(lines[i]) - len(lines[i].lstrip()) <= depth), len(lines))
+    raw_attrs = [line for line in lines[begin:finish] if line.strip().startswith('A:')]
+    attrs = [line.strip() for line in raw_attrs]
+    if (len(attrs) != 1 or len(raw_attrs[0]) - len(raw_attrs[0].lstrip()) <= block_nodes[2][0] or
+            lines.index(raw_attrs[0], begin) <= lines.index(block_nodes[2][2], begin)):
+        raise ValueError('TTS query budget mismatch')
+    if not re.fullmatch(r'A: (?:android:|http://schemas.android.com/apk/res/android:)name(?:\(0x[0-9a-fA-F]+\))?="android.intent.action.TTS_SERVICE"(?: \(Raw: "android.intent.action.TTS_SERVICE"\))?', attrs[0]):
+        raise ValueError('TTS query budget mismatch')
+
+
 def check_compose_manifest_budget(tree):
     """AndroidX may contribute one private provider, not new permissions or receivers."""
+    check_tts_queries(tree)
     stack = []
     nodes = []
     for line in tree.splitlines():
@@ -151,6 +182,14 @@ def check_compose_manifest_budget(tree):
                 if attr[1] in attributes:
                     raise ValueError('Compose manifest duplicate Android attribute: ' + attr[1])
                 attributes[attr[1]] = quoted[1] if quoted else value
+    queries = [n for n in nodes if n[1] == 'queries']
+    if len(queries) != 1 or queries[0][2] or queries[0][3] is None or queries[0][3][1] != 'manifest':
+        raise ValueError('TTS query budget mismatch')
+    descendants = [n for n in nodes if n[3] is queries[0] or (n[3] is not None and n[3][3] is queries[0])]
+    if ([n[1] for n in descendants] != ['intent', 'action'] or descendants[0][2] or
+            descendants[1][3] is not descendants[0] or descendants[1][2] != {'name': 'android.intent.action.TTS_SERVICE'} or
+            any(n[3] is descendants[1] for n in nodes)):
+        raise ValueError('TTS query budget mismatch')
     classes = [n for n in nodes if n[1] in {'provider', 'receiver', 'permission', 'permission-tree', 'permission-group',
                                              'uses-permission', 'uses-permission-sdk-23', 'uses-permission-sdk-m', 'service'}]
     permissions = [n[2].get('name') for n in classes if n[1].startswith('uses-permission')]
@@ -400,7 +439,7 @@ def _verify_locked(apk_dir, report_dir, native_build, lock_fd):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.34-debug', 'version_code': 34,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.35-debug', 'version_code': 35,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

@@ -31,9 +31,9 @@ extra["approvedDebugKeyFile"] = approvedDebugKeyFile
 // stable during this first extraction. No source is compiled by two modules.
 extra["appSources"] = listOf("AppGraph.kt", "AppScreen.kt", "AsrImeService.kt", "ImeCardGesture.kt",
     "ImePanelContent.kt", "ImePanelUi.kt", "MainActivity.kt",
-    "LogsActivity.kt", "ModelManagementActivity.java", "ImeTextEditActivity.java", "platform/ImeTextEditDraft.java", "platform/ActivityWindow.kt", "ActivityRefresh.kt", "platform/ImePanelWindow.kt",
+    "LogsActivity.kt", "ModelManagementActivity.kt", "ImeTextEditActivity.java", "platform/ImeTextEditDraft.java", "platform/ActivityWindow.kt", "ActivityRefresh.kt", "platform/ImePanelWindow.kt",
     "transcription/AsrOperation.kt", "transcription/AppReportWriter.java",
-    "tts/MeloApp.kt", "tts/MeloImport.kt", "tts/MeloPlayback.kt", "tts/MeloReadAloud.kt", "tts/MeloModelStore.kt", "MeloUi.kt")
+    "tts/MeloApp.kt", "tts/MeloImport.kt", "tts/MeloPlayback.kt", "tts/MeloReadAloud.kt", "tts/MeloModelStore.kt", "MeloUi.kt", "ReadAloudUi.kt", "tts/SystemReadAloud.kt", "tts/AndroidSpeechClient.kt")
     .map { "org/llmasr/minimal/$it" }
 extra["runtimeSources"] = listOf("asr/JniNativeTranscription.java", "audio/ForegroundRecorder.kt",
     "model/SafModelSource.kt", "model/SafModelZipSource.kt", "model/AndroidModelVerificationIo.kt", "platform/OperationContext.kt", "ime/ImeBackend.kt",

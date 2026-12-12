@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import org.llmasr.minimal.tts.MeloApp
-import org.llmasr.minimal.tts.MeloReadAloud
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.BooleanSupplier
 import java.util.function.Supplier
@@ -14,9 +13,9 @@ import java.util.function.Supplier
 class MeloUi(
     private val activity: Activity,
     private val graph: Supplier<AppGraph>,
-    private val canTranscribe: BooleanSupplier,
+    private val canManage: BooleanSupplier,
     private val foreground: BooleanSupplier,
-    private val onTranscribePage: BooleanSupplier,
+    private val onModelPage: BooleanSupplier,
     private val toast: java.util.function.Consumer<String>,
 ) {
     private var pending = 0
@@ -41,32 +40,16 @@ class MeloUi(
         }
     }
 
-    fun render(ui: AppScreen.Page, text: String, available: Boolean) {
+    fun renderModels(ui: AppScreen.Page, available: Boolean) {
         val melo = graph.get().meloReadAloud() ?: return
         active = melo
-        val state = melo.state()
-        val supported = MeloReadAloud.mayRead(text)
-        val token = visibility
-        ui.secondary("朗读结果", available && melo.modelPresent() && melo.readableHere() && supported) {
-            if (canTranscribe.asBoolean && !melo.start(graph.get().appState()!!.lastText(), token::get))
-                toast.accept("朗读未开始：请解锁、结束其他任务或将文字缩短至 192 字以内。")
-        }
-        if (state == MeloReadAloud.State.GENERATING || state == MeloReadAloud.State.PLAYING || state == MeloReadAloud.State.STOPPING)
-            ui.secondary("停止朗读", foreground.asBoolean && state != MeloReadAloud.State.STOPPING, melo::stop)
+        ui.title("TTS · 朗读模型")
+        ui.text("MeloTTS 中英单音色 · 独立 .melotts 固定包；不是 ASR 模型，不合并权重。已安装 v34 模型直接复用，无需重新导入。")
         ui.secondary("安装 MeloTTS 模型", available && melo.readableHere() && !melo.modelPresent() && !melo.importing(), ::choose)
         if (melo.importing()) ui.secondary("取消安装", foreground.asBoolean, melo::cancelImport)
         ui.text(melo.modelStatus())
-        if (text.isNotEmpty() && !supported) ui.text("朗读最多支持 192 个 UTF-16 单元；请缩短或检查文字。")
-        if (melo.requestedAsrRelease()) ui.text("朗读会释放驻留的 ASR 模型；若转写提示未准备，请回「模型」重新准备。")
-        when (state) {
-            MeloReadAloud.State.GENERATING -> ui.text("正在离线生成朗读音频…")
-            MeloReadAloud.State.PLAYING -> ui.text("正在朗读…")
-            MeloReadAloud.State.STOPPING -> ui.text("正在停止朗读，等待实际收尾…")
-            MeloReadAloud.State.STOPPED -> ui.text("朗读已停止。")
-            MeloReadAloud.State.DONE -> ui.text("朗读完成。")
-            MeloReadAloud.State.FAILED -> ui.text("朗读未完成。请检查模型是否已安装，或缩短文字后重试。")
-            MeloReadAloud.State.IDLE -> Unit
-        }
+        ui.disclosure("MeloTTS 固定文件清单", melo.modelFiles())
+        ui.text("系统 TTS 使用系统已安装的本地声线；本应用不下载、不导入系统声线。系统引擎不是本应用模型。")
     }
 
     fun stop() {
@@ -83,7 +66,7 @@ class MeloUi(
 
     private fun choose() {
         val melo = graph.get().meloReadAloud() ?: return
-        if (!canTranscribe.asBoolean || !melo.readableHere() || melo.importing() || melo.modelPresent() ||
+        if (!canManage.asBoolean || !melo.readableHere() || melo.importing() || melo.modelPresent() ||
             pending != 0 || deferred != null) return
         synchronized(MeloUi::class.java) {
             if (pickerInvalid || highWater >= LAST) {
@@ -105,7 +88,7 @@ class MeloUi(
     fun revoke() { pending = 0; deferred = null; selectionFailure = false }
 
     fun consume() {
-        if (!foreground.asBoolean || !onTranscribePage.asBoolean) return
+        if (!foreground.asBoolean || !onModelPage.asBoolean) return
         if (selectionFailure) {
             revoke()
             toast.accept("未选择有效的 MeloTTS 模型文件；请只选择一个本地模型包。")
@@ -122,7 +105,7 @@ class MeloUi(
 
     fun acceptResult(request: Int, code: Int, data: Intent?): Boolean {
         if (request < FIRST || request > LAST) return false
-        if (request != pending || !onTranscribePage.asBoolean) return true
+        if (request != pending || !onModelPage.asBoolean) return true
         pending = 0
         if (code == Activity.RESULT_CANCELED) return true
         val uri = if (code == Activity.RESULT_OK) selectedUri(data) else null

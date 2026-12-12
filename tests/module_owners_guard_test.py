@@ -221,7 +221,7 @@ class FloatingOwnerPolicyTests(unittest.TestCase):
             directory = APP_KOTLIN if source.stem in producer.APP else RUNTIME_KOTLIN if source.stem in producer.RUNTIME else Path('core/build/classes/kotlin/main')
             target = self.root / directory / source.relative_to('android/app/src').with_suffix('.class')
             target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(b'synthetic name-policy fixture, not JVM bytecode')
-        self.assertEqual(len(REVIEWED_SOURCES), 99); self.assertEqual(len(producer.APP), 22)
+        self.assertEqual(len(REVIEWED_SOURCES), 102); self.assertEqual(len(producer.APP), 25)
         self.assertIn('JniMeloSynthesis', producer.RUNTIME)
         self.assertTrue({'MeloApp', 'MeloImport', 'MeloPlayback', 'MeloReadAloud', 'MeloModelStore'} <= producer.APP)
         self.assertIn('AppScreen', producer.APP)
@@ -240,6 +240,11 @@ class FloatingOwnerPolicyTests(unittest.TestCase):
                    'android/app/src/org/llmasr/minimal/ime/ImeHistoryStore.java',
                    'android/app/src/org/llmasr/minimal/AppGraph.kt',
                    'android/app/src/org/llmasr/minimal/MainActivity.kt',
+                   'android/app/src/org/llmasr/minimal/ModelManagementActivity.kt',
+                   'android/app/src/org/llmasr/minimal/ReadAloudUi.kt',
+                   'android/app/src/org/llmasr/minimal/tts/SystemReadAloud.kt',
+                   'android/app/src/org/llmasr/minimal/tts/AndroidSpeechClient.kt',
+                   'android/app/src/org/llmasr/minimal/task/TaskCoordinator.kt',
                    'android/app/src/org/llmasr/minimal/MeloUi.kt',
                    'android/app/src/org/llmasr/minimal/ActivityRefresh.kt',
                    'android/app/src/org/llmasr/minimal/tts/MeloApp.kt',
@@ -249,12 +254,15 @@ class FloatingOwnerPolicyTests(unittest.TestCase):
                    'android/app/src/org/llmasr/minimal/tts/MeloReadAloud.kt',
                    'android/app/src/org/llmasr/minimal/tts/JniMeloSynthesis.kt']
         original = json.loads(json.dumps(proposal))
+        deleted = 'android/app/src/org/llmasr/minimal/ModelManagementActivity.java'
+        proposal['files'].pop(deleted, None)
         for relative in updates:
             proposal['files'][relative] = hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
         inverse = json.loads(json.dumps(proposal))
         for relative in updates:
             if relative in original['files']: inverse['files'][relative] = original['files'][relative]
             else: del inverse['files'][relative]
+        if deleted in original['files']: inverse['files'][deleted] = original['files'][deleted]
         self.assertEqual(inverse, original)
         target = self.root / 'reviewed-real-sources'; target.mkdir()
         baseline = target / 'gradle/baseline-inputs.json'; baseline.parent.mkdir()
@@ -262,7 +270,7 @@ class FloatingOwnerPolicyTests(unittest.TestCase):
         for relative in REVIEWED_SOURCES:
             destination = target / relative; destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes((ROOT / relative).read_bytes())
-        self.assertEqual(len(source_inventory(target)), 99)
+        self.assertEqual(len(source_inventory(target)), 102)
         # A stale temporary pre-feature inventory must fail; never modify the maintained baseline.
         for omitted in ('asr/TranscriptOptions.kt', 'tts/JniMeloSynthesis.kt'):
             stale = json.loads(json.dumps(proposal))
@@ -270,7 +278,7 @@ class FloatingOwnerPolicyTests(unittest.TestCase):
             baseline.write_text(json.dumps(stale))
             with self.assertRaisesRegex(AssertionError, 'source inventory changed'): source_inventory(target)
         baseline.write_text(json.dumps(proposal))
-        self.assertEqual(len(source_inventory(target)), 99)
+        self.assertEqual(len(source_inventory(target)), 102)
         self.assertEqual(json.loads((ROOT / 'gradle/baseline-inputs.json').read_text()), original)
 
     def test_exact_inventory_and_floating_negative_matrix(self):

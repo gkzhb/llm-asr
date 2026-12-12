@@ -17,12 +17,20 @@ class MeloApp(app: Context, coordinator: TaskCoordinator, releaseAsr: ReleaseAsr
         @Throws(Exception::class)
         fun release()
     }
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<Runnable>()
+    private val notify = Runnable {
+        changed.run()
+        for (listener in listeners) try { listener.run() } catch (_: RuntimeException) { /* UI observation only. */ }
+    }
+    fun addListener(listener: Runnable) { listeners.addIfAbsent(listener) }
+    fun removeListener(listener: Runnable) { listeners.remove(listener) }
+    fun modelFiles(): String = MeloModelStore.expectedFiles()
     private val resolver = app.contentResolver
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
     private val power = app.getSystemService(PowerManager::class.java)
     private val store = MeloModelStore(app.noBackupFilesDir.toPath())
     private val modelImport = MeloImport(store,
-        Executors.newSingleThreadExecutor { Thread(it, "melo-import-worker") }, changed)
+        Executors.newSingleThreadExecutor { Thread(it, "melo-import-worker") }, notify)
     @Volatile private var requestedAsrRelease = false
     private val player = MeloPlayback(app.getSystemService(AudioManager::class.java))
     private val readAloud = MeloReadAloud(coordinator, { text, cancelled ->
@@ -33,7 +41,7 @@ class MeloApp(app: Context, coordinator: TaskCoordinator, releaseAsr: ReleaseAsr
         check(cancelled)
         // Immutable directory and ASR unload are owned by the shared worker.
         JniMeloSynthesis.generate(root, text, cancelled)
-    }, player::play, changed)
+    }, player::play, notify)
 
     fun state(): MeloReadAloud.State = readAloud.state()
     fun modelStatus(): String = modelImport.message()

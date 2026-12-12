@@ -49,6 +49,10 @@ class ComposeManifestPolicyTests(unittest.TestCase):
 
     def test_private_startup_and_negative_permissions_components(self):
         good = '''E: manifest
+  E: queries
+    E: intent
+      E: action
+        A: android:name="android.intent.action.TTS_SERVICE"
   E: uses-permission
     A: android:name="android.permission.RECORD_AUDIO"
   E: application
@@ -66,6 +70,15 @@ class ComposeManifestPolicyTests(unittest.TestCase):
       A: android:name="org.llmasr.minimal.AsrImeService"
 '''
         module.check_compose_manifest_budget(good)
+        for damaged in [good.replace('TTS_SERVICE', 'VIEW'), good.replace('  E: queries', '  E: queries\n    E: package'),
+                        good.replace('    E: intent', '    E: intent\n      E: data'),
+                        good.replace('  E: queries', '  E: queries\n  E: queries'),
+                        good.replace('      E: action\n', '      E: action\n        E: category\n'),
+                        good.replace('  E: queries\n    E: intent\n      E: action\n        A: android:name="android.intent.action.TTS_SERVICE"\n', '')]:
+            with self.assertRaisesRegex(ValueError, 'TTS query budget'):
+                module.check_compose_manifest_budget(damaged)
+            with self.assertRaisesRegex(ValueError, 'TTS query budget'):
+                module.check_tts_queries(damaged)
         for damaged in [good.replace('RECORD_AUDIO', 'INTERNET'), good+'  E: permission\n',
                         good+'    E: receiver\n', good+'    E: provider\n', good+'    E: service\n',
                         good.replace('0x00000000', '0xffffffff'),

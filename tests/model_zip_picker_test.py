@@ -22,6 +22,7 @@ def stubs():
     s = fixtures.stubs()
     # Only compile this complete Activity, not the original NextApp caller/Graph.
     s.pop('WindowContractTest.java', None)
+    s.pop('org/llmasr/minimal/ModelManagementActivity.java', None)
     s.pop('org/llmasr/minimal/transcription/AppReportWriter.java', None)
     s['android/R.java'] = 'package android;public class R {public static class attr {public static int state_enabled=1;}}'
     s['android/content/res/ColorStateList.java'] = 'package android.content.res;public class ColorStateList {public ColorStateList(int[][] s,int[] c){}}'
@@ -78,6 +79,13 @@ public ModelSource zipSource;public final ModelManagementController controller;p
 public AppGraph(ModelManagementController c,ModelRepository r,ModelReadiness s,TaskCoordinator o){controller=c;repository=r;ready=s;owner=o;}
 public ModelManagementController modelManagement(){return controller;}public ModelRepository modelRepository(){return repository;}public ModelReadiness readiness(){return ready;}public TaskCoordinator coordinator(){return owner;}public ModelPickerTickets pickerTickets(){return tickets;}public ModelAccess modelAccess(){return new ModelAccess(repository,ready);}public ModelSource modelZipSource(android.net.Uri uri){zipCalls++;if(zipSource!=null)return zipSource;return new SafModelSource(new android.content.ContentResolver(),uri);}public Asr asrOperation(){return new Asr();}public static class Asr {public boolean startPrepare(){return false;}public void startRelease(){}}}
 '''
+    s.pop('android/content/ClipData.java')
+    s['android/content/MeloPickerPlatform.kt'] = (ROOT / 'tests/fixtures/melotts/MeloPickerPlatform.kt').read_text()
+    s.pop('android/os/Bundle.java')
+    s['android/os/ModelBundle.kt'] = (ROOT / 'tests/fixtures/melotts/ModelBundle.kt').read_text()
+    for fixture in ('MeloAppHost', 'MeloGraphHost'):
+        name = 'tts/MeloApp' if fixture == 'MeloAppHost' else fixture
+        s['org/llmasr/minimal/' + name + '.kt'] = (ROOT / ('tests/fixtures/melotts/' + fixture + '.kt')).read_text()
     s['org/llmasr/minimal/ZipPickerContractTest.java'] = HARNESS
     return s
 
@@ -252,7 +260,7 @@ def main():
     start=time.monotonic()
     generated=stubs()
     host=(ROOT/'scripts/test-minimal-apk.sh').read_text().split('host_classes=(',1)[1].split(')',1)[0].split()
-    names=list(dict.fromkeys(host+['model.SafModelSource','model.SafModelZipSource','ModelManagementActivity']))
+    names=list(dict.fromkeys(host+['model.SafModelSource','model.SafModelZipSource','ModelManagementActivity','MeloUi','tts.MeloReadAloud','tts.MeloModelStore']))
     sources=[]
     for name in names:
         p=BASE/name.replace('.','/')

@@ -15,7 +15,7 @@ def require_architecture(condition, diagnostic):
 
 
 PACKAGE_MAP = {
-    'AppGraph': '', 'MainActivity': '', 'MeloUi': '', 'ActivityRefresh': '', 'AsrImeService': '', 'ImePanelUi': '', 'ImePanelContent': '', 'ImeCardGesture': '',
+    'AppGraph': '', 'MainActivity': '', 'ReadAloudUi': '', 'MeloUi': '', 'ActivityRefresh': '', 'AsrImeService': '', 'ImePanelUi': '', 'ImePanelContent': '', 'ImeCardGesture': '',
     'ModelManagementActivity': '', 'LogsActivity': '', 'ImeTextEditActivity': '', 'ImeTextEditDraft': 'platform', 'AppScreen': '',
     'TaskKind': 'task', 'RequestContext': 'task', 'TaskCoordinator': 'task', 'RequestRunner': 'task',
     'WaveInput': 'audio', 'PcmWave': 'audio', 'AsrText': 'audio', 'SpeechSegmenter': 'audio',
@@ -49,7 +49,7 @@ PACKAGE_MAP = {
     'LogExportPage': 'diagnostics', 'RuntimeLogText': 'diagnostics',
     'OperationContext': 'platform', 'ActivityWindow': 'platform',
     'MeloApp': 'tts', 'MeloImport': 'tts', 'MeloModelStore': 'tts', 'MeloPlayback': 'tts',
-    'MeloReadAloud': 'tts', 'JniMeloSynthesis': 'tts',
+    'MeloReadAloud': 'tts', 'JniMeloSynthesis': 'tts', 'SystemReadAloud': 'tts', 'AndroidSpeechClient': 'tts',
 }
 # Reverse map for "package for class X" queries.
 def pkg_of(name):
@@ -236,8 +236,8 @@ def check_package(package, text, owner=None):
         checked_refs = checked_refs - {'LiveRecordingEvents', 'LiveParagraph'}
     if owner == 'ImeBackend' and package == 'ime':
         checked_refs = checked_refs - {'LiveRecordingEvents', 'LiveRecordingSession'}
-    if package == 'root' and owner in {'MeloUi', 'AppGraph'}:
-        checked_refs = checked_refs - {'MeloApp', 'MeloReadAloud'}
+    if package == 'root' and owner in {'MeloUi', 'AppGraph', 'ReadAloudUi', 'ModelManagementActivity'}:
+        checked_refs = checked_refs - {'MeloApp', 'MeloReadAloud', 'SystemReadAloud', 'AndroidSpeechClient'}
     destinations = {pkg_of(name) for name in checked_refs & PACKAGE_MAP.keys()}
     forbidden = destinations - {package} - ALLOWED[package]
     require_architecture(not forbidden, f'{package} forbidden dependencies: {sorted(forbidden)}')

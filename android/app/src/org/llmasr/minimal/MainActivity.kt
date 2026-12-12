@@ -25,10 +25,10 @@ import org.llmasr.minimal.transcription.TextExportPage
 import java.io.IOException
 import java.lang.ref.WeakReference
 
-/** Four logical routes; asynchronous owners remain in the shared graph. */
+/** Logical routes; asynchronous owners remain in the shared graph. */
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
 class MainActivity : ComponentActivity() {
-    private enum class Page { HOME, TRANSCRIBE, IME_SETTINGS, INFERENCE_SETTINGS }
+    private enum class Page { HOME, TRANSCRIBE, READ_ALOUD, IME_SETTINGS, INFERENCE_SETTINGS }
     @Volatile private var page = Page.HOME
     private lateinit var screen: AppScreen
     private var language = 0
@@ -42,9 +42,9 @@ class MainActivity : ComponentActivity() {
     private var waveDeferred: Uri? = null
     private var waveInvalid = false
     private lateinit var graph: AppGraph
-    private val meloUi = MeloUi(this, { graph }, ::canTranscribe, { foreground }, { page == Page.TRANSCRIBE }, ::toast)
-    private val windowBack = ActivityWindow.BackRegistration(this, ::onBackPressed)
     private val appStateListener = ActivityRefresh(this, { it.foreground }, MainActivity::refresh)
+    private val readAloudUi = ReadAloudUi(this, { graph }, { foreground && page == Page.READ_ALOUD }, Runnable(appStateListener::onChange))
+    private val windowBack = ActivityWindow.BackRegistration(this, ::onBackPressed)
 
     public override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -71,7 +71,6 @@ class MainActivity : ComponentActivity() {
         catch (_: IllegalArgumentException) { Page.HOME }
         language = when (state.getString("language")) { "English" -> 1; "auto" -> 2; else -> 0 }
         val high = state.getInt("waveHighWater", WAVE_FIRST - 1)
-        meloUi.restore(state)
         synchronized(MainActivity::class.java) {
             if (high < WAVE_FIRST - 1 || high > WAVE_LAST) waveInvalid = true
             else waveHighWater = maxOf(waveHighWater, high)
@@ -83,6 +82,7 @@ class MainActivity : ComponentActivity() {
         for (row in graph.modelManagement().catalogRows()) if (row.selected) modelName = row.deployment.policy.displayName
         ui.text("模型：" + modelName + " · " + ModelUiText.readiness(graph.readiness()!!.state()))
         ui.action("转写", foreground) { requestPage(Page.TRANSCRIBE) }
+        ui.action("朗读", foreground) { requestPage(Page.READ_ALOUD) }
         ui.action("模型", foreground, ::openModelManagement)
         ui.secondary("输入法", foreground) { requestPage(Page.IME_SETTINGS) }
         ui.secondary("日志", foreground, ::openLogs)
@@ -104,7 +104,6 @@ class MainActivity : ComponentActivity() {
         ui.secondary("选文件", available) { if (canTranscribe()) guardCapture(::chooseWave) }
         ui.text(if (graph.coordinator()!!.isPoisoned()) graph.coordinator()!!.poisonStatus() else state.lastStatus())
         ui.selection(state.lastText())
-        meloUi.render(ui, state.lastText(), available)
         val value = state.recordingObservation()
         if (value != null) ui.text("最近一次手动停录 · " + value.label + "（不影响转写）")
         ui.secondary("复制", available, ::copyResult)
@@ -159,6 +158,7 @@ class MainActivity : ComponentActivity() {
     private fun imeAction(action: Runnable) { if (foreground && page == Page.IME_SETTINGS) guardCapture(action) }
     private fun inferenceSettingsPage(ui: AppScreen.Page, busy: Boolean) {
         ui.title("推理设置 · App / 输入法共用")
+        ui.title("ASR · 转写设置")
         recordingChoice(ui, Page.INFERENCE_SETTINGS, RecordingChoice.OBSERVATION)
         ui.text("只在普通录音手动停录后离线观察。主 App 和输入法共用；不影响完整录音转写。")
         recordingChoice(ui, Page.INFERENCE_SETTINGS, RecordingChoice.APP_LIVE)
@@ -266,8 +266,9 @@ class MainActivity : ComponentActivity() {
         if (target == Page.HOME) revokeCaptureDialog()
         if (page == target) return
         revokeTranscriptDialog()
+        if (page == Page.READ_ALOUD) readAloudUi.stop()
         if (page == Page.TRANSCRIBE) {
-            graph.cancelLiveRecording(); meloUi.stop(); meloUi.revoke()
+            graph.cancelLiveRecording()
             revokeWave(); exportPage!!.destroy(); exportPage = TextExportPage(graph.textExport()!!)
         }
         page = target; exportPage!!.foreground(foreground && page == Page.TRANSCRIBE); displayPage()
@@ -310,7 +311,7 @@ class MainActivity : ComponentActivity() {
     private fun reportCancellation(accepted: Boolean) {
         graph.appState()!!.setLastStatus(if (accepted) "正在取消录音，等待麦克风释放……" else "已开始转写，将继续；本次操作未取消推理。")
     }
-    private fun openModelManagement() { if (foreground && page == Page.HOME) guardCapture { startActivity(Intent(this, ModelManagementActivity::class.java)) } }
+    private fun openModelManagement() { if (foreground && (page == Page.HOME || page == Page.READ_ALOUD)) guardCapture { startActivity(Intent(this, ModelManagementActivity::class.java)) } }
     private fun openLogs() { if (foreground && page == Page.HOME) guardCapture { startActivity(Intent(this, LogsActivity::class.java)) } }
     private fun shareText() {
         if (page != Page.TRANSCRIBE || !foreground) return
@@ -348,6 +349,16 @@ class MainActivity : ComponentActivity() {
         else toast("任务处理中；未转写，请稍后重新选择。")
     }
     private fun refresh() {
+        if (page == Page.READ_ALOUD) {
+            val ui = AppScreen.Page(page.name)
+            ui.secondary("返回首页", foreground, ::onBackPressed)
+            readAloudUi.render(ui, Runnable { requestPage(Page.INFERENCE_SETTINGS) }, Runnable { openModelManagement() })
+            screen.show(ui)
+            if (foreground && graph.coordinator()!!.isBusy()) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            appStateListener.whileExportBusy(false)
+            return
+        }
         val s = graph.appState()!!
         val busy = graph.coordinator()!!.isBusy()
         val r = graph.asrOperation()!!.recording()
@@ -369,8 +380,9 @@ class MainActivity : ComponentActivity() {
         when (page) {
             Page.HOME -> homePage(ui)
             Page.TRANSCRIBE -> transcriptionPage(ui, busy, r, exportState, s)
+            Page.READ_ALOUD -> readAloudUi.render(ui, Runnable { requestPage(Page.INFERENCE_SETTINGS) }, Runnable { openModelManagement() })
             Page.IME_SETTINGS -> imeSettingsPage(ui)
-            Page.INFERENCE_SETTINGS -> inferenceSettingsPage(ui, busy)
+            Page.INFERENCE_SETTINGS -> { inferenceSettingsPage(ui, busy); readAloudUi.settings(ui, foreground && !busy) }
         }
         screen.show(ui)
         if (foreground && busy) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -413,7 +425,6 @@ class MainActivity : ComponentActivity() {
             val target = if (code == RESULT_OK && data != null) data.data else null
             if (exportPage!!.onResult(request, target)) return
         }
-        if (meloUi.acceptResult(request, code, data)) return
         if (request != wavePending || wavePending == 0 || page != Page.TRANSCRIBE) return
         wavePending = 0
         val uri = if (code == RESULT_OK && data != null && data.clipData == null) data.data else null
@@ -421,7 +432,7 @@ class MainActivity : ComponentActivity() {
         consumeWave()
     }
     public override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent); meloUi.stop(); meloUi.revoke(); revokeCaptureDialog(); revokeTranscriptDialog()
+        super.onNewIntent(intent); if (::graph.isInitialized) readAloudUi.stop(); revokeCaptureDialog(); revokeTranscriptDialog()
         pendingEntry = if (isImeSettingsEntry(intent)) Page.IME_SETTINGS else Page.HOME
     }
     private fun consumeEntry() {
@@ -435,7 +446,7 @@ class MainActivity : ComponentActivity() {
     }
     public override fun onSaveInstanceState(out: Bundle) {
         out.putString("page", page.name); out.putString("language", selectedLanguage())
-        synchronized(MainActivity::class.java) { out.putInt("waveHighWater", if (waveInvalid) -1 else waveHighWater); meloUi.save(out) }
+        synchronized(MainActivity::class.java) { out.putInt("waveHighWater", if (waveInvalid) -1 else waveHighWater) }
         super.onSaveInstanceState(out)
     }
     override fun onBackPressed() {
@@ -455,10 +466,11 @@ class MainActivity : ComponentActivity() {
         graph.readiness()!!.addListener(appStateListener); graph.textExport()!!.addListener(appStateListener)
         graph.modelManagement().state().addListener(appStateListener)
         consumeEntry()
-        exportPage!!.foreground(page == Page.TRANSCRIBE); consumeWave(); meloUi.consume(); refresh()
+        readAloudUi.resume()
+        exportPage!!.foreground(page == Page.TRANSCRIBE); consumeWave(); refresh()
     }
     public override fun onPause() {
-        windowBack.paused(); foreground = false; meloUi.stop(); revokeCaptureDialog(); revokeTranscriptDialog()
+        windowBack.paused(); foreground = false; if (::graph.isInitialized) readAloudUi.pause(); revokeCaptureDialog(); revokeTranscriptDialog()
         if (::graph.isInitialized) {
             refresh()
             graph.appState()!!.removeListener(appStateListener); graph.coordinator()!!.removeListener(appStateListener)
@@ -470,7 +482,7 @@ class MainActivity : ComponentActivity() {
     }
     public override fun onDestroy() {
         if (::graph.isInitialized && foreground) graph.cancelLiveRecording()
-        meloUi.destroy()
+        if (::graph.isInitialized) readAloudUi.destroy()
         revokeCaptureDialog(); revokeTranscriptDialog(); revokeWave(); exportPage?.destroy(); appStateListener.detach(); super.onDestroy()
     }
     companion object {

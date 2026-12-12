@@ -59,7 +59,7 @@ with zipfile.ZipFile(apk) as z:
 permissions=(report/'permissions.txt').read_text()
 require_contract(re.findall(r"uses-permission[^\n]*name='([^']+)'",permissions)==['android.permission.RECORD_AUDIO'], permissions)
 badging=(report/'badging.txt').read_text()
-for text in ["package: name='org.llmasr.minimal'", "versionCode='34'", "versionName='0.34-debug'", "minSdkVersion:'29'", "targetSdkVersion:'35'", "native-code: 'arm64-v8a'"]:
+for text in ["package: name='org.llmasr.minimal'", "versionCode='35'", "versionName='0.35-debug'", "minSdkVersion:'29'", "targetSdkVersion:'35'", "native-code: 'arm64-v8a'"]:
     require_contract(text in badging, text)
 # IME service must show up as a 'provides-component: ime' entry in badging,
 # and the manifest tree must contain the AsrImeService node with the
@@ -74,6 +74,7 @@ _policy_spec = spec_from_file_location('gradle_apk_policy', Path(__file__).with_
 _policy = module_from_spec(_policy_spec)
 _policy_spec.loader.exec_module(_policy)
 _policy.check_optional_opencl(tree)
+_policy.check_tts_queries(tree)
 service_nodes = []
 for i, line in enumerate(lines):
     if re.match(r'^\s+E: service(?:\s|$)', line):
@@ -111,4 +112,4 @@ require_contract('E: intent-filter' not in page and 'android:process' not in pag
 require_contract('E: intent-filter' not in log_page and 'android:process' not in log_page, 'manifest/package contract assertion')
 method = (report/'ime-method-tree.txt').read_text()
 require_contract('E: input-method' in method and 'E: subtype' in method and 'voice' in method, 'manifest/package contract assertion')
-print('PASS signed APK archive, one combined arm64 DSO, exact assets, RECORD_AUDIO-only permission, API29/35, IME service declared (0.34-debug)')
+print('PASS signed APK archive, one combined arm64 DSO, exact assets, RECORD_AUDIO-only permission, API29/35, IME service declared (0.35-debug)')

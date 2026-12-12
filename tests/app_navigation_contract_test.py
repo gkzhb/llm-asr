@@ -36,6 +36,7 @@ def require(value, message):
 
 def stubs():
     s = picker.stubs()
+    s.pop('android/os/ModelBundle.kt', None)
     for name in ('org/llmasr/minimal/ZipPickerContractTest.java', 'org/llmasr/minimal/MainActivity.java',
                  'org/llmasr/minimal/LogsActivity.java', 'org/llmasr/minimal/ModelManagementActivity.java'):
         s.pop(name, None)
@@ -76,6 +77,9 @@ public void setContentView(android.view.View v){content=v;}public android.view.W
     s['android/text/InputType.java'] = 'package android.text;public class InputType {public static final int TYPE_CLASS_TEXT=1,TYPE_TEXT_FLAG_MULTI_LINE=131072,TYPE_TEXT_FLAG_NO_SUGGESTIONS=524288;}'
     s['android/view/inputmethod/EditorInfo.java'] = 'package android.view.inputmethod;public class EditorInfo {public static final int IME_FLAG_NO_PERSONALIZED_LEARNING=16777216,IME_FLAG_NO_EXTRACT_UI=268435456;}'
     s['android/widget/EditText.java'] = 'package android.widget;public class EditText extends TextView {public EditText(android.content.Context c){super(c);}public void setMinLines(int n){}public void setMaxLines(int n){}public void setHint(CharSequence s){}public void setInputType(int n){}public void setImeOptions(int n){}public void setImportantForAutofill(int n){}public void setFreezesText(boolean b){}public void setFilters(android.text.InputFilter[] f){}}'
+    s.pop('android/widget/EditText.java')
+    s['android/widget/SpeechEditPlatform.kt'] = (ROOT / 'tests/fixtures/melotts/SpeechEditPlatform.kt').read_text()
+    s['android/text/SpeechTextPlatform.kt'] = (ROOT / 'tests/fixtures/melotts/SpeechTextPlatform.kt').read_text()
     s['android/widget/Spinner.java'] = 'package android.widget;public class Spinner extends android.view.View {private int selected;public Spinner(android.content.Context c){}public void setAdapter(ArrayAdapter<?> a){}public void setSelection(int n){selected=n;}public int getSelectedItemPosition(){return selected;}public void setEnabled(boolean b){}public void setMinimumHeight(int n){}}'
     s['android/widget/ScrollView.java'] = s['android/widget/ScrollView.java'].replace('public void setFillViewport', 'public boolean fullScroll(int n){return true;}public void setFillViewport')
     view = s['android/view/View.java']
@@ -103,8 +107,9 @@ public void setShowText(boolean b){} public void setSwitchPadding(int n){}
     s['org/llmasr/minimal/AppScreen.java'] = recording_projection(s['org/llmasr/minimal/AppScreen.java'])
     s.pop('org/llmasr/minimal/tts/MeloApp.kt', None)
     s['org/llmasr/minimal/tts/MeloApp.kt'] = MELO_PORT
-    for name in ('MeloNavigationHost', 'MeloNavigationEntry', 'MeloGraphHost', 'MeloPickerHost'):
+    for name in ('MeloNavigationHost', 'MeloNavigationEntry', 'MeloGraphHost', 'MeloPickerHost', 'ReadAloudNavigationHost', 'ReadAloudReviewHost'):
         s['org/llmasr/minimal/' + name + '.kt'] = (ROOT / ('tests/fixtures/melotts/' + name + '.kt')).read_text()
+    s['org/llmasr/minimal/tts/AndroidSpeechClient.kt'] = (ROOT / 'tests/fixtures/melotts/ReadAloudAndroidHost.kt').read_text()
     s['org/llmasr/minimal/AppGraph.java'] = GRAPH
     s['org/llmasr/minimal/NavigationContractTest.java'] = HARNESS
     return s
@@ -274,7 +279,7 @@ def prepare(directory):
     generated = stubs()
     names = (ROOT / 'scripts/test-minimal-apk.sh').read_text().split('host_classes=(', 1)[1].split(')', 1)[0].split()
     names += ['model.SafModelSource', 'model.SafModelZipSource', 'MainActivity', 'ModelManagementActivity', 'LogsActivity',
-              'tts.MeloReadAloud', 'tts.MeloModelStore', 'MeloUi', 'ActivityRefresh']
+              'tts.MeloReadAloud', 'tts.MeloModelStore', 'tts.SystemReadAloud', 'ReadAloudUi', 'MeloUi', 'ActivityRefresh']
     for name in dict.fromkeys(names):
         path = mixed.source(name.replace('.', '/'))
         generated['org/llmasr/minimal/' + str(path.relative_to(BASE))] = path.read_text()
@@ -288,22 +293,24 @@ def prepare(directory):
 
 
 MUTATIONS = [
-    ('MELO-1', 'ActivityRefresh.kt',
-     'main.removeCallbacks(exportPoll)\n        if (busy) main.postDelayed(exportPoll, 250L)',
-     'main.removeCallbacks(this)\n        if (busy) main.postDelayed(this, 250L)',
-     'melo-refresh', 'export poll must not erase import terminal notification'),
+    ('TTS-entry', 'MainActivity.kt', 'requestPage(Page.READ_ALOUD)', 'requestPage(Page.TRANSCRIBE)', 'read-aloud', 'independent read-aloud HOME entry without ASR'),
+    ('TTS-draft', 'ReadAloudUi.kt', 'private fun editor(): EditText = field ?: EditText(activity).also {', 'private fun editor(): EditText = EditText(activity).also {', 'read-aloud', 'repaint preserves same non-persistent editor'),
+    ('MELO-1', 'ModelManagementActivity.kt',
+     'g.meloReadAloud()?.addListener(meloListener)',
+     'Unit',
+     'melo-refresh', 'terminal notification alone refreshes model actions'),
     ('IME-settings-cold', 'MainActivity.kt', 'if (state == null && isImeSettingsEntry(intent)) page = Page.IME_SETTINGS', 'if (false) page = Page.IME_SETTINGS', 'settings', 'cold IME action must open actual settings page'),
     ('IME-settings-task', 'MainActivity.kt', 'pendingEntry = if (isImeSettingsEntry(intent)) Page.IME_SETTINGS else Page.HOME', 'pendingEntry = Page.HOME', 'settings', 'existing task IME action must open actual settings page'),
-    ('NAV-1', 'ModelManagementActivity.java', 'else returnHome();', 'else startActivity(new Intent(this, LogsActivity.class));', 'tree', 'models back must reveal HOME without sibling launch'),
-    ('NAV-2', 'ModelManagementActivity.java', 'if (detailModel != null) { detailModel = null; invalidation.onChange(); return; }', 'if (detailModel != null) { finish(); return; }', 'tree', 'detail back must remain models list'),
+    ('NAV-1', 'ModelManagementActivity.kt', 'else returnHome()', 'else startActivity(Intent(this, LogsActivity::class.java))', 'tree', 'models back must reveal HOME without sibling launch'),
+    ('NAV-2', 'ModelManagementActivity.kt', 'if (detailModel != null) { detailModel = null; invalidation.onChange(); return }', 'if (detailModel != null) { finish(); return }', 'tree', 'detail back must remain models list'),
     ('NAV-3', 'MainActivity.kt', 'pendingEntry = if (isImeSettingsEntry(intent)) Page.IME_SETTINGS else Page.HOME', 'pendingEntry = null', 'entry', 'external app entry must normalize HOME through capture guard'),
     ('NAV-4', 'MainActivity.kt', 'if (request != wavePending || wavePending == 0 || page != Page.TRANSCRIBE) return', 'if (request < 20 || request > 99) return', 'wave', 'stale picker must start zero transcription'),
-    ('NAV-5', 'ModelManagementActivity.java', 'if (detailModel != null) { detailModel = null;', 'if (detailModel != null) { page.cancelOwn(); detailModel = null;', 'detail', 'detail back must not cancel owned import'),
+    ('NAV-5', 'ModelManagementActivity.kt', 'if (detailModel != null) { detailModel = null;', 'if (detailModel != null) { page!!.cancelOwn(); detailModel = null;', 'detail', 'detail back must not cancel owned import'),
     ('APP-R1', 'MainActivity.kt', 'pendingEntry = if (isImeSettingsEntry(intent)) Page.IME_SETTINGS else Page.HOME', 'guardCapture { changePage(Page.HOME) }', 'lifecycle', 'new Intent must defer HOME without background capture dialog'),
     ('APP-R2-status', 'MainActivity.kt', 'ui.text(if (exportState.phase == TextExportController.Phase.IDLE) "" else "TXT：" + TextExportController.statusText(exportState)', 'ui.text(if (page == Page.HOME) "" else if (exportState.phase == TextExportController.Phase.IDLE) "" else "TXT：" + TextExportController.statusText(exportState)', 'txt', 'queued export keeps visible lane until actual worker'),
     ('APP-R2-back', 'MainActivity.kt', 'graph.coordinator()!!.isBusy() || graph.textExport()!!.state().busy()', 'graph.coordinator()!!.isBusy()', 'txt', 'root Back must include independent TXT busy'),
     ('APP-R3-queued', 'MainActivity.kt', 'revokeWave(); exportPage!!.destroy(); exportPage = TextExportPage', 'revokeWave(); exportPage = TextExportPage', 'txt', 'queued logical leave revokes before provider open'),
-    ('APP-R3-model', 'ModelManagementActivity.java', 'page.cancelOwn(); returnHome();', 'returnHome();', 'model-back', 'model cancel confirmation only cancels own IMPORT VERIFY not DELETE'),
+    ('APP-R3-model', 'ModelManagementActivity.kt', 'session.cancelOwn(); returnHome()', 'returnHome()', 'model-back', 'model cancel confirmation only cancels own IMPORT VERIFY not DELETE'),
     ('APP-R1-showing', 'MainActivity.kt', ' || !captureDialog!!.isShowing', '', 'dismiss-gap', 'closed capture window must reject callbacks before dismiss notification'),
     ('APP-R1-dialog-token', 'MainActivity.kt', 'if (generation != captureDialogGeneration || captureDialog == null || !captureDialog!!.isShowing || !foreground || isDestroyed || isFinishing ||\n            graph.asrOperation()!!.recording() !== expected || expected.cancelled()) return false', 'if (false) return false', 'dialog', 'expired capture dialog must not navigate or launch after HOME reentry'),
 ]

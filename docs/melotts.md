@@ -1,6 +1,6 @@
 # MeloTTS 离线朗读
 
-任务 `llm-asr-3iv`，选包修复 `llm-asr-2sc`。本页记录实现中的资产协议与接入边界；设备验收仍以对应批次证据为准。
+任务 `llm-asr-3iv`，选包修复 `llm-asr-2sc`，独立朗读与系统 TTS `llm-asr-070`。本页记录资产协议与接入边界；设备验收仍以对应批次证据为准。
 
 ## 固定模型包
 
@@ -47,8 +47,16 @@ v33 用户反馈选包后仍未安装、未看见校验文字；手机 provider�
 
 ## 接入边界
 
-App 转写结果页的接入候选有「安装 MeloTTS 模型」「朗读结果」「停止朗读」；不接 IME、系统 TTS、自动申请权限或网络。首次安装需手动选上面的 `.melotts`；已有模型不覆盖。朗读只用当前结果快照，最多 192 个 UTF-16 单元（非所有 Unicode 字符都恰好占一个单元），音频最多 30 秒，超限或不支持的文本返回失败，不退回平台或云引擎。
+首页「朗读」为独立页面，不依赖 ASR 模型、录音、历史或转写结果。只使用手动输入或粘贴的文字；不自动保存、分享或朗读。文字仅在当前 Activity 的禁用状态保存/自动填充的 editor 内存中，重绘保留同一 editor，重建不恢复；Bundle 只保逻辑路由与既有 WAV 选择高水位，不含文字。转写页不再提供 TTS 控件。最多 192 个 UTF-16 单元（非所有 Unicode 字符都恰好占一个单元）；Melo 音频最多 30 秒。手动选择 MeloTTS 离线或 Android 系统 TTS，不在失败后切换引擎。
 
-TTS 与 ASR/IME 共用一条进程任务队列。加载 TTS 前检查整个私有模型闭包并真实卸载 ASR 驻留模型，后续 ASR 依原规则重载。离页、后台、锁屏、失去音频焦点时停播；未完成的推理不会被假装中断，迟到 PCM 丢弃，只有本次 JNI 和 `AudioTrack` 真正结束才释放任务所有权。播放以读取 `AudioTrack` 播放头到达末尾为完成，不以提交 PCM 数据为完成。朗读轨使用 `ALLOW_CAPTURE_BY_NONE` 明确禁止 Android 播放捕获，不写音频文件或记转写日志。生产 JNI 只接收完整校验返回的私有模型目录。
+朗读页直接进入原共用设置和模型管理页。设置同页分 ASR/TTS；系统语速和音调（pitch，不是情感）各有 0.5/0.75/1/1.25/1.5/2 倍与恢复默认 1 操作，当前 Activity 内存保存，下次显式朗读分别实调并检查 `setSpeechRate` / `setPitch` 返回；失败不提交文字。Melo 不虚报调参，保留已验证离线参数。模型共页分别显示 ASR 与 TTS 文件/状态；首次 Melo 安装需手动选 `.melotts`，v34 已装私有 pack 直接复用、不覆盖重导，与 ASR 权重/证明/删除协议完全分离。原高水位、SAF 单 URI 资格、固定 hash、关闭后原子发布、取消与定向状态文案保持。
+
+系统 TTS 是 Android SDK `TextToSpeech` **client**，不是本应用提供或导出的服务，也不提供第三方包身份选择或锁定。Android 管理实际引擎（可能不是默认引擎）；本应用只在 Melo 与 Android 系统两种模式之间手动选择，不在两者之间自动回退。固定 [AOSP29](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-10.0.0_r47/core/java/android/speech/tts/TextToSpeech.java) 的直接 Context 绑定与 [AOSP35](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/android/speech/tts/TextToSpeech.java) 的系统管理 session 不同；后者公开构造器绕过 Context.bindService，故不再以 ContextWrapper 冒充精确引擎保证，不使用隐藏接口/反射/Binder。只接受非网络、非空有效且没有未安装/网络/未知能力位的 voice，中文优先、其次默认本地声线、再其他可用本地语言；setVoice 成功且回读一致、语速/音调/音频属性/焦点成功后先显示 READY 与实际声线。用户再点击「确认系统朗读」，同代请求才可发送文字。准备期间或 READY 后实际编辑、清空、再改回原文都会立即撤销本次准备及旧确认动作，不等异步重绘；必须对当前文字重新准备并明确确认。已赢得发送准入的请求仍如实视为已发送，取消不承诺撤回已交给系统的文字。没有本地声线或配置失败不发送，不下载、不安装、不改系统设置。SDK 连接/初始化/提交失败不重试或重放文字；公共 SDK 不能认证第三方引擎内部行为或重连的实际包身份。
+
+系统模式在开始按钮之前明确显示：「文字会交给 Android 系统管理的语音引擎；引擎由 Android 选择，可能不是默认引擎。仅使用系统标记可离线的可用语音，无法保证第三方引擎本身从不联网。」声线准备也不发送实际文字，确认按钮与实际声线同屏。无新增权限、依赖或后台服务，仅 Android11+ 精确 TTS_SERVICE query。
+
+发送使用单调 Submission CAS：取消在 admission 前赢则零 speak；admission 已赢视为授权的一次发送，之后取消不能误报未发送。焦点回调只撤销并唤醒，不调用或等待 SDK；同一共享 worker 串行 init/configure/speak/stop/shutdown，阻塞调用真实返回前保留 owner，避免麦克风重叠。锁屏/后台/离页/手停撤销本代，utteranceId 过滤旧回调；停止未确认隔离新任务，独立朗读页直接显示共享协调器的完整重启提示并禁用/拒绝新开始，不读取 ASR 状态。系统同代同 utterance 的 onError 显示固定朗读失败，而不是用户主动停止；迟到或重复回调不覆盖已接受的合法终态。开始/确认动作绑定已渲染的引擎与意图世代，切换后旧回调（包括切回、跨页、前后台重入）无权发起。独立页渲染先于任何 ASR 录音/模型/转写 getter，不要求 ASR ready 或 Melo 模型；跨页录音保护仍保留。公共 SDK 不能把实际锁状态变化和 Binder 发送做硬件原子事务：以已接收取消和紧邻发送的环境检查作为工程准入，不宣称设备保证。SDK-fake、主机、真实 SDK/Lint 分层留证，不等于 Binder、第三方引擎离线保证或真机听感验收。
+
+TTS 与 ASR/IME 共用一条进程任务队列以避免录音/播放重叠。仅 Melo 离线加载前检查整个私有模型闭包并真实卸载 ASR 驻留模型，后续 ASR 依原规则重载。离页、后台、锁屏、失去音频焦点时停播；未完成的推理不会被假装中断，迟到 PCM 丢弃，只有本次 JNI 和 `AudioTrack` 真正结束才释放任务所有权。播放以读取 `AudioTrack` 播放头到达末尾为完成，不以提交 PCM 数据为完成。朗读轨使用 `ALLOW_CAPTURE_BY_NONE` 明确禁止 Android 播放捕获，不写音频文件或记转写日志。生产 JNI 只接收完整校验返回的私有模型目录。
 
 主机请求控制测试用实际 `TaskCoordinator` 加合成/播放替身，覆盖取消、迟到 PCM、拒绝重入与输入边界。维护入口另外编译无模型的 JNI exception-only stub：由 native 调用的 callback 证明实际进入两条 JNI 路径，分别核 JVM OOM 转安全 IOException 与 native IOException、FAILED/no PCM/worker release；缺库和错符号必须形成精确行为红，不可因捕获 LinkageError 假绿。以上不等同于真机音频焦点或 Android 生命周期验收。完整原生构建、源码/依赖及许可证归档、APK 和 ARM64 真机状态以正式验证为准。

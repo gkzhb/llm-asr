@@ -12,25 +12,29 @@ def require_contract(condition, diagnostic):
     if not condition:
         raise AssertionError(diagnostic)
 
-require_contract(manifest.get(ns+'versionName') == '0.34-debug', 'manifest/package contract assertion')
-require_contract(manifest.get(ns+'versionCode') == '34', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionName') == '0.35-debug', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionCode') == '35', 'manifest/package contract assertion')
 def check_version_declarations(source, xml):
     # AGP owns final package version after staging removes the source attributes.
     code = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', source, re.M)
     name = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', source, re.M)
-    if code != ['34'] or name != ['0.34-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
-        raise AssertionError('App version declarations must agree at 34 / 0.34-debug')
+    if code != ['35'] or name != ['0.35-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
+        raise AssertionError('App version declarations must agree at 35 / 0.35-debug')
 dsl = (android / 'build.gradle.kts').read_text()
 check_version_declarations(dsl, manifest)
-for before, after in [('versionCode = 34', 'versionCode = 32'), ('versionName = "0.34-debug"', 'versionName = "0.32-debug"')]:
+for before, after in [('versionCode = 35', 'versionCode = 32'), ('versionName = "0.35-debug"', 'versionName = "0.32-debug"')]:
     require_contract(dsl.count(before) == 1, 'unique version declaration fixture')
     try:
         check_version_declarations(dsl.replace(before, after), manifest)
     except AssertionError as failure:
-        require_contract(str(failure) == 'App version declarations must agree at 34 / 0.34-debug', 'manifest/package contract assertion')
+        require_contract(str(failure) == 'App version declarations must agree at 35 / 0.35-debug', 'manifest/package contract assertion')
     else:
         raise AssertionError('version declaration guard accepted independent stale field')
 merge_remove = '{http://schemas.android.com/tools}node'
+queries = manifest.findall('queries')
+require_contract(len(queries) == 1 and len(list(queries[0])) == 1 and queries[0][0].tag == 'intent' and
+                 len(list(queries[0][0])) == 1 and queries[0][0][0].tag == 'action' and
+                 queries[0][0][0].attrib == {ns+'name':'android.intent.action.TTS_SERVICE'}, 'exact system TTS query only')
 require_contract([p.get(ns+'name') for p in manifest.findall('uses-permission') if p.get(merge_remove) != 'remove'] == ['android.permission.RECORD_AUDIO'], 'manifest/package contract assertion')
 for kind in ('permission','uses-permission'):
     removal, = [p for p in manifest.findall(kind) if p.get(ns+'name') == 'org.llmasr.minimal.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION']
@@ -205,12 +209,12 @@ require_contract('MainActivity::class.java' in ime and 'Intent.FLAG_ACTIVITY_CLE
 require_contract('leaveForExternalUi' in ime, 'manifest/package contract assertion')
 activity = java('ModelManagementActivity')
 require_contract('takePersistableUriPermission' not in activity, 'manifest/package contract assertion')
-require_contract('Intent.EXTRA_ALLOW_MULTIPLE,false' in activity and 'Intent.ACTION_OPEN_DOCUMENT)' in activity, 'manifest/package contract assertion')
-require_contract('graph.modelZipSource(selection.value)' in activity and 'page.consumeTyped' in activity, 'manifest/package contract assertion')
+require_contract('Intent.EXTRA_ALLOW_MULTIPLE, false' in activity and 'Intent.ACTION_OPEN_DOCUMENT)' in activity, 'manifest/package contract assertion')
+require_contract('g.modelZipSource(selection.value)' in activity and 'session.consumeTyped' in activity, 'manifest/package contract assertion')
 require_contract('FixedModelPackage.mnn(modelRepository!!.manifest())' in graph, 'manifest/package contract assertion')
-require_contract('page.stopped(isChangingConfigurations())' in activity, 'manifest/package contract assertion')
-require_contract('ActivityWindow.configure(this, screen.getView());' in activity, 'manifest/package contract assertion')
-require_contract('getApplicationContext().getContentResolver()' in activity, 'manifest/package contract assertion')
+require_contract('page?.stopped(isChangingConfigurations)' in activity, 'manifest/package contract assertion')
+require_contract('ActivityWindow.configure(this, screen.view)' in activity, 'manifest/package contract assertion')
+require_contract('applicationContext.contentResolver' in activity, 'manifest/package contract assertion')
 for name in ['check-minimal-apk.py']:
     ast.parse((root/'scripts'/name).read_text())
 # Exercise the real checker's new tree clause with a synthetic aapt-format fixture.
@@ -293,7 +297,7 @@ require_contract(('runtimeLogStore()!!.snapshot()' if log_kotlin else 'runtimeLo
 require_contract('refresh.stop()' in log_page and ('WeakReference(a)' if log_kotlin else 'WeakReference<LogsActivity>') in log_page, 'manifest/package contract assertion')
 require_contract('if (foreground && page == Page.HOME) guardCapture { startActivity(Intent(this, LogsActivity::class.java)) }' in java('MainActivity'), 'manifest/package contract assertion')
 require_contract('reportCancellation(r.cancel()); action.run()' in java('MainActivity'), 'manifest/package contract assertion')
-require_contract('LogsActivity' not in activity and 'page.cancelOwn(); returnHome();' in activity, 'manifest/package contract assertion')
+require_contract('LogsActivity' not in activity and 'session.cancelOwn(); returnHome()' in activity, 'manifest/package contract assertion')
 # Isolate weakening of just the LogsActivity node, leaving the model page intact.
 log_start = fixture.index('    E: activity\n      A: android:name="org.llmasr.minimal.LogsActivity"')
 log_end = fixture.index('    E: activity\n      A: android:name="org.llmasr.minimal.ImeTextEditActivity"')

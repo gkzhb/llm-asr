@@ -155,6 +155,8 @@ class MeloModelStore internal constructor(private val base: Path, private val us
             Asset("LICENSE", 1053, "88a50e5a02bbc2a5c2f084dc19da751aa97b1690f5fda76cd8005c8634d1ca70"),
         )
 
+        fun expectedFiles(): String = ASSETS.joinToString("\n") { "${it.name} · ${it.size} bytes · SHA-256 ${it.sha256}" }
+
         private fun <T> provider(call: () -> T): T = try { call() }
         catch (_: IOException) { throw Failure(FailureKind.PROVIDER) }
         catch (_: RuntimeException) { throw Failure(FailureKind.PROVIDER) }

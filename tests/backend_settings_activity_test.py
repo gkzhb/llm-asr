@@ -376,12 +376,16 @@ def switch_sources(out, baseline):
     for name in ('org/llmasr/minimal/platform/ActivityWindow.java', 'androidx/activity/ComponentActivity.java', 'org/llmasr/minimal/AppScreen.java',
                  'org/llmasr/minimal/tts/MeloApp.kt'):
         generated[name] = nav.stubs()[name]
+    generated.pop('android/widget/EditText.java', None)
+    for name in ('android/widget/SpeechEditPlatform.kt', 'android/text/SpeechTextPlatform.kt'):
+        generated[name] = nav.stubs()[name]
+    generated['org/llmasr/minimal/tts/AndroidSpeechClient.kt'] = nav.stubs()['org/llmasr/minimal/tts/AndroidSpeechClient.kt']
     generated['org/llmasr/minimal/RecordingSwitchContractTest.java'] = BASELINE_HARNESS if baseline else SWITCH_HARNESS
     names = (ROOT / 'scripts/test-minimal-apk.sh').read_text().split('host_classes=(', 1)[1].split(')', 1)[0].split()
     names += ['MainActivity', 'AppGraph', 'transcription.AsrOperation', 'platform.OperationContext',
               'ime.ImeBackend', 'model.AndroidModelVerificationIo', 'model.SafModelZipSource', 'audio.SpeechSegmenter',
               'transcription.LiveRecording', 'transcription.LiveRecordingEvents', 'transcription.LiveRecordingSession',
-              'transcription.LiveParagraph', 'tts.MeloReadAloud', 'tts.MeloModelStore', 'MeloUi', 'ActivityRefresh']
+              'transcription.LiveParagraph', 'tts.MeloReadAloud', 'tts.MeloModelStore', 'tts.SystemReadAloud', 'ReadAloudUi', 'MeloUi', 'ActivityRefresh']
     for name in dict.fromkeys(names):
         path = next_app.source(name.replace('.', '/'))
         generated['org/llmasr/minimal/' + str(path.relative_to(nav.BASE))] = path.read_text()
@@ -440,7 +444,7 @@ def suite(out):
     sources.remove(old)
     # Navigation-only Kotlin caller targets the old navigation harness; this
     # settings suite deliberately replaces that harness, not the Melo adapter.
-    sources = [p for p in sources if p.name not in ('MeloNavigationHost.kt', 'MeloNavigationEntry.kt', 'MeloPickerHost.kt')]
+    sources = [p for p in sources if p.name not in ('MeloNavigationHost.kt', 'MeloNavigationEntry.kt', 'MeloPickerHost.kt', 'ReadAloudNavigationHost.kt', 'ReadAloudReviewHost.kt')]
     caller = old.with_name('SettingsContractTest.java')
     caller.write_text(HARNESS)
     sources.append(caller)

@@ -11,12 +11,15 @@ object MeloNavigationEntry {
             "melo-picker" -> MeloPickerHost.main(emptyArray())
             "melo-refresh" -> MeloNavigationHost.refresh()
             "entry" -> entry()
+            "read-aloud" -> ReadAloudNavigationHost.main(emptyArray())
+            "review" -> for (mode in arrayOf("asr-getters", "stale-engine", "switch-back", "reentry", "capture-guard")) ReadAloudReviewHost.main(arrayOf(mode))
             "all" -> {
-                NavigationContractTest.tree(); entry(); NavigationContractTest.settingsEntry()
+                NavigationContractTest.tree(); entry(); NavigationContractTest.settingsEntry(); ReadAloudNavigationHost.main(emptyArray())
                 NavigationContractTest.capture(); NavigationContractTest.waveAndText(); NavigationContractTest.vadOptIn()
                 NavigationContractTest.detailOwner(); NavigationContractTest.lifecycleEntry(); NavigationContractTest.txtLifecycle()
                 NavigationContractTest.modelBackMatrix(); NavigationContractTest.staleCaptureDialogs(); NavigationContractTest.platformDismissGap()
                 MeloPickerHost.main(emptyArray())
+                for (mode in arrayOf("asr-getters", "stale-engine", "switch-back", "reentry")) ReadAloudReviewHost.main(arrayOf(mode))
             }
             else -> NavigationContractTest.main(args)
         }
@@ -26,7 +29,7 @@ object MeloNavigationEntry {
     @JvmStatic fun checkLegacySavedKeys(saved: Bundle) {
         // The unchanged legacy contract describes its original three values;
         // verify the complete current set first, then project only its view.
-        check(saved.values.keys == setOf("page", "language", "waveHighWater", "meloHighWater")) {
+        check(saved.values.keys == setOf("page", "language", "waveHighWater")) {
             "saved state must contain only route, language and picker high-water marks"
         }
     }

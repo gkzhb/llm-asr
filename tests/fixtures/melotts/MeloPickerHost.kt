@@ -21,8 +21,7 @@ object MeloPickerHost {
     private fun selection(shape: String) {
         NavigationContractTest.Fixture().use { f ->
             Toast.messages.clear()
-            val a = f.main(null)
-            NavigationContractTest.click(a, "转写")
+            val a = MeloNavigationHost.models(f)
             Handler.drain()
             NavigationContractTest.click(a, "安装 MeloTTS 模型")
             val ticket = a.request
@@ -56,7 +55,7 @@ object MeloPickerHost {
             }
             a.onActivityResult(ticket, Activity.RESULT_OK, result)
             check(MeloGraphHost.melo(f.g).installs == if (valid) 1 else 0) { "duplicate result must not reopen provider" }
-            a.onPause(); a.onDestroy()
+            a.onPause(); a.onStop(); a.onDestroy()
         }
         println("PASS real Activity Melo picker $shape")
     }

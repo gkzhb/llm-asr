@@ -5,6 +5,9 @@ import android.net.Uri
 /** Bounded host shape of the public ClipData API; no provider or Android grant emulation. */
 class ClipData(@Suppress("UNUSED_PARAMETER") label: CharSequence?,
                @Suppress("UNUSED_PARAMETER") mimeTypes: Array<String>, item: Item) {
+    constructor(count: Int) : this(null, emptyArray(), Item("synthetic")) {
+        items.clear(); repeat(count) { items.add(Item("synthetic")) }
+    }
     private val items = arrayListOf(item)
     var emptyForTest = false
     var failForTest = false

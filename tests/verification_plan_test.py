@@ -53,8 +53,10 @@ class Repository(unittest.TestCase):
     def invoke(self, base=None, code=0):
         index = self.root / '.git/index'
         before = index.read_bytes(), index.stat().st_mtime_ns
-        result = subprocess.run([sys.executable, '-I', '-B', '-S', str(SCRIPT), '--base', base or self.base],
+        flags = ['-I', '-B', '-S'] + ['-O'] * sys.flags.optimize
+        result = subprocess.run([sys.executable, *flags, str(SCRIPT), '--base', base or self.base],
                                 cwd=self.root, env=ENV, capture_output=True, timeout=10)
+        self.assertEqual(result.args.count('-O'), sys.flags.optimize)
         self.assertEqual(result.returncode, code, result.stderr)
         self.assertEqual(before, (index.read_bytes(), index.stat().st_mtime_ns))
         data = json.loads(result.stdout)
@@ -172,6 +174,22 @@ class Repository(unittest.TestCase):
         d = self.invoke()
         self.assertEqual(d['scope'], 'WIDE')
         self.assertEqual(next(c for c in d['changes'] if c['path'] == GESTURE)['modes'][-1], 'special')
+
+    def test_lookup_reopens_replaced_parent_and_keeps_snapshot_root(self):
+        root = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, root)
+        path = os.fsencode(GESTURE)
+        original = planner.work_stat(path, root)
+        parent = (self.root / GESTURE).parent
+        parent.rename(self.root / 'old-parent')
+        self.assertEqual(planner.work_stat(path, root)[0], 'absent')
+        self.put(GESTURE)
+        self.assertNotEqual(planner.work_stat(path, root), original)
+        parent.rename(self.root / 'new-parent')
+        parent.symlink_to(self.root / 'old-parent')
+        self.assertEqual(planner.work_stat(path, root)[0], 'special')
+        self.assertEqual(planner.work_stat(b'.gitignore', root)[0], '100644')
+        self.assertTrue(os.path.samestat(os.fstat(root), self.root.stat()))
 
     def test_staged_delete_then_recreate_is_not_clean(self):
         self.git('rm', '-q', '--', GESTURE)

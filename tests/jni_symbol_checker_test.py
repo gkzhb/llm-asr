@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix='jni-owner-') as temporary:
                 else: raise AssertionError('accepted extra native owner')
 # Combined APK scope must require both and reject a bad Melo descriptor,
 # missing bridge, or stale export, even when all ASR declarations match.
-melo_fixture = ('private static final native short[] generateNative(byte[], byte[], java.util.function.BooleanSupplier) '
+melo_fixture = ('private static final native short[] generateNative(byte[], byte[], int, boolean, java.util.function.BooleanSupplier) '
                 'throws java.io.IOException;\n descriptor: ' + c.MELO['generateNative'])
 melo_symbol = '000 T Java_' + c.MELO_CLASS.replace('.', '_') + '_generateNative'
 with tempfile.TemporaryDirectory(prefix='jni-combined-owner-') as temporary:

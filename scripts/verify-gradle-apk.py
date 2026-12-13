@@ -120,6 +120,8 @@ def check_identity(apk, baseline, reports):
             if hashlib.sha256(archive.read(name)).hexdigest() != expected:
                 raise ValueError('APK asset hash mismatch: ' + name)
     tree = (reports / 'manifest-tree.txt').read_text()
+    from tts_provider_policy import verify_entry
+    verify_entry(apk, reports)
     check_activity_back_policy(tree)
     check_optional_opencl(tree)
     check_private_editor(tree)
@@ -197,8 +199,10 @@ def check_compose_manifest_budget(tree):
         raise ValueError('Compose manifest permission/receiver budget mismatch')
     providers = [n for n in classes if n[1]=='provider']
     services = [n for n in classes if n[1]=='service']
-    if len(providers)!=1 or len(services)!=1 or services[0][2].get('name')!='org.llmasr.minimal.AsrImeService':
+    if len(providers)!=1 or len(services)!=2 or {n[2].get('name') for n in services}!={'org.llmasr.minimal.AsrImeService', 'org.llmasr.minimal.tts.MeloTextToSpeechService'}:
         raise ValueError('Compose manifest component budget mismatch')
+    from tts_provider_policy import check_tree
+    check_tree(tree)
     provider = providers[0]
     attrs = provider[2]
     if (provider[3] is None or provider[3][1]!='application' or set(attrs)!={'name','authorities','exported'}
@@ -351,8 +355,9 @@ def verify_legacy_binding(apk, report, native_build, report_names, baseline, *, 
         shutil.copyfile(apk, fixture / 'dist/qwen-asr-minimal-debug.apk')
         destination = fixture / 'reports/apk'
         destination.mkdir(parents=True)
-        for name in report_names:
-            shutil.copyfile(report / name, destination / name)
+        for name in [*report_names, 'melo-entry-binding.json']:
+            if not (destination / name).exists():
+                shutil.copyfile(report / name, destination / name)
         shutil.copyfile(native_build / 'artifact/native-link-provenance.json',
                         destination / 'native-link-provenance.json')
         compose_notice = 'android/app/assets/COMPOSE-NOTICES.txt'
@@ -402,11 +407,15 @@ def _verify_locked(apk_dir, report_dir, native_build, lock_fd):
         'permissions.txt': [str(tools / 'aapt2'), 'dump', 'permissions', str(apk)],
         'manifest-tree.txt': [str(tools / 'aapt2'), 'dump', 'xmltree', str(apk), '--file', 'AndroidManifest.xml'],
         'ime-method-tree.txt': [str(tools / 'aapt2'), 'dump', 'xmltree', str(apk), '--file', 'res/xml/method.xml'],
+        'melo-engine-tree.txt': [str(tools / 'aapt2'), 'dump', 'xmltree', str(apk), '--file', 'res/xml/melo_tts_engine.xml'],
+        'resources.txt': [str(tools / 'aapt2'), 'dump', 'resources', str(apk)],
     }
     for name, command in commands.items():
         with (report / name).open('w') as output:
             subprocess.run(command, stdout=output, check=True)
     subprocess.run([str(tools / 'zipalign'), '-c', '-p', '4', str(apk)], check=True)
+    from tts_provider_policy import bind_entry
+    bind_entry(apk, report)
     check_identity(apk, baseline, report)
     # Inspect AGP's actual compiled classes, not the legacy JNI check's classes.
     with tempfile.TemporaryDirectory(prefix='jni-classes-', dir=report) as temporary:
@@ -439,7 +448,7 @@ def _verify_locked(apk_dir, report_dir, native_build, lock_fd):
     (report / 'build-input-sha256.json').write_text(json.dumps(fingerprints, indent=2) + '\n')
     result = {
         'schema': 1, 'artifact': str(apk.relative_to(ROOT)), 'bytes': apk.stat().st_size,
-        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.35-debug', 'version_code': 35,
+        'sha256': sha(apk), 'package': 'org.llmasr.minimal', 'version': '0.36-debug', 'version_code': 36,
         'signing_certificate_sha256': baseline['signing_certificate_sha256'],
         'native_sha256': baseline['native']['sha256'], 'product_baseline': baseline['source_commit'],
         'inputs_checked': len(fingerprints), 'device_verified': False,

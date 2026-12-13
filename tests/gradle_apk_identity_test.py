@@ -69,6 +69,8 @@ class ComposeManifestPolicyTests(unittest.TestCase):
     E: service
       A: android:name="org.llmasr.minimal.AsrImeService"
 '''
+        from tts_provider_policy_test import TREE
+        good += TREE[TREE.index('    E: service\n', TREE.index('    E: service\n') + 1):]
         module.check_compose_manifest_budget(good)
         for damaged in [good.replace('TTS_SERVICE', 'VIEW'), good.replace('  E: queries', '  E: queries\n    E: package'),
                         good.replace('    E: intent', '    E: intent\n      E: data'),
@@ -187,13 +189,17 @@ class IdentityTests(unittest.TestCase):
         if 'GRADLE_TEST_APK' in os.environ:
             tools = Path(os.environ['ANDROID_HOME']) / 'build-tools/35.0.0'
             for name, command in {
+                'resources.txt': [str(tools / 'aapt2'), 'dump', 'resources', str(self.apk)],
+                'melo-engine-tree.txt': [str(tools / 'aapt2'), 'dump', 'xmltree', str(self.apk), '--file', 'res/xml/melo_tts_engine.xml'],
                 'signature.txt': [str(tools / 'apksigner'), 'verify', '--print-certs', str(self.apk)],
                 'manifest-tree.txt': [str(tools / 'aapt2'), 'dump', 'xmltree', str(self.apk),
                                       '--file', 'AndroidManifest.xml'],
             }.items():
                 (self.report / name).write_text(subprocess.check_output(command, text=True))
+            from tts_provider_policy import bind_entry
+            bind_entry(self.apk, self.report)
         else:
-            for name in ['signature.txt', 'manifest-tree.txt']:
+            for name in ['signature.txt', 'manifest-tree.txt', 'resources.txt', 'melo-engine-tree.txt', 'melo-entry-binding.json']:
                 shutil.copyfile(ROOT / 'reports/apk' / name, self.report / name)
 
     def test_real_verify_uses_only_current_prepared_root(self):
@@ -316,14 +322,30 @@ class IdentityTests(unittest.TestCase):
         path = self.report / 'manifest-tree.txt'
         path.write_text(path.read_text().replace('android:enableOnBackInvokedCallback',
                                                'android:incorrectBackCallback'))
+        # Authored policy mutant: keep unrelated TTS entry provenance current so
+        # the real back-policy oracle, not a stale report digest, rejects it.
+        from tts_provider_policy import bind_entry
+        bind_entry(self.apk, self.report)
         with self.assertRaisesRegex(ValueError, 'modern back opt-in missing'):
             module.check_identity(self.apk, self.baseline, self.report)
 
     def test_backup_policy_rejected(self):
         path = self.report / 'manifest-tree.txt'
         path.write_text(path.read_text().replace('android:allowBackup', 'android:incorrectBackup'))
+        # Refresh only this intentional fixture mutation; unannounced report
+        # drift must still fail independently (see the adjacent negative).
+        from tts_provider_policy import bind_entry
+        bind_entry(self.apk, self.report)
         with self.assertRaisesRegex(ValueError, 'allowBackup'):
             module.check_identity(self.apk, self.baseline, self.report)
+
+    def test_stale_manifest_report_binding_rejected(self):
+        path = self.report / 'manifest-tree.txt'
+        binding = (self.report / 'melo-entry-binding.json').read_bytes()
+        path.write_text(path.read_text() + '\n')
+        with self.assertRaisesRegex(ValueError, 'Melo TTS provider metadata/surface mismatch'):
+            module.check_identity(self.apk, self.baseline, self.report)
+        self.assertEqual((self.report / 'melo-entry-binding.json').read_bytes(), binding)
 
 
 if __name__ == '__main__':

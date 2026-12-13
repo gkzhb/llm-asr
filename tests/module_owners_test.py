@@ -12,7 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = {'AppGraph', 'AppScreen', 'AsrImeService', 'ImeCardGesture', 'ImePanelContent', 'ImePanelUi', 'MainActivity', 'LogsActivity',
        'ModelManagementActivity', 'ImeTextEditActivity', 'ImeTextEditDraft', 'ActivityWindow', 'ImePanelWindow', 'AsrOperation', 'AppReportWriter',
-       'MeloApp', 'MeloImport', 'MeloPlayback', 'MeloReadAloud', 'MeloModelStore', 'MeloUi', 'ActivityRefresh', 'ReadAloudUi', 'SystemReadAloud', 'AndroidSpeechClient'}
+       'MeloApp', 'MeloImport', 'MeloPlayback', 'MeloReadAloud', 'MeloModelStore', 'MeloUi', 'ActivityRefresh', 'ReadAloudUi', 'SystemReadAloud', 'AndroidSpeechClient',
+       'MeloPauseSettings', 'MeloRuntime', 'MeloProviderRequest', 'MeloTextToSpeechService'}
 RUNTIME = {'JniNativeTranscription', 'ForegroundRecorder', 'SafModelSource', 'SafModelZipSource', 'AndroidModelVerificationIo',
            'OperationContext', 'ImeBackend', 'LiveRecording', 'LiveRecordingSession', 'JniMeloSynthesis'}
 
@@ -34,6 +35,10 @@ android/app/src/org/llmasr/minimal/ModelManagementActivity.kt
 android/app/src/org/llmasr/minimal/ReadAloudUi.kt
 android/app/src/org/llmasr/minimal/tts/SystemReadAloud.kt
 android/app/src/org/llmasr/minimal/tts/AndroidSpeechClient.kt
+android/app/src/org/llmasr/minimal/tts/MeloPauseSettings.kt
+android/app/src/org/llmasr/minimal/tts/MeloRuntime.kt
+android/app/src/org/llmasr/minimal/tts/MeloProviderRequest.kt
+android/app/src/org/llmasr/minimal/tts/MeloTextToSpeechService.kt
 android/app/src/org/llmasr/minimal/MeloUi.kt
 android/app/src/org/llmasr/minimal/ActivityRefresh.kt
 android/app/src/org/llmasr/minimal/tts/MeloApp.kt

@@ -21,6 +21,39 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+def check_staged_services(manifest):
+    """Exact reviewed IME/TTS declarations, not a count-only component budget."""
+    ns = '{http://schemas.android.com/apk/res/android}'
+    application = manifest.find('application')
+    services = list(manifest.iter('service'))
+    expected = {
+        '.AsrImeService': ({ns+'name': '.AsrImeService', ns+'label': 'Qwen ASR 离线语音',
+                           ns+'permission': 'android.permission.BIND_INPUT_METHOD', ns+'exported': 'true'},
+                          'android.view.InputMethod', None, 'android.view.im', '@xml/method'),
+        '.tts.MeloTextToSpeechService': ({ns+'name': '.tts.MeloTextToSpeechService', ns+'label': 'MeloTTS · 离线朗读',
+                                        ns+'exported': 'true'},
+                                       'android.intent.action.TTS_SERVICE', 'android.intent.category.DEFAULT',
+                                       'android.speech.tts', '@xml/melo_tts_engine'),
+    }
+    def require(value):
+        if not value: raise ValueError('Exact staged IME/TTS service contract mismatch')
+    require(application is not None and len(services) == 2 and
+            {s.get(ns+'name') for s in services} == set(expected) and
+            all(s in list(application) for s in services))
+    for service in services:
+        attrs, action, category, metadata, resource = expected[service.get(ns+'name')]
+        require(service.attrib == attrs and not (service.text or '').strip() and
+                [n.tag for n in service] == ['intent-filter', 'meta-data'])
+        intent, meta = service
+        require(not intent.attrib and not (intent.text or '').strip() and
+                [n.tag for n in intent] == (['action'] if category is None else ['action', 'category']))
+        require(intent[0].attrib == {ns+'name': action})
+        if category is not None: require(intent[1].attrib == {ns+'name': category})
+        require(all(not len(n) and not (n.text or '').strip() for n in intent))
+        require(meta.attrib == {ns+'name': metadata, ns+'resource': resource} and not len(meta) and
+                not (meta.text or '').strip())
+
+
 class InputTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -70,7 +103,7 @@ class InputTests(unittest.TestCase):
         self.assertNotIn('package', manifest.attrib)
         self.assertIsNone(manifest.find('uses-sdk'))
         self.assertEqual(len(manifest.find('application').findall('activity')), 4)
-        self.assertEqual(len(manifest.find('application').findall('service')), 1)
+        check_staged_services(manifest)
         check_manifest(manifest, 'app-staged')
         self.command.assert_called_once()
 
@@ -319,6 +352,53 @@ class InputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'symlink'):
             module.stage(self.root, output, self.native)
         self.assertEqual(list(target.iterdir()), [])
+
+
+class ServiceManifestStageTests(unittest.TestCase):
+    """Real stage XML transform with explicit tiny opaque validator outputs; no payload trust claim."""
+    def test_real_stage_and_exact_service_negative_matrix(self):
+        import copy
+        with tempfile.TemporaryDirectory(prefix='service-stage-') as directory:
+            root = Path(directory)
+            (root / 'android/app/assets').mkdir(parents=True)
+            (root / 'android/app/AndroidManifest.xml').write_bytes((ROOT / 'android/app/AndroidManifest.xml').read_bytes())
+            (root / 'reports/p0').mkdir(parents=True)
+            (root / 'reports/p0/mnn-model-manifest.json').write_text('{}\n')
+            native = root / 'opaque.bin'; native.write_bytes(b'authored opaque non-ELF')
+            baseline = {'native': {'path': 'never/old.so', 'sha256': module.digest(native)}}
+            opaque_model = b'authored opaque non-model'
+            case = InputTests('test_actual_staging_and_manifest')
+            case.root = root; case.native = native; case.baseline = baseline
+            from unittest.mock import Mock
+            case.command = Mock()
+            def validated(actual_root, actual_native):
+                self.assertEqual((actual_root, actual_native), (root, native))
+                case.command()
+                return baseline, opaque_model
+            with patch.object(module, 'validated_inputs', side_effect=validated), patch.object(assets, 'read_model', return_value=opaque_model):
+                # Execute the actual maintained test and actual production stage,
+                # not a second implementation of parse/strip/rewrite.
+                case.test_actual_staging_and_manifest()
+            good = module.ET.parse(root / 'build/AndroidManifest.xml').getroot()
+            check_staged_services(good)
+            ns = '{http://schemas.android.com/apk/res/android}'
+            for name in ('.AsrImeService', '.tts.MeloTextToSpeechService'):
+                for mutation in ('missing', 'wrong-name', 'permission', 'exported', 'extra-meta', 'wrong-resource', 'extra-action'):
+                    bad = copy.deepcopy(good)
+                    app = bad.find('application')
+                    service = next(s for s in app.findall('service') if s.get(ns+'name') == name)
+                    if mutation == 'missing': app.remove(service)
+                    elif mutation == 'wrong-name': service.set(ns+'name', '.ForeignService')
+                    elif mutation == 'permission': service.set(ns+'permission', 'foreign.permission')
+                    elif mutation == 'exported': service.set(ns+'exported', 'false')
+                    elif mutation == 'extra-meta': module.ET.SubElement(service, 'meta-data', {ns+'name': 'extra'})
+                    elif mutation == 'wrong-resource': service.find('meta-data').set(ns+'resource', '@xml/foreign')
+                    else: module.ET.SubElement(service.find('intent-filter'), 'action', {ns+'name': 'foreign.action'})
+                    with self.subTest(service=name, mutation=mutation), self.assertRaisesRegex(ValueError, 'Exact staged IME/TTS'):
+                        check_staged_services(bad)
+            bad = copy.deepcopy(good)
+            bad.find('application').append(copy.deepcopy(bad.find('application/service')))
+            with self.assertRaisesRegex(ValueError, 'Exact staged IME/TTS'): check_staged_services(bad)
 
 
 class FloatingOwnerStageTests(unittest.TestCase):

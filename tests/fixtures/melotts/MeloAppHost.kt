@@ -31,6 +31,11 @@ class MeloApp(app: Context?, tasks: TaskCoordinator?, release: ReleaseAsr?, chan
     fun modelPresent() = present
     fun modelFiles() = "固定模型合成测试清单"
     fun requestedAsrRelease() = false
+    private var pause = 100
+    fun pauseMilliseconds() = pause
+    var pauseSaveAllowed = true
+    fun setPauseMilliseconds(value: Int): Boolean { if (!pauseSaveAllowed) return false; pause = value; return true }
+    fun resetPause(): Boolean { if (!pauseSaveAllowed) return false; pause = 100; return true }
     fun modelStatus(): String {
         val snapshot = if (present) "MeloTTS 模型已安装。" else if (busy) "正在安装测试模型…" else ""
         val hook = afterStatusRead

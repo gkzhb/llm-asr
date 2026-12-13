@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('melo_header', ROOT / 'scripts/generate-melo-jni-header.py')
 GEN = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(GEN)
-DECL = ('private static final native short[] generateNative(byte[], byte[], java.util.function.BooleanSupplier) '
+DECL = ('private static final native short[] generateNative(byte[], byte[], int, boolean, java.util.function.BooleanSupplier) '
         'throws java.io.IOException;\n descriptor: ' + GEN.DESCRIPTOR)
 
 
@@ -46,6 +46,8 @@ class KotlinJniHeaderTest(unittest.TestCase):
                 (DECL.replace('private static final', 'private final'), 'unexpected native declaration shape'),
                 (DECL.replace('private static', 'public static'), 'unexpected native declaration shape'),
                 (DECL.replace(')[S', ')[B'), 'native return descriptor differs'),
+                (DECL.replace('([B[BIZ', '([B[BZ'), 'Java native ABI differs'),
+                (DECL.replace('([B[BIZ', '([B[BI'), 'Java native ABI differs'),
                 (DECL.replace('Ljava/util/function/BooleanSupplier;', 'Ljava/lang/Object;'), 'Java native ABI differs'),
                 ('public class Plain {}', 'missing Kotlin static JNI declaration')]:
             with self.subTest(dump=dump):

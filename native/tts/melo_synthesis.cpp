@@ -1,5 +1,6 @@
 #include "melo_synthesis.h"
 #include "melo_acoustic.h"
+#include "melo_pause.h"
 
 #include <kaldifst/csrc/text-normalizer.h>
 #include <sherpa-mnn/csrc/melo-tts-lexicon.h>
@@ -13,8 +14,8 @@ namespace {
 
 // Shared with the JNI input cap. Reject NUL, overlong forms, isolated UTF-16
 // surrogates, and malformed UTF-8 before invoking third-party frontends.
-bool valid_text(const std::string& text) {
-    if (text.empty() || text.size() > 576) return false;
+bool valid_text(const std::string& text, bool provider) {
+    if (text.empty() || text.size() > (provider ? 3072u : 576u)) return false;
     for (std::size_t i = 0; i < text.size();) {
         const unsigned char first = text[i++];
         if (first < 0x80) {
@@ -47,35 +48,91 @@ std::unique_ptr<fst::StdConstFst> read_rules(const std::string& path) {
     return std::make_unique<fst::StdConstFst>(*input);
 }
 
-std::vector<sherpa_mnn::TokenIDs> phonemes(const std::string& root, const std::string& text) {
+struct SpeechPart { sherpa_mnn::TokenIDs phones; std::size_t pause_before = 0; };
+
+std::string readable_text(const std::string& text) {
+    std::string result;
+    const std::string ignored = "，、；：。！？…“”‘’（）【】《》";
+    for (std::size_t i = 0; i < text.size();) {
+        const auto first = static_cast<unsigned char>(text[i]);
+        const std::size_t width = first < 0x80 ? 1 : first < 0xE0 ? 2 : first < 0xF0 ? 3 : 4;
+        const auto ch = text.substr(i, width);
+        if (first < 0x80 ? ((first >= '0' && first <= '9') || (first >= 'A' && first <= 'Z') ||
+                           (first >= 'a' && first <= 'z')) : ignored.find(ch) == std::string::npos) result += ch;
+        i += width;
+    }
+    return result;
+}
+
+std::vector<SpeechPart> phonemes(const std::string& root, const std::string& text, int pause_ms,
+                                 const std::function<bool()>& cancelled, bool provider) {
     kaldifst::TextNormalizer date(read_rules(root + "/date.fst"));
     kaldifst::TextNormalizer number(read_rules(root + "/number.fst"));
-    auto normalized = number.Normalize(date.Normalize(text));
-    if (normalized.empty() || normalized.size() > 3072)
-        throw std::runtime_error("MeloTTS normalization limit");
     sherpa_mnn::OfflineTtsVitsModelMetaData meta{};
     meta.is_melo_tts = true;
     meta.sample_rate = MeloAcoustic::sample_rate;
     sherpa_mnn::MeloTtsLexicon lexicon(root + "/lexicon.txt", root + "/tokens.txt", root + "/dict", meta, false);
-    return lexicon.ConvertTextToTokenIds(normalized);
+    const auto normalize = [&](const std::string& input) {
+        auto normalized = number.Normalize(date.Normalize(input));
+        if (normalized.empty() || normalized.size() > 3072)
+            throw std::runtime_error("MeloTTS normalization limit");
+        return normalized;
+    };
+    std::vector<SpeechPart> result;
+    if (pause_ms == 0 && !provider) {
+        // Exact v35 frontend calls and phone order, including its natural punctuation.
+        for (auto& ids : lexicon.ConvertTextToTokenIds(normalize(text))) result.push_back({std::move(ids), 0});
+        return result;
+    }
+    int pending_pause = 0;
+    const auto pieces = pause_ms == 0 ? std::vector<MeloTextPart>{{text, 0}} : melo_text_parts(text);
+    for (const auto& part : pieces) {
+        checkpoint(cancelled);
+        if (readable_text(part.text).empty()) {
+            pending_pause = std::max(pending_pause, part.pause_halves);
+            continue;
+        }
+        const auto chunks = provider ? melo_provider_chunks(part.text) : std::vector<std::string>{part.text};
+        for (const auto& chunk : chunks) {
+            checkpoint(cancelled);
+            const auto normalized = normalize(chunk);
+            const auto readable = readable_text(normalized);
+            // Real frontend decides OOV support; punctuation-only spans never buy silence.
+            if (!readable.empty() && !lexicon.ConvertTextToTokenIds(readable).empty()) {
+                auto phones = lexicon.ConvertTextToTokenIds(normalized);
+                bool first = true;
+                for (auto& ids : phones) {
+                    result.push_back({std::move(ids), first && !result.empty() ? melo_pause_frames(pause_ms, pending_pause) : 0});
+                    first = false;
+                }
+                if (!phones.empty()) pending_pause = 0;
+            }
+        }
+        pending_pause = std::max(pending_pause, part.pause_halves);
+    }
+    return result;
 }
 
 } // namespace
 
 std::vector<int16_t> synthesize_melo(const std::string& verified_root, const std::string& utf8,
-                                     const std::function<bool()>& cancelled) {
-    if (verified_root.empty() || verified_root.front() != '/' || !valid_text(utf8))
+                                     const std::function<bool()>& cancelled, int pause_ms, bool provider) {
+    if (verified_root.empty() || verified_root.front() != '/' || !valid_text(utf8, provider) || !melo_pause_valid(pause_ms))
         throw std::invalid_argument("MeloTTS input contract");
     checkpoint(cancelled);
-    const auto sentences = phonemes(verified_root, utf8);
-    if (sentences.empty() || sentences.size() > 24)
+    const auto sentences = phonemes(verified_root, utf8, pause_ms, cancelled, provider);
+    const std::size_t span_limit = provider ? 1024 : pause_ms == 0 ? 24 : 192;
+    if (sentences.empty() || sentences.size() > span_limit)
         throw std::runtime_error("MeloTTS has no supported text or too many sentences");
     checkpoint(cancelled);
     MeloAcoustic acoustic(verified_root + "/model.mnn");
     std::vector<int16_t> result;
+    const std::size_t budget = MeloAcoustic::sample_rate * (provider ? 120u : 30u);
     for (const auto& sentence : sentences) {
         checkpoint(cancelled);
-        auto part = acoustic.synthesize(sentence.tokens, sentence.tones, MeloAcoustic::max_samples - result.size());
+        melo_append_pause(result, sentence.pause_before, budget);
+        checkpoint(cancelled);
+        auto part = acoustic.synthesize(sentence.phones.tokens, sentence.phones.tones, budget - result.size());
         result.insert(result.end(), part.begin(), part.end());
     }
     checkpoint(cancelled);

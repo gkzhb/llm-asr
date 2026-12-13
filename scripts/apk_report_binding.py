@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 
 REPORT_NAMES=('permissions.txt','badging.txt','signature.txt','manifest-tree.txt',
-              'ime-method-tree.txt','native-link-provenance.json')
+              'ime-method-tree.txt','melo-engine-tree.txt','resources.txt',
+              'melo-entry-binding.json','native-link-provenance.json')
 
 def sha(path):
     digest=hashlib.sha256()
@@ -22,9 +23,9 @@ def payload(apk,report):
 def verify(apk,report):
     recorded=json.loads((report/'apk-report-binding.json').read_text())
     current=payload(apk,report)
-    assert recorded.get('schema')==1,'Unknown APK report binding schema'
-    assert recorded.get('apk_sha256')==current['apk_sha256'],'APK report binding mismatch'
-    assert recorded.get('reports')==current['reports'],'APK report hash mismatch'
+    if recorded.get('schema') != 1: raise ValueError('Unknown APK report binding schema')
+    if recorded.get('apk_sha256') != current['apk_sha256']: raise ValueError('APK report binding mismatch')
+    if recorded.get('reports') != current['reports']: raise ValueError('APK report hash mismatch')
 
 if __name__=='__main__':
     import argparse

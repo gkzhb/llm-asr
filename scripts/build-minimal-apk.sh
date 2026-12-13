@@ -101,6 +101,15 @@ apk="$root/dist/qwen-asr-minimal-debug.apk"
 "$bt/aapt2" dump permissions "$apk" > reports/apk/permissions.txt
 "$bt/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > reports/apk/manifest-tree.txt
 "$bt/aapt2" dump xmltree "$apk" --file res/xml/method.xml > reports/apk/ime-method-tree.txt
+"$bt/aapt2" dump xmltree "$apk" --file res/xml/melo_tts_engine.xml > reports/apk/melo-engine-tree.txt
+"$bt/aapt2" dump resources "$apk" > reports/apk/resources.txt
+python3 -B - "$apk" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, 'scripts')
+from tts_provider_policy import bind_entry
+bind_entry(Path(sys.argv[1]), Path('reports/apk'))
+PY
 python3 scripts/apk_report_binding.py
 "$bt/zipalign" -c -p 4 "$apk"
 unzip -l "$apk" > reports/apk/contents.txt

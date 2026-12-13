@@ -376,6 +376,9 @@ def switch_sources(out, baseline):
     for name in ('org/llmasr/minimal/platform/ActivityWindow.java', 'androidx/activity/ComponentActivity.java', 'org/llmasr/minimal/AppScreen.java',
                  'org/llmasr/minimal/tts/MeloApp.kt'):
         generated[name] = nav.stubs()[name]
+    # This slice compiles the real Graph, unlike navigation's Java Graph port.
+    # Reuse the existing per-context Kotlin runtime assembly; never load TTS here.
+    generated['org/llmasr/minimal/tts/MeloRuntime.kt'] = (ROOT / 'tests/fixtures/melotts/MeloRuntimeHost.kt').read_text()
     generated.pop('android/widget/EditText.java', None)
     for name in ('android/widget/SpeechEditPlatform.kt', 'android/text/SpeechTextPlatform.kt'):
         generated[name] = nav.stubs()[name]
@@ -409,7 +412,7 @@ def switches(out, baseline=False, negative=False):
         require(original.count(anchor) == 1, 'exact retry mutant anchor')
         # The ignored copied source is intentionally retained, including on failure.
         graph.write_bytes(original.replace(anchor, b'submitRecordingChoice(choice, !it, expected)'))
-    nav.owned.write_json(out / 'inputs.json', [next_app.identity(p) for p in sources + [Path(__file__), ROOT / 'tests/fixtures/melotts/MeloAppHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationHost.kt']])
+    nav.owned.write_json(out / 'inputs.json', [next_app.identity(p) for p in sources + [Path(__file__), ROOT / 'tests/fixtures/melotts/MeloAppHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationHost.kt', ROOT / 'tests/fixtures/melotts/MeloRuntimeHost.kt']])
     classes = out / 'classes'
     result = nav.lifecycle.run(['bash', str(ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '',
                                 *map(str, sources)], out, 'switches-compile', 270)

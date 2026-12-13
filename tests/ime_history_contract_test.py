@@ -63,7 +63,8 @@ def driver_inputs():
             mixed.ROOT / 'scripts/test-minimal-apk.sh',
             mixed.ROOT / 'tests/fixtures/kotlin-next/NextAppContractTest.java',
             mixed.ROOT / 'tests/logs_activity_picker_test.py', mixed.PANEL_UI, mixed.PANEL_SINK,
-            mixed.ROOT / 'tests/fixtures/melotts/MeloUnavailableHost.kt')
+            mixed.ROOT / 'tests/fixtures/melotts/MeloUnavailableHost.kt',
+            mixed.ROOT / 'tests/fixtures/melotts/MeloRuntimeHost.kt')
 
 
 def trusted_tools():

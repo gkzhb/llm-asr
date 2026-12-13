@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="org.llmasr.minimal" android:versionCode="35" android:versionName="0.35-debug">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="org.llmasr.minimal" android:versionCode="36" android:versionName="0.36-debug">
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
@@ -28,6 +28,13 @@
         <activity android:name=".ModelManagementActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:enableOnBackInvokedCallback="true" />
         <activity android:name=".LogsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:enableOnBackInvokedCallback="true" />
         <activity android:name=".ImeTextEditActivity" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar.MinWidth" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" android:enableOnBackInvokedCallback="true" />
+        <service android:name=".tts.MeloTextToSpeechService" android:label="MeloTTS · 离线朗读" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.speech.tts" android:resource="@xml/melo_tts_engine" />
+        </service>
         <service android:name=".AsrImeService" android:label="Qwen ASR 离线语音" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />

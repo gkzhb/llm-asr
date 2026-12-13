@@ -33,7 +33,7 @@ public:
     std::vector<int16_t> synthesize(const std::vector<int>& phones, const std::vector<int>& tones,
                                     std::size_t samples_budget) {
         require(!phones.empty() && phones.size() <= max_tokens && phones.size() == tones.size() &&
-                samples_budget > 0 && samples_budget <= max_samples);
+                samples_budget > 0 && samples_budget <= sample_rate * 120u);
         auto x = with_blanks(phones, 112);
         auto t = with_blanks(tones, 32);
         const int length = static_cast<int>(x.size()), speaker = 1;

@@ -18,13 +18,19 @@ def suite(out):
     copied = out / 'src/org/llmasr/minimal/ReadAloudDraftTest.kt'
     copied.write_bytes(fixture.read_bytes())
     sources.append(copied)
-    (out / 'inputs.json').write_text(json.dumps({str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources + [Path(__file__), fixture]}, indent=2) + '\n')
+    pause_fixture = ROOT / 'tests/fixtures/melotts/MeloPauseUiTest.kt'
+    pause_copied = out / 'src/org/llmasr/minimal/MeloPauseUiTest.kt'
+    pause_copied.write_bytes(pause_fixture.read_bytes())
+    sources.append(pause_copied)
+    (out / 'inputs.json').write_text(json.dumps({str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources + [Path(__file__), fixture, pause_fixture]}, indent=2) + '\n')
     result = nav.lifecycle.run(['bash', str(ROOT / 'scripts/compile-jvm-sources.sh'), str(out / 'classes'), '', *map(str, sources)], out, 'compile', 270)
     nav.require(result.returncode == 0, 'compile/tool NOT behavior red\n' + result.stderr.decode(errors='replace'))
     cp = str(out / 'classes') + ':' + os.environ['KOTLIN_HOME'] + '/lib/kotlin-stdlib.jar'
     for mode in ('ready-edit', 'pending-edit', 'clear', 'edit-back', 'switch-edit', 'new-prepare', 'poison'):
         result = nav.lifecycle.run(['java', '-Xmx256m', '-cp', cp, 'org.llmasr.minimal.ReadAloudDraftTest', mode], out, mode, 45)
         nav.require(result.returncode == 0 and b'PASS actual UI draft/recovery' in result.stdout, result.stderr.decode(errors='replace'))
+    result = nav.lifecycle.run(['java', '-Xmx256m', '-cp', cp, 'org.llmasr.minimal.MeloPauseUiTest'], out, 'pause-settings', 45)
+    nav.require(result.returncode == 0 and b'PASS actual TTS settings pause' in result.stdout, result.stderr.decode(errors='replace'))
     (out / 'result.json').write_text(json.dumps({'passed': True, 'device': 'NOT RUN', 'private_text': 'fixed synthetic only'}) + '\n')
     print('PASS actual UI draft edits revoke pending/READY/old confirm; explicit fresh current send; poison recovery')
 

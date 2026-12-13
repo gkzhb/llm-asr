@@ -158,7 +158,7 @@ def _verify_locked(build, prepared, lock_fd):
             melo_receipt['header_sha256'] != s.sha(melo_header) or
             melo_receipt['generator_sha256'] != s.sha(ROOT / 'scripts/generate-melo-jni-header.py') or
             melo_receipt['descriptor_policy_sha256'] != s.sha(ROOT / 'scripts/check-jni-symbols.py') or
-            melo_receipt['declarations'] != {'generateNative': '([B[BLjava/util/function/BooleanSupplier;)[S'} or
+            melo_receipt['declarations'] != {'generateNative': '([B[BIZLjava/util/function/BooleanSupplier;)[S'} or
             set(melo_receipt['classes']) != {
                 'org/llmasr/minimal/tts/JniMeloSynthesis.class',
                 'org/llmasr/minimal/tts/JniMeloSynthesis$Companion.class'} or any(

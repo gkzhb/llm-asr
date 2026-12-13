@@ -12,22 +12,22 @@ def require_contract(condition, diagnostic):
     if not condition:
         raise AssertionError(diagnostic)
 
-require_contract(manifest.get(ns+'versionName') == '0.35-debug', 'manifest/package contract assertion')
-require_contract(manifest.get(ns+'versionCode') == '35', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionName') == '0.36-debug', 'manifest/package contract assertion')
+require_contract(manifest.get(ns+'versionCode') == '36', 'manifest/package contract assertion')
 def check_version_declarations(source, xml):
     # AGP owns final package version after staging removes the source attributes.
     code = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', source, re.M)
     name = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', source, re.M)
-    if code != ['35'] or name != ['0.35-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
-        raise AssertionError('App version declarations must agree at 35 / 0.35-debug')
+    if code != ['36'] or name != ['0.36-debug'] or code != [xml.get(ns+'versionCode')] or name != [xml.get(ns+'versionName')]:
+        raise AssertionError('App version declarations must agree at 36 / 0.36-debug')
 dsl = (android / 'build.gradle.kts').read_text()
 check_version_declarations(dsl, manifest)
-for before, after in [('versionCode = 35', 'versionCode = 32'), ('versionName = "0.35-debug"', 'versionName = "0.32-debug"')]:
+for before, after in [('versionCode = 36', 'versionCode = 32'), ('versionName = "0.36-debug"', 'versionName = "0.32-debug"')]:
     require_contract(dsl.count(before) == 1, 'unique version declaration fixture')
     try:
         check_version_declarations(dsl.replace(before, after), manifest)
     except AssertionError as failure:
-        require_contract(str(failure) == 'App version declarations must agree at 35 / 0.35-debug', 'manifest/package contract assertion')
+        require_contract(str(failure) == 'App version declarations must agree at 36 / 0.36-debug', 'manifest/package contract assertion')
     else:
         raise AssertionError('version declaration guard accepted independent stale field')
 merge_remove = '{http://schemas.android.com/tools}node'
@@ -51,7 +51,12 @@ require_contract(logs.get(ns+'exported') == 'false' and not logs.findall('intent
 editor, = [a for a in app.findall('activity') if a.get(ns+'name') == '.ImeTextEditActivity']
 require_contract(editor.attrib == {ns+'name': '.ImeTextEditActivity', ns+'theme': '@android:style/Theme.Material.Light.Dialog.NoActionBar.MinWidth', ns+'taskAffinity': '', ns+'exported': 'false', ns+'excludeFromRecents': 'true', ns+'windowSoftInputMode': 'adjustResize', ns+'enableOnBackInvokedCallback': 'true'} and not list(editor), 'exact private editor declaration')
 require_contract(all(e.get(ns+'process') is None for e in manifest.iter()), 'manifest/package contract assertion')
-service, = app.findall('service')
+import sys
+sys.path.insert(0, str(root / 'scripts'))
+from tts_provider_policy import check_xml, check_engine_xml
+check_xml(manifest)
+check_engine_xml((android / 'res/xml/melo_tts_engine.xml').read_bytes())
+service, = [s for s in app.findall('service') if s.get(ns+'name') == '.AsrImeService']
 require_contract(service.get(ns+'name') == '.AsrImeService', 'manifest/package contract assertion')
 require_contract(service.get(ns+'permission') == 'android.permission.BIND_INPUT_METHOD', 'manifest/package contract assertion')
 require_contract(service.get(ns+'exported') == 'true', 'manifest/package contract assertion')

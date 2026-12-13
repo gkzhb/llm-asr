@@ -7,7 +7,7 @@
 #define MELO_ENTRY Java_org_llmasr_minimal_tts_JniMeloSynthesis_generateNative
 #endif
 extern "C" JNIEXPORT jshortArray JNICALL
-MELO_ENTRY(JNIEnv* env, jclass, jbyteArray, jbyteArray text, jobject cancelled) {
+MELO_ENTRY(JNIEnv* env, jclass, jbyteArray, jbyteArray text, jint, jboolean, jobject cancelled) {
     // Observable only from a real resolved JNI entry, before either exception.
     jclass supplier = env->GetObjectClass(cancelled);
     if (!supplier) return nullptr;

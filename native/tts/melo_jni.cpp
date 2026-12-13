@@ -33,10 +33,10 @@ std::string bytes(JNIEnv* env, jbyteArray value, std::size_t limit) {
 
 extern "C" JNIEXPORT jshortArray JNICALL
 Java_org_llmasr_minimal_tts_JniMeloSynthesis_generateNative(JNIEnv* env, jclass, jbyteArray root_bytes,
-                                                           jbyteArray text_bytes, jobject control) {
+                                                           jbyteArray text_bytes, jint pause_ms, jboolean provider, jobject control) {
     try {
         const auto root = bytes(env, root_bytes, 4096);
-        const auto text = bytes(env, text_bytes, 576);
+        const auto text = bytes(env, text_bytes, provider == JNI_TRUE ? 3072 : 576);
         static constexpr char suffix[] = "/melo-zh-en-mnn-fp16-v1";
         if (root.find('\0') != std::string::npos || root.size() <= sizeof(suffix) - 1 ||
             root.compare(root.size() - (sizeof(suffix) - 1), sizeof(suffix) - 1, suffix) != 0 || !control)
@@ -50,9 +50,9 @@ Java_org_llmasr_minimal_tts_JniMeloSynthesis_generateNative(JNIEnv* env, jclass,
             jboolean result = env->CallBooleanMethodA(control, cancelled, nullptr);
             if (env->ExceptionCheck()) throw JavaError{};
             return result == JNI_TRUE;
-        });
+        }, pause_ms, provider == JNI_TRUE);
         static_assert(std::is_same_v<int16_t, jshort>);
-        if (pcm.empty() || pcm.size() > 44100 * 30) throw std::invalid_argument("MeloTTS output size");
+        if (pcm.empty() || pcm.size() > 44100u * (provider == JNI_TRUE ? 120u : 30u)) throw std::invalid_argument("MeloTTS output size");
         auto out = env->NewShortArray(static_cast<jsize>(pcm.size()));
         if (!out) return nullptr; // Java request owner handles the bounded output allocation failure.
         env->SetShortArrayRegion(out, 0, static_cast<jsize>(pcm.size()), pcm.data());

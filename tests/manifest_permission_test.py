@@ -72,6 +72,10 @@ def check_manifest(manifest, kind):
         if application is None or application.get(ANDROID + 'debuggable') != expected:
             raise ValueError('Unexpected App debug policy')
         check_app_startup(manifest, source=scope)
+        import sys
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        from tts_provider_policy import check_xml
+        check_xml(manifest, source=scope)
     else:
         raise ValueError('Unknown manifest check kind')
 
@@ -153,6 +157,8 @@ class PermissionTests(unittest.TestCase):
                     if n.attrib == REMOVAL: app.remove(n)
                 a.remove(a.find('receiver'))
                 p.clear(); p.attrib.update(STARTUP_PROVIDER)
+                for service in a.findall('service'):
+                    service.set(ANDROID+'name', 'org.llmasr.minimal' + service.get(ANDROID+'name'))
                 for name in sorted(STARTUP_INITIALIZERS):
                     ET.SubElement(p, 'meta-data', {ANDROID+'name': name, ANDROID+'value': 'androidx.startup'})
             check_manifest(app, kind)

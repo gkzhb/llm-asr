@@ -113,13 +113,14 @@ class ReadAloudUi(private val activity: Activity, private val graph: () -> AppGr
             SystemReadAloud.State.STOPPING -> "正在停止，等待系统调用收尾…"
             SystemReadAloud.State.DONE -> "系统朗读完成。"
             SystemReadAloud.State.STOPPED -> "系统朗读已停止。"
-            SystemReadAloud.State.FAILED -> "系统朗读失败：服务、本地声线、参数或音频焦点不可用；未回退。"
+            SystemReadAloud.State.FAILED -> "系统朗读失败：服务、本地声线、参数或音频焦点不可用；未回退。如果系统选择了本应用引擎，请切换到 MeloTTS · 离线，避免自身共享任务冲突。"
             else -> "系统 TTS 尚未初始化；只有手动开始才连接。"
         })
         ui.secondary("共用设置 · ASR / TTS", allowed(), settings)
         ui.secondary("共用模型管理 · ASR / TTS", allowed(), models)
     }
     private var message = ""
+    private var pauseMessage = ""
     private fun system(): SystemReadAloud {
         system?.let { return it }
         val app = activity.applicationContext
@@ -127,6 +128,23 @@ class ReadAloudUi(private val activity: Activity, private val graph: () -> AppGr
     }
     fun settings(ui: AppScreen.Page, enabled: Boolean) {
         ui.title("TTS · 朗读设置")
+        val melo = graph().meloReadAloud()
+        val pause = melo?.pauseMilliseconds() ?: 100
+        ui.text("MeloTTS 基准停顿：$pause ms（持久保存；应用内和 Android Melo 引擎共用，下一次朗读生效）")
+        val pauses = (0..200 step 25).toList()
+        ui.choices(pauses.map { "$it ms" }.toTypedArray(), pauses.indexOf(pause), enabled) { index ->
+            if (enabled && index in pauses.indices) {
+                pauseMessage = if (melo?.setPauseMilliseconds(pauses[index]) == true) "停顿设置已保存，下次朗读生效。" else "停顿设置未保存，请重试。"
+                changed.run()
+            }
+        }
+        ui.text("逗号/顿号 ×1.5：${pause * 1.5} ms；分号/冒号 ×2.5：${pause * 2.5} ms；句末/省略号/换行 ×4：${pause * 4} ms。连续标点取最大；末尾及无可读段不加静音；0 关闭额外停顿。44100 Hz 下四舍五入到整帧。")
+        ui.secondary("恢复 Melo 停顿默认值（100 ms）", enabled) {
+            if (enabled) { pauseMessage = if (melo?.resetPause() == true) "停顿默认值已保存。" else "停顿设置未保存，请重试。"; changed.run() }
+        }
+        ui.text(pauseMessage)
+        ui.text("Android 系统引擎列表可手动选择本应用 MeloTTS；需先在模型页安装固定包。简体中文固定单音色（含中英混读），接受合法系统语速/音调请求，但这两个滑块不应用于 Melo，始终使用模型固定语速/音调。系统请求最多 1024 UTF-16 单元、3072 UTF-8 字节、120 秒音频；过长连续英文词/数字或单段音素超限明确失败，不自动删字或重试。App 本地模式仍最多 192 字/30 秒。本页系统客户端若选到本包会安全拒绝，请用 MeloTTS · 离线。不会自动设置系统默认引擎。")
+        ui.text("作为 Android 标准引擎，本服务继承系统 Binder：其他 App 可请求文字合成、系统音频/静音播放及向调用方明确提供的文件描述符导出。action 匹配不是调用方鉴权。本 App 不自行保存文字/音频、不写历史、不新增网络权限；不能保证框架或外部调用方没有文件、播放或其他副作用。合成完成不代表系统播放结束；系统停止先由 Android 消音/停播，已进入的有界 native 合成可能继续到结束或下次本请求回调，不承诺立即中断。本地 Melo 模式原保障不变。")
         ui.text("Android 系统 TTS：语速与音调（pitch，不是情感）。本次页面实例生效，不保存文字或设置；重建恢复 1 倍。MeloTTS 暂不支持调节，保留已验证离线参数。")
         val values = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
         val labels = arrayOf("0.5 倍", "0.75 倍", "1 倍（默认）", "1.25 倍", "1.5 倍", "2 倍")

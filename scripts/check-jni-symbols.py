@@ -10,7 +10,7 @@ import sys
 
 CLASS = 'org.llmasr.minimal.asr.JniNativeTranscription'
 MELO_CLASS = 'org.llmasr.minimal.tts.JniMeloSynthesis'
-MELO = {'generateNative': '([B[BLjava/util/function/BooleanSupplier;)[S'}
+MELO = {'generateNative': '([B[BIZLjava/util/function/BooleanSupplier;)[S'}
 STRING = 'Ljava/lang/String;'
 LISTENER = 'Lorg/llmasr/minimal/asr/InferencePhaseListener;'
 EXPECTED = {

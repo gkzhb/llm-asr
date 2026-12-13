@@ -53,6 +53,7 @@ import org.llmasr.minimal.modelmanagement.ModelPickerTickets
 import org.llmasr.minimal.platform.OperationContext
 import org.llmasr.minimal.task.TaskCoordinator
 import org.llmasr.minimal.tts.MeloApp
+import org.llmasr.minimal.tts.MeloRuntime
 import org.llmasr.minimal.transcription.AppReportWriter
 import org.llmasr.minimal.transcription.AppState
 import org.llmasr.minimal.transcription.LiveRecordingSession
@@ -341,7 +342,7 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                 val manifest = parseManifest(opCtx)
                 val readiness = ModelReadiness()
                 val state = AppState()
-                val coordinator = TaskCoordinator()
+                val coordinator = MeloRuntime.get(appContext).tasks
                 val textExport = TextExportController<android.net.Uri> { target -> opCtx.contentResolver()!!.openOutputStream(unchanged<android.net.Uri>(target), "wt") }
                 val space = ModelRepository.SpaceProvider { opCtx.filesDir()!!.usableSpace }
                 val app = appContext.applicationContext
@@ -402,6 +403,7 @@ class AppGraph private constructor(private val context: OperationContext?, priva
                 val ops = AsrOperation(opCtx, coordinator, repository, state, textExport, inference, AppReportWriter(opCtx), access, transcriptOptions)
                 val imeBackend = ImeBackend(opCtx, repository, inference, access, liveSession, transcriptOptions)
                 val built = AppGraph(opCtx, coordinator, repository, state, textExport, ops, readiness, access, catalog, logStore, logWorker, imeBackend, liveSession, transcriptSettings)
+                MeloRuntime.get(app).bindRelease { access.requestRelease(); access.release() }
                 built.meloFactory = {
                     MeloApp(app, coordinator, { access.requestRelease(); access.release() }) { state.notifyChange() }
                 }

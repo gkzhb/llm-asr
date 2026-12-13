@@ -56,10 +56,11 @@ with zipfile.ZipFile(apk) as z:
     require_contract(z.testzip() is None, 'manifest/package contract assertion')
     # Phase 13: res/xml/method.xml for the IME subtype must be present.
     require_contract('res/xml/method.xml' in names, 'IME method metadata resource missing')
+    require_contract('res/xml/melo_tts_engine.xml' in names, 'Melo TTS engine metadata resource missing')
 permissions=(report/'permissions.txt').read_text()
 require_contract(re.findall(r"uses-permission[^\n]*name='([^']+)'",permissions)==['android.permission.RECORD_AUDIO'], permissions)
 badging=(report/'badging.txt').read_text()
-for text in ["package: name='org.llmasr.minimal'", "versionCode='35'", "versionName='0.35-debug'", "minSdkVersion:'29'", "targetSdkVersion:'35'", "native-code: 'arm64-v8a'"]:
+for text in ["package: name='org.llmasr.minimal'", "versionCode='36'", "versionName='0.36-debug'", "minSdkVersion:'29'", "targetSdkVersion:'35'", "native-code: 'arm64-v8a'"]:
     require_contract(text in badging, text)
 # IME service must show up as a 'provides-component: ime' entry in badging,
 # and the manifest tree must contain the AsrImeService node with the
@@ -83,8 +84,10 @@ for i, line in enumerate(lines):
         while end < len(lines) and (not lines[end].strip() or len(lines[end])-len(lines[end].lstrip()) > depth):
             end += 1
         service_nodes.append('\n'.join(lines[i:end]))
-require_contract(len(service_nodes) == 1, service_nodes)
-service = service_nodes[0]
+from tts_provider_policy import verify_entry
+verify_entry(apk, report)
+require_contract(len(service_nodes) == 2, service_nodes)
+service, = [node for node in service_nodes if 'AsrImeService' in node]
 for text in ['AsrImeService', 'android.permission.BIND_INPUT_METHOD', 'android.view.InputMethod', 'android.view.im']:
     require_contract(text in service, text)
 require_contract(re.search(r'android:exported[^\n]*=true(?:\s|$)', service), 'IME must be exported for system binding')
@@ -112,4 +115,4 @@ require_contract('E: intent-filter' not in page and 'android:process' not in pag
 require_contract('E: intent-filter' not in log_page and 'android:process' not in log_page, 'manifest/package contract assertion')
 method = (report/'ime-method-tree.txt').read_text()
 require_contract('E: input-method' in method and 'E: subtype' in method and 'voice' in method, 'manifest/package contract assertion')
-print('PASS signed APK archive, one combined arm64 DSO, exact assets, RECORD_AUDIO-only permission, API29/35, IME service declared (0.35-debug)')
+print('PASS signed APK archive, one combined arm64 DSO, exact assets, RECORD_AUDIO-only permission, API29/35, IME and exact Melo TTS services declared (0.36-debug)')

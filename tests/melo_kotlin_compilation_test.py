@@ -69,7 +69,7 @@ def suite(out):
             'org.llmasr.minimal.tts.JniMeloSynthesis'], text=True, timeout=30)
     if abi(classes) != abi(stale / 'classes'): raise ValueError('negative changed ABI instead of only body')
     header_before = hashlib.sha256(header.read_bytes()).hexdigest()
-    if header_before != 'd7e64ce6b2b13c026565470f7827b8c99e156434258a3e621b7ca9e06a4a2a21':
+    if header_before != '898ad250022f8fef44d2a095ef2c0f4af4ef71813cfa2258a9a4ce9419dbb877':
         raise ValueError('canonical ABI header changed')
     M.verify_current(classes, receipt, out / 'restored-replay')
     # Reentry lifecycle is a required adjacent build regression, not an optional

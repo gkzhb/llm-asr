@@ -13,7 +13,8 @@ import os
 import sys
 
 ROOT=Path(__file__).resolve().parents[1]
-REPORTS=('permissions.txt','badging.txt','signature.txt','manifest-tree.txt','ime-method-tree.txt','native-link-provenance.json')
+REPORTS=('permissions.txt','badging.txt','signature.txt','manifest-tree.txt','ime-method-tree.txt',
+         'melo-engine-tree.txt','resources.txt','melo-entry-binding.json','native-link-provenance.json')
 sys.path.insert(0, str(ROOT / 'scripts'))
 import app_package_assets as assets
 
@@ -55,15 +56,16 @@ def fixture_dex(include_runtime=True, only_runtime=False):
 dex = fixture_dex()
 with zipfile.ZipFile(apk,'w') as z:
     for name,data in {'classes.dex':dex,'AndroidManifest.xml':b'fixture',
-        'res/xml/method.xml':b'fixture','assets/model-manifest.json':manifest,
+        'res/xml/method.xml':b'fixture','res/xml/melo_tts_engine.xml':b'synthetic binary xml','assets/model-manifest.json':manifest,
         'assets/'+assets.MODEL:model,
         'lib/arm64-v8a/libqwen_asr_jni.so':native,
         **{'assets/'+name:data for name,data in licenses.items()}}.items():z.writestr(name,data)
 (reports/'native-link-provenance.json').write_text(json.dumps({'output_sha256':hashlib.sha256(native).hexdigest()}))
 (reports/'permissions.txt').write_text("uses-permission: name='android.permission.RECORD_AUDIO'\n")
-(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='35' versionName='0.35-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
+(reports/'badging.txt').write_text("package: name='org.llmasr.minimal' versionCode='36' versionName='0.36-debug'\nminSdkVersion:'29'\ntargetSdkVersion:'35'\nnative-code: 'arm64-v8a'\nprovides-component:'ime'\n")
 (reports/'signature.txt').write_text('Verifies (synthetic fixture, not signature evidence)\n')
 (reports/'manifest-tree.txt').write_text('''E: manifest
+  A: package="org.llmasr.minimal"
   E: queries
     E: intent
       E: action
@@ -98,7 +100,13 @@ with zipfile.ZipFile(apk,'w') as z:
       E: meta-data
         A: android:name="android.view.im"
 ''')
+sys.path.insert(0, str(ROOT / 'tests'))
+from tts_provider_policy_test import TREE
+with (reports/'manifest-tree.txt').open('a') as f:
+    f.write(TREE[TREE.index('    E: service\n', TREE.index('    E: service\n') + 1):])
 (reports/'ime-method-tree.txt').write_text('E: input-method\n  E: subtype\n    A: voice\n')
+(reports/'melo-engine-tree.txt').write_text('E: tts-engine\n')
+(reports/'resources.txt').write_text('Package name=org.llmasr.minimal id=7f\n  resource 0x7f010001 xml/melo_tts_engine\n    () (file) res/xml/melo_tts_engine.xml type=XML\n')
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def require(condition, diagnostic):
     if not condition: raise AssertionError(diagnostic)
@@ -106,6 +114,8 @@ def require(condition, diagnostic):
 # must also remain active under -O, independently of the child exit.
 python = [sys.executable, '-B'] + ['-O'] * sys.flags.optimize
 def bind():
+    from tts_provider_policy import bind_entry
+    bind_entry(apk,reports)
     result=subprocess.run([*python,str(ROOT/'scripts/apk_report_binding.py'),'--root',str(work)],capture_output=True,text=True,timeout=15)
     require(result.returncode==0,result.stderr)
     require(json.loads((reports/'apk-report-binding.json').read_text())=={'schema':1,'apk_sha256':sha(apk),'reports':{n:sha(reports/n) for n in REPORTS}},'exact synthetic report binding')
@@ -149,8 +159,8 @@ for label,contents,want in [('original',licenses[notice.name],None),('missing',N
 # Keep report binding valid: each stale version field must fail the actual
 # version oracle independently, not a detached-report or unrelated ZIP check.
 badging=reports/'badging.txt';current_badging=badging.read_text()
-for label, current, stale in [('version-code', "versionCode='35'", "versionCode='32'"),
-                               ('version-name', "versionName='0.35-debug'", "versionName='0.32-debug'")]:
+for label, current, stale in [('version-code', "versionCode='36'", "versionCode='32'"),
+                               ('version-name', "versionName='0.36-debug'", "versionName='0.32-debug'")]:
     require(current_badging.count(current)==1,'unique version fixture')
     badging.write_text(current_badging.replace(current,stale));bind()
     run(label,False,'AssertionError: '+current)
@@ -216,6 +226,52 @@ bind();run('multidex-duplicate-owners',False,'Duplicate class_def')
 apk.write_bytes(original);bind()
 with zipfile.ZipFile(apk,'a') as z:z.writestr('fixture-marker.txt',b'changed ZIP; metadata detached')
 run('stale-apk',False,'APK report binding mismatch');apk.write_bytes(original)
+# Entry absence, foreign package/ID and stale parsed XML must fail even if the
+# joint report digest is refreshed. Producer semantic rejection is also required.
+from tts_provider_policy import bind_entry
+engine_original = (reports/'melo-engine-tree.txt').read_bytes()
+resources_original = (reports/'resources.txt').read_bytes()
+entry_binding_original = (reports/'melo-entry-binding.json').read_bytes()
+variants = [
+    ('engine-missing-entry', 'archive', None),
+    ('engine-foreign-package', 'resources.txt', resources_original.replace(b'org.llmasr.minimal',b'foreign.package')),
+    ('engine-wrong-id', 'resources.txt', resources_original.replace(b'0x7f010001',b'0x7f010002')),
+    ('engine-wrong-root', 'melo-engine-tree.txt', b'E: input-method\n'),
+    ('engine-old-reports', 'resources.txt', b'resource 0x7f010001 xml/melo_tts_engine\n'),
+    ('engine-qualified-after', 'resources.txt', resources_original + b'    (land) (file) res/xml-land/other.xml type=XML\n'),
+    ('engine-qualified-before', 'resources.txt', resources_original.replace(b'    () (file)', b'    (land) (file) res/xml-land/other.xml type=XML\n    () (file)')),
+    ('engine-duplicate-default', 'resources.txt', resources_original + b'    () (file) res/xml/melo_tts_engine.xml type=XML\n'),
+    ('engine-foreign-package-after', 'resources.txt', resources_original + b'Package name=foreign.package id=80\n'),
+]
+for label, kind, bad in variants:
+    if kind == 'archive':
+        with zipfile.ZipFile(apk,'w') as z:
+            for n,data in entries.items():
+                if n!='res/xml/melo_tts_engine.xml':z.writestr(n,data)
+    else: (reports/kind).write_bytes(bad)
+    try: bind_entry(apk,reports)
+    except ValueError: pass
+    else: raise AssertionError('entry producer admitted '+label)
+    # Refresh only the outer hash binding; independent verifier must still fail.
+    result=subprocess.run([*python,str(ROOT/'scripts/apk_report_binding.py'),'--root',str(work)],capture_output=True,text=True,timeout=15)
+    require(result.returncode==0,result.stderr)
+    run(label,False,'Melo TTS engine metadata resource missing' if kind == 'archive' else 'Melo TTS')
+    # The real joint temporary checker handoff must reject the same refreshed
+    # outer-binding reports; it may not hide qualifier overrides behind hashes.
+    case = work / ('joint-' + label); case.mkdir()
+    for name in REPORTS:
+        if name != source_provenance.name: (case/name).write_bytes((reports/name).read_bytes())
+    try:
+        verifier.verify_legacy_binding(apk,case,source_provenance.parent.parent,
+            [n for n in REPORTS if n!=source_provenance.name],
+            {'files':{'android/app/assets/COMPOSE-NOTICES.txt':source_pin}},source_root=work)
+    except subprocess.CalledProcessError: pass
+    else: raise AssertionError('joint checker admitted '+label)
+    apk.write_bytes(original);(reports/'resources.txt').write_bytes(resources_original)
+    (reports/'melo-engine-tree.txt').write_bytes(engine_original)
+    (reports/'melo-entry-binding.json').write_bytes(entry_binding_original)
+    bind()
+run('engine-restored',True)
 for name in REPORTS:
     path=reports/name;original_report=path.read_bytes();path.write_bytes(original_report+b'\nmodified detached report\n')
     run('modified-'+name,False,'APK report hash mismatch');path.write_bytes(original_report)

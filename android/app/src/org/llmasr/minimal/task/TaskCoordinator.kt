@@ -48,15 +48,19 @@ class TaskCoordinator(executor: Executor?) {
     fun submit(task: Task?): Boolean = submit(task, Runnable {})
     fun submit(task: Task?, admitted: Runnable?): Boolean = submit(task, admitted, Runnable {})
     /** Roll admitted resources back before releasing ownership on submission failure. */
-    fun submit(task: Task?, admitted: Runnable?, abandoned: Runnable?): Boolean {
-        if (task == null || admitted == null || abandoned == null)
+    fun submit(task: Task?, admitted: Runnable?, abandoned: Runnable?): Boolean = submit(task, admitted, abandoned, Runnable {})
+    /** Exact request release acknowledgement, never a global idle snapshot. */
+    fun submit(task: Task?, admitted: Runnable?, abandoned: Runnable?, released: Runnable?): Boolean {
+        if (task == null || admitted == null || abandoned == null || released == null)
             throw IllegalArgumentException("task/admission/abandon required")
         if (poisoned.get() || !running.compareAndSet(false, true)) return false
         if (poisoned.get()) { running.set(false); return false }
         val completion = CountDownLatch(1)
         idle = completion
-        val released = AtomicBoolean()
-        val finish = Runnable { if (released.compareAndSet(false, true)) release(completion) }
+        val releaseOnce = AtomicBoolean()
+        val finish = Runnable { if (releaseOnce.compareAndSet(false, true)) {
+            try { release(completion) } finally { released.run() }
+        } }
         try {
             admitted.run()
             notifyChanged()

@@ -50,6 +50,7 @@ PACKAGE_MAP = {
     'OperationContext': 'platform', 'ActivityWindow': 'platform',
     'MeloApp': 'tts', 'MeloImport': 'tts', 'MeloModelStore': 'tts', 'MeloPlayback': 'tts',
     'MeloReadAloud': 'tts', 'JniMeloSynthesis': 'tts', 'SystemReadAloud': 'tts', 'AndroidSpeechClient': 'tts',
+    'MeloPauseSettings': 'tts', 'MeloRuntime': 'tts', 'MeloProviderRequest': 'tts', 'MeloTextToSpeechService': 'tts',
 }
 # Reverse map for "package for class X" queries.
 def pkg_of(name):
@@ -238,6 +239,7 @@ def check_package(package, text, owner=None):
         checked_refs = checked_refs - {'LiveRecordingEvents', 'LiveRecordingSession'}
     if package == 'root' and owner in {'MeloUi', 'AppGraph', 'ReadAloudUi', 'ModelManagementActivity'}:
         checked_refs = checked_refs - {'MeloApp', 'MeloReadAloud', 'SystemReadAloud', 'AndroidSpeechClient'}
+        if owner == 'AppGraph': checked_refs = checked_refs - {'MeloRuntime'}
     destinations = {pkg_of(name) for name in checked_refs & PACKAGE_MAP.keys()}
     forbidden = destinations - {package} - ALLOWED[package]
     require_architecture(not forbidden, f'{package} forbidden dependencies: {sorted(forbidden)}')

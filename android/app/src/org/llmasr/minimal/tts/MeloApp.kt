@@ -7,7 +7,6 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.PowerManager
 import org.llmasr.minimal.task.TaskCoordinator
-import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.function.BooleanSupplier
 
@@ -28,26 +27,21 @@ class MeloApp(app: Context, coordinator: TaskCoordinator, releaseAsr: ReleaseAsr
     private val resolver = app.contentResolver
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
     private val power = app.getSystemService(PowerManager::class.java)
-    private val store = MeloModelStore(app.noBackupFilesDir.toPath())
+    private val runtime = MeloRuntime.get(app).also { it.bindRelease(releaseAsr) }
+    private val store = runtime.store
+    fun pauseMilliseconds(): Int = runtime.pauses.milliseconds()
+    fun setPauseMilliseconds(value: Int): Boolean = runtime.pauses.set(value)
+    fun resetPause(): Boolean = runtime.pauses.reset()
     private val modelImport = MeloImport(store,
         Executors.newSingleThreadExecutor { Thread(it, "melo-import-worker") }, notify)
-    @Volatile private var requestedAsrRelease = false
     private val player = MeloPlayback(app.getSystemService(AudioManager::class.java))
-    private val readAloud = MeloReadAloud(coordinator, { text, cancelled ->
-        val root = store.verify { check(cancelled) }
-        check(cancelled)
-        releaseAsr.release()
-        requestedAsrRelease = true
-        check(cancelled)
-        // Immutable directory and ASR unload are owned by the shared worker.
-        JniMeloSynthesis.generate(root, text, cancelled)
-    }, player::play, notify)
+    private val readAloud = MeloReadAloud(coordinator, runtime::generate, player::play, notify)
 
     fun state(): MeloReadAloud.State = readAloud.state()
     fun modelStatus(): String = modelImport.message()
     fun modelPresent(): Boolean = modelImport.present()
     fun importing(): Boolean = modelImport.busy()
-    fun requestedAsrRelease(): Boolean = requestedAsrRelease
+    fun requestedAsrRelease(): Boolean = runtime.requestedAsrRelease
     fun cancelImport() = modelImport.cancel()
     fun readableHere(): Boolean = power != null && power.isInteractive && keyguard != null && !keyguard.isKeyguardLocked
     fun stop() = readAloud.stop()
@@ -59,7 +53,4 @@ class MeloApp(app: Context, coordinator: TaskCoordinator, releaseAsr: ReleaseAsr
         return modelImport.install({ resolver.openInputStream(uri) }, visible, ::readableHere)
     }
 
-    private fun check(cancelled: BooleanSupplier) {
-        if (cancelled.asBoolean) throw CancellationException()
-    }
 }

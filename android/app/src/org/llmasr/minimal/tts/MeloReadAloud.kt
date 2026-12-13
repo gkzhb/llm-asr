@@ -118,8 +118,8 @@ class MeloReadAloud(
         private const val MAX_CHARS = 192
         private const val MAX_UTF8 = 576
         @JvmStatic fun mayRead(text: String?): Boolean = encode(text) != null
-        private fun encode(text: String?): ByteArray? {
-            if (text == null || text.length > MAX_CHARS) return null
+        internal fun encode(text: String?, maxChars: Int = MAX_CHARS, maxUtf8: Int = MAX_UTF8): ByteArray? {
+            if (text == null || text.length > maxChars) return null
             var visible = false
             for (ch in text) {
                 if (ch < ' ' && ch != '\n' && ch != '\r' && ch != '\t') return null
@@ -128,7 +128,7 @@ class MeloReadAloud(
             if (!visible) return null
             return try {
                 val data = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(text))
-                if (data.remaining() > MAX_UTF8) null else ByteArray(data.remaining()).also { data.get(it) }
+                if (data.remaining() > maxUtf8) null else ByteArray(data.remaining()).also { data.get(it) }
             } catch (_: CharacterCodingException) {
                 null
             }

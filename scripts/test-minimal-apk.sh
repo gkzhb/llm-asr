@@ -248,6 +248,8 @@ timeout 180 python3 tests/foreground_recorder_test.py
 timeout 180 python3 tests/activity_window_test.py
 timeout 900 python3 -B tests/logs_activity_picker_test.py
 timeout 15 python3 tests/activity_window_source_test.py
+timeout 15 python3 tests/tts_provider_policy_test.py
+timeout 15 python3 -O tests/tts_provider_policy_test.py
 timeout 15 python3 tests/manifest_permission_test.py
 timeout 15 python3 -O tests/manifest_permission_test.py
 timeout 15 python3 tests/model_android_source_test.py
@@ -258,6 +260,8 @@ timeout 15 python3 tests/jni_symbol_checker_test.py
 timeout 15 python3 tests/melo_kotlin_jni_test.py
 timeout 15 python3 -O tests/melo_kotlin_jni_test.py
 melo_evidence=$(mktemp -d "$root/.work/build/melo-kotlin-XXXXXX")
+timeout 360 python3 -B "$root/tests/melo_provider_contract_test.py" --evidence-dir "$melo_evidence/provider"
+timeout 360 python3 -O "$root/tests/melo_provider_contract_test.py" --evidence-dir "$melo_evidence/provider-optimized"
 timeout 360 python3 -B "$root/tests/melo_kotlin_contract_test.py" --evidence-dir "$melo_evidence/model-free"
 timeout 360 python3 -B "$root/tests/melo_picker_contract_test.py" --evidence-dir "$melo_evidence/picker"
 # Actual UI draft-revision revocation and recovery; retain all original host gates/budgets.

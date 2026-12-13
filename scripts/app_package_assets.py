@@ -20,7 +20,7 @@ NATIVE_NOTICE_NAMES = frozenset({NOTICE_INDEX, 'MNN-LICENSE.txt', 'FLATBUFFERS-L
                                 'SKIA-ATTRIBUTION.txt', 'SKIA-LICENSE.txt', 'STB-NOTICES.txt', 'TENSORFLOW-LICENSE.txt'})
 MODEL_PIN = {'path': MODEL_PATH, 'bytes': MODEL_BYTES, 'sha256': MODEL_SHA256}
 # The private-phone review admits only the fresh formal-layout ELF, not an ABI match.
-REVIEWED_PHONE_ELF = '1f48874528241ff4e4163a12b318a092e1569135f13778c28946c06f95697458'
+REVIEWED_PHONE_ELF = '3d3928ae930f5398562ec522aff357768884b4794c4a818feda35ef7b8263725'
 
 
 def sha(data):

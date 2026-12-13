@@ -122,6 +122,8 @@ INVENTORY = (
     'scripts/nix-env.sh',
     'scripts/verify-gradle.sh',
     'scripts/verify-local.sh',
+    'scripts/plan-local-verification.py',
+    'tests/verification_plan_test.py',
     'scripts/host-suite-scheduler.py',
     'tests/host_suite_scheduler_test.py',
     'tests/host_kotlin.py',

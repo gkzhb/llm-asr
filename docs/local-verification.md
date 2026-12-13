@@ -207,6 +207,32 @@ SAF/provider blocked IO/stop-before-delete 与 Android runner/Binder/grant/系�
 
 未来仅在另行明确prepare授权后：复制必要受维护配置/源码到全新temp项目（无key/权重/音频/缓存/产物），正常启用已有locking，strict/offline固定cache与wrapper；在隔离副本解析实际配置并生成锁，**仅导出获准的新模块锁**，校验主树所有旧锁/metadata在复制前、导出前后SHA一致，并逐项审图/工件SHA/新锁scope。不得deactivate旧锁或主树--write-locks，不使用--write-verification-metadata/宽trusted/下载凑绿；缺cache或strict不符停报。事故恢复已审，不抹历史或无理由重跑旧成功链。
 
+## 影子影响计划（只读，不是验证结果）
+
+从仓库根目录用可信 Git 和 Python 运行。基线由审查者指定为本地完整小写 commit 或 tree OID，
+例如先独立核对上次认可的提交，再将其完整 ID 放入 `BASE`。`HEAD` 作为名字、短哈希和缺失对象拒绝。
+
+```bash
+python3 -I -B -S scripts/plan-local-verification.py --base "$BASE"
+```
+
+仅向 stdout 写缩进 JSON：`selected` 是建议优先检查的项目及命中原因，不是可执行队列。
+`<NEW_DIR>` 需另选全新证据目录，混编前另取原 heavy lease；包检查列出当批产物前提，
+不使用历史包。`LEAF_HINT` 仅提示既有手势文件的修改，仍须人工核对接口、调用者和风险；
+`WIDE` 包括共享、未知、增删、模式或类型变化，保留已命中的检查并升级审查和完整验证；
+`NO_DELTA` 只表示未发现候选差异。以上退出 0 仅表示完成规划。无法解析或两次快照不一致时
+`UNKNOWN` 退出 2，重新确认基线及环境，不缩小范围。所有状态都是 `NOT_RUN`：不执行任何
+所列检查、不复用证据、不修改现有入口。发布仍要冻结后独立执行完整 `full` 和当批绑定。
+
+首版只覆盖手势、Activity、真实 Graph 和 Manifest/验包四类契约，其他文件名用路径摘要显示。
+取基线→HEAD、HEAD→索引、索引→工作区及普通未跟踪的并集，改名按删加两端，
+`modes` 依次为上述四层，`special` 表示非常规文件或不安全路径；不跟随符号链接。
+按仓库及本地 Git 忽略规则（禁系统/全局配置），另查脚本所列输入根的 ignored 新成员，
+不检查生成缓存、外部资产、私有目录内容或工具是否就绪。工作区只比较 Linux stat 与 Git 索引
+元数据；时间戳变化可能多选，同元数据变化不保证发现。摘要不是内容指纹、原子冻结或复用键。
+假定本地仓库配置和工具可信；依赖 Git 的 NUL 路径和 `ls-files --debug` 格式，格式变化拒绝。
+没有自动依赖图，不识别 ABI 与行为变化；有无关未跟踪文件时可能始终升级，不能据此删除或忽略它们。
+
 ## Activity / AppGraph 改动的早期检查
 
 改动 Activity 返回处理、窗口接线或相关 Manifest 时，先跑第一条；涉及录音设置、

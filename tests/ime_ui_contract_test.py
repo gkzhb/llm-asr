@@ -210,6 +210,10 @@ public org.llmasr.minimal.modelmanagement.ModelManagementController modelManagem
     tools = owned.tool_identity(out)
     owned.write_json(out / 'tools.json', tools)
     owned.write_json(out / 'driver-inputs.json', [mixed.identity(p) for p in (Path(__file__), ROOT / 'tests/kotlin_next_migration_test.py', ROOT / 'tests/logs_activity_picker_test.py', ROOT / 'tests/mixed_compiler_lifecycle.py', ROOT / 'tests/fixtures/kotlin-next/NextAppContractTest.java', ROOT / 'scripts/compile-jvm-sources.sh', mixed.PANEL_UI, mixed.PANEL_SINK)])
+    compiler = ['bash', str(ROOT / 'scripts/compile-jvm-sources.sh')]
+    if mutation_names == {'UI-poison'}:
+        host = load('_ime_host_kotlin', ROOT / 'tests/host_kotlin.py')
+        compiler = host.c1_compiler(out, tools)
     attempts = []
 
     def execute(argv, label, seconds):
@@ -220,7 +224,7 @@ public org.llmasr.minimal.modelmanagement.ModelManagementController modelManagem
 
     def route(label, mode='all', diagnostic=None):
         classes = out / ('classes-' + label)
-        result = execute(['bash', str(ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '', *map(str, sources)], label + '-compile', 270)
+        result = execute([*compiler, str(classes), '', *map(str, sources)], label + '-compile', 270)
         require(result.returncode == 0, 'compile failure NOT target red ' + label + '\n' + result.stderr.decode(errors='replace'))
         cp = str(classes) + ':' + str(Path(os.environ['KOTLIN_HOME']) / 'lib/kotlin-stdlib.jar')
         result = execute(['java', '-Xmx256m', '-cp', cp, 'ImeUiContractTest', mode], label + '-jvm', 45)
@@ -262,7 +266,7 @@ public org.llmasr.minimal.modelmanagement.ModelManagementController modelManagem
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--evidence-dir', required=True, type=Path)
     parser.add_argument('--poison-only', action='store_true', help='focused three-route global poison checkpoint; default retains all old regressions')
     parser.add_argument('--history-regression-only', action='store_true', help='focused existing tools/action-visibility/Enter regressions; default still retains all mutants')

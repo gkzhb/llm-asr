@@ -124,6 +124,7 @@ INVENTORY = (
     'scripts/verify-local.sh',
     'scripts/host-suite-scheduler.py',
     'tests/host_suite_scheduler_test.py',
+    'tests/host_kotlin.py',
     'scripts/check-maintained-text.py',
     'tests/kotlin_test_slice_test.py',
     'core/src/test/kotlin/CoreRegressionJUnitTest.kt',

@@ -362,6 +362,53 @@ class R1FollowupContract(unittest.TestCase):
         self.assertFalse(active)
 
 
+class HostCompilerScope(unittest.TestCase):
+    """Observe real driver selection up to the first owned compile, not JVM behavior."""
+
+    def test_untrusted_compiler_cannot_supply_the_private_entry(self):
+        import host_kotlin
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'bin').mkdir()
+            fake = root / 'bin/kotlinc'
+            fake.write_text('exit 0\n')
+            fake.chmod(0o700)
+            with mock.patch.dict(os.environ, KOTLIN_HOME=tmp, PATH=str(fake.parent)):
+                with self.assertRaisesRegex(ValueError, 'recorded Nix tool'):
+                    host_kotlin.c1_compiler(root, {'kotlinc': {'resolved': str(fake)}})
+                self.assertFalse((root / 'host-compiler-bin').exists())
+
+    def test_only_positive_switches_and_focused_poison_opt_in(self):
+        import backend_settings_activity_test as settings
+        import ime_ui_contract_test as ui
+
+        default = ['bash', str(ROOT / 'scripts/compile-jvm-sources.sh')]
+        cases = [
+            (settings.nav, settings.suite, (), False),
+            (settings.nav, settings.switches, (), True),
+            (settings.nav, settings.switches, (True, False), False),
+            (settings.nav, settings.switches, (False, True), False),
+            (ui, ui.run_suite, (), False),
+            (ui, ui.run_suite, ({'UI-R2-tools', 'UI-R2-action', 'Enter-render-order'},), False),
+            (ui, ui.run_suite, ({'UI-poison'},), True),
+        ]
+        for owner, run, args, enabled in cases:
+            with self.subTest(driver=run.__name__, args=args), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / 'poison-only'
+                adapter = mock.Mock()
+                adapter.c1_compiler.return_value = ['c1']
+                with mock.patch.object(owner.owned, 'tool_identity', return_value={}), \
+                        mock.patch.object(owner, 'load', return_value=adapter), \
+                        mock.patch.object(owner.lifecycle, 'run', side_effect=InjectedFailure) as launch:
+                    with self.assertRaises(InjectedFailure):
+                        run(out, *args)
+                prefix = ['c1'] if enabled else default
+                self.assertEqual(launch.call_args.args[0][:len(prefix)], prefix)
+                self.assertEqual(launch.call_args.args[-1], 270)
+                self.assertEqual(adapter.c1_compiler.call_count, int(enabled))
+
+
 class SchedulerContract(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='host-scheduler-contract-')

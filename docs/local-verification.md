@@ -228,6 +228,17 @@ bash scripts/nix-env.sh apk --cache-only bash -euc '
 不复用定向结果。只调整 host 内顺序，绿色链工作量不变；`full` 仍可能先执行 native、三包等任务。
 `fast` 或 `apk` 都不等于这组检查，定向通过也不替代正式交付门。
 
+正向 `switches()`（包括默认 settings 最后一步和 `--switches-only`）使用
+`tests/host_kotlin.py`。它在新证据目录内创建私有 kotlinc 入口，只为该次混编子进程
+设置查找路径，向已核验的 Nix kotlinc 传固定 `-J-XX:TieredStopAtLevel=1`。
+`host-compiler.json` 记录适配器、共享脚本、实际编译器及私有入口 SHA；目录需可执行。
+settings 监听器及其变异/恢复、switches 基线及重试负例仍按原样编译。
+
+IME 仅显式 `tests/ime_ui_contract_test.py --poison-only --evidence-dir NEW_DIR`
+使用相同适配（按上面的环境和锁运行）；正常、变异、恢复分别全新编译。
+默认六项调度、完整 IME UI 和 history 定向矩阵不启用。共享脚本、javac、测试 JVM、
+JNI 和产品编译不加该参数；定向耗时不能外推为整轮提速。
+
 ## llm-asr-8m6：有界 host 调度（不是代码审查 / full 验收）
 
 `verifyHost` 的 BVA 导航、IME UI、floating 三个完整 suite，普通与 `-O` 共六项，

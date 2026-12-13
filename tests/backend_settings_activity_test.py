@@ -404,7 +404,8 @@ def switch_sources(out, baseline):
 def switches(out, baseline=False, negative=False):
     out.mkdir(parents=True, exist_ok=False)
     sources = switch_sources(out, baseline)
-    nav.owned.write_json(out / 'tools.json', nav.owned.tool_identity(out))
+    tools = nav.owned.tool_identity(out)
+    nav.owned.write_json(out / 'tools.json', tools)
     if negative:
         graph, = [p for p in sources if p.name == 'AppGraph.kt']
         original = graph.read_bytes()
@@ -414,8 +415,11 @@ def switches(out, baseline=False, negative=False):
         graph.write_bytes(original.replace(anchor, b'submitRecordingChoice(choice, !it, expected)'))
     nav.owned.write_json(out / 'inputs.json', [next_app.identity(p) for p in sources + [Path(__file__), ROOT / 'tests/fixtures/melotts/MeloAppHost.kt', ROOT / 'tests/fixtures/melotts/MeloNavigationHost.kt', ROOT / 'tests/fixtures/melotts/MeloRuntimeHost.kt']])
     classes = out / 'classes'
-    result = nav.lifecycle.run(['bash', str(ROOT / 'scripts/compile-jvm-sources.sh'), str(classes), '',
-                                *map(str, sources)], out, 'switches-compile', 270)
+    compiler = ['bash', str(ROOT / 'scripts/compile-jvm-sources.sh')]
+    if not baseline and not negative:
+        host = nav.load('_switches_host_kotlin', ROOT / 'tests/host_kotlin.py')
+        compiler = host.c1_compiler(out, tools)
+    result = nav.lifecycle.run([*compiler, str(classes), '', *map(str, sources)], out, 'switches-compile', 270)
     require(result.returncode == 0, 'compile failure NOT behavioral red: ' + result.stderr.decode())
     result = nav.lifecycle.run(['java', '-Xmx256m', '-cp', str(classes) + ':' + os.environ['KOTLIN_HOME'] +
                                 '/lib/kotlin-stdlib.jar', 'org.llmasr.minimal.RecordingSwitchContractTest', str(out)],
@@ -495,7 +499,7 @@ def suite(out):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--evidence-dir', type=Path, required=True)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--switches-only', action='store_true')

@@ -207,6 +207,27 @@ SAF/provider blocked IO/stop-before-delete 与 Android runner/Binder/grant/系�
 
 未来仅在另行明确prepare授权后：复制必要受维护配置/源码到全新temp项目（无key/权重/音频/缓存/产物），正常启用已有locking，strict/offline固定cache与wrapper；在隔离副本解析实际配置并生成锁，**仅导出获准的新模块锁**，校验主树所有旧锁/metadata在复制前、导出前后SHA一致，并逐项审图/工件SHA/新锁scope。不得deactivate旧锁或主树--write-locks，不使用--write-verification-metadata/宽trusted/下载凑绿；缺cache或strict不符停报。事故恢复已审，不抹历史或无理由重跑旧成功链。
 
+## Activity / AppGraph 改动的早期检查
+
+改动 Activity 返回处理、窗口接线或相关 Manifest 时，先跑第一条；涉及录音设置、
+AppGraph 装配、它的新增依赖或 host 夹具时，跑第二条。两者都受影响就依次执行，
+在冻结、签名或大构建前发现源码和隔离编译问题。以下从仓库根运行；混编前由外层
+取得现有 `.work/coordination/android-heavy.lock` 非抢占 lease，保持到子树退出，使用全新证据目录。
+
+```bash
+bash scripts/nix-env.sh apk --cache-only timeout 15 python3 tests/activity_window_source_test.py
+bash scripts/nix-env.sh apk --cache-only bash -euc '
+  evidence=$(mktemp -d .work/backend-contracts-XXXXXX)
+  timeout 1200 python3 -B tests/backend_settings_activity_test.py --switches-only --evidence-dir "$evidence/switches"
+'
+```
+
+第一条是源码检查；`--switches-only` 用受控平台替身编译并运行真实 MainActivity 和 AppGraph，
+不是完整 settings 监听器变异/恢复矩阵，也不是 Android 设备验证。超时值是上限，不承诺耗时。
+`verifyHost` 在共享 host 编译前执行一次源码检查和普通、`-O` 各一次默认 settings 全套（含 switches），
+不复用定向结果。只调整 host 内顺序，绿色链工作量不变；`full` 仍可能先执行 native、三包等任务。
+`fast` 或 `apk` 都不等于这组检查，定向通过也不替代正式交付门。
+
 ## llm-asr-8m6：有界 host 调度（不是代码审查 / full 验收）
 
 `verifyHost` 的 BVA 导航、IME UI、floating 三个完整 suite，普通与 `-O` 共六项，

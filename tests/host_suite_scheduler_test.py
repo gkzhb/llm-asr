@@ -539,6 +539,20 @@ class SchedulerContract(unittest.TestCase):
             current = outer.process_identity(entry['pid'])
             self.assertTrue(current is None or current['start'] != entry['start'])
 
+    def test_host_checks_activity_and_real_graph_before_shared_compile(self):
+        lines = (ROOT / 'scripts/test-minimal-apk.sh').read_text().splitlines()
+        early = [
+            'timeout 15 python3 tests/activity_window_source_test.py',
+            'backend_evidence=$(mktemp -d .work/backend-contracts-XXXXXX)',
+            'timeout 1200 python3 -B tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-ordinary"',
+            'timeout 1200 python3 -O tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-optimized"',
+        ]
+        # The default settings driver includes switches; a focused flag is not a full gate.
+        self.assertEqual([line for line in lines if 'tests/activity_window_source_test.py' in line
+                          or 'tests/backend_settings_activity_test.py' in line or line.startswith('backend_evidence=')], early)
+        compile_at, = [i for i, line in enumerate(lines) if line.startswith('bash scripts/compile-jvm-sources.sh ')]
+        self.assertLess(lines.index(early[-1]), compile_at)
+
     def test_production_inventory_keeps_all_modes_commands_and_budgets(self):
         inventory = scheduler.bva_inventory(self.directory / 'bva')
         self.assertEqual(len(inventory), 6)

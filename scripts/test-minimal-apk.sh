@@ -5,6 +5,12 @@ cd "$root"
 mkdir -p "$root/.work/build" "$root/.work/model-review-fixes"
 timeout 30 python3 tests/prepare_model_configs_test.py
 timeout 30 python3 tests/android_test_fixture_inputs_test.py
+# Check Activity wiring and the real AppGraph slice before the shared host compile.
+# Later backend gates use separate children of this same retained evidence root.
+timeout 15 python3 tests/activity_window_source_test.py
+backend_evidence=$(mktemp -d .work/backend-contracts-XXXXXX)
+timeout 1200 python3 -B tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-ordinary"
+timeout 1200 python3 -O tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-optimized"
 classes=$(mktemp -d "$root/.work/build/minimal-apk-tests-XXXXXX")
 cleanup_classes() {
   # A supervisor lease remains while a compiler can read this dependency tree.
@@ -205,11 +211,8 @@ cache_evidence=$(mktemp -d .work/cache-path-contracts-XXXXXX)
 timeout 1200 python3 -B tests/cache_path_contract_test.py --evidence-dir "$cache_evidence/ordinary"
 timeout 1200 python3 -O tests/cache_path_contract_test.py --evidence-dir "$cache_evidence/optimized"
 # lz8 backend contracts are independent bounded host gates; old budgets unchanged.
-backend_evidence=$(mktemp -d .work/backend-contracts-XXXXXX)
 timeout 4200 python3 -B tests/backend_selection_contract_test.py --evidence-dir "$backend_evidence/ordinary"
 timeout 4200 python3 -O tests/backend_selection_contract_test.py --evidence-dir "$backend_evidence/optimized"
-timeout 1200 python3 -B tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-ordinary"
-timeout 1200 python3 -O tests/backend_settings_activity_test.py --evidence-dir "$backend_evidence/settings-optimized"
 timeout 1200 python3 -B tests/native_backend_isolation_test.py --evidence-dir "$backend_evidence/terminal-ordinary"
 timeout 1200 python3 -O tests/native_backend_isolation_test.py --evidence-dir "$backend_evidence/terminal-optimized"
 # Requires separately adopted fresh source/ABI; never silently substitutes old14.
@@ -247,7 +250,6 @@ run ModelNotificationTest
 timeout 180 python3 tests/foreground_recorder_test.py
 timeout 180 python3 tests/activity_window_test.py
 timeout 900 python3 -B tests/logs_activity_picker_test.py
-timeout 15 python3 tests/activity_window_source_test.py
 timeout 15 python3 tests/tts_provider_policy_test.py
 timeout 15 python3 -O tests/tts_provider_policy_test.py
 timeout 15 python3 tests/manifest_permission_test.py

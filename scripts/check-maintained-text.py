@@ -144,6 +144,8 @@ INVENTORY = (
     'tests/logs_activity_picker_test.py',
     'tests/AdmissionBoundaryTest.kt',
     'tests/ImeSessionTest.kt',
+    'tests/ime_panel_geometry_test.py',
+    'tests/fixtures/kotlin-next/ImePanelGeometryContract.kt',
     'tests/InferenceAdapterTest.kt',
     'tests/model_residency_contract_test.py',
     'tests/native_residency_bridge_test.py',

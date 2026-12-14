@@ -233,6 +233,31 @@ python3 -I -B -S scripts/plan-local-verification.py --base "$BASE"
 假定本地仓库配置和工具可信；依赖 Git 的 NUL 路径和 `ls-files --debug` 格式，格式变化拒绝。
 没有自动依赖图，不识别 ABI 与行为变化；有无关未跟踪文件时可能始终升级，不能据此删除或忽略它们。
 
+## ImePanelGeometry：独立 JVM 几何反馈（手动，不接入影子计划器）
+
+只改浮窗计算规则时，从仓库根使用固定离线环境。先取得现有
+`.work/coordination/android-heavy.lock` 独占 lease，串行运行，真实子树退出前不释放；
+以下每个证据目录都必须全新。日常只选所需命令，不必先跑一次首绿再跑默认矩阵。
+
+```bash
+# 编辑反馈：一次 fresh 编译和运行，不含变异或恢复。
+bash scripts/nix-env.sh apk --cache-only python3 -B tests/ime_panel_geometry_test.py --green-only --evidence-dir .work/geometry-first-01
+# 规则或用例变更：默认绿→精确行为红→恢复绿；修改 Python 驱动时另核 -O。
+bash scripts/nix-env.sh apk --cache-only python3 -B tests/ime_panel_geometry_test.py --evidence-dir .work/geometry-ordinary-01
+bash scripts/nix-env.sh apk --cache-only python3 -O tests/ime_panel_geometry_test.py --evidence-dir .work/geometry-optimized-01
+```
+
+每次只编译生产 `ImePanelGeometry.kt` 与 `tests/fixtures/kotlin-next/ImePanelGeometryContract.kt`
+的独立副本。检查两种密度下的双轴可移动空间、临时停靠取消拖动和位置恢复。
+默认在副本上重现 floating 的 phone-travel 变异，必须编译成功、JVM 退出 1 且命中
+`FLOAT_PHONE_HORIZONTAL_TRAVEL_REQUIRED`，随后用原字节全新重编运行。编译失败不算行为红。
+`inputs.json` 记录源码和工具身份；各阶段保留 argv、退出、日志、耗时和资源采样；
+`result.json` 仅在该次所选范围完成后写入。每次编译/JVM 上限 270/45 秒，编译器仍用原 120 秒限制。
+
+这是定向计算检查，不运行 AppGraph、Android、窗口或输入连接。没有替换 `ImeSessionTest`、
+JUnit、真实浮窗集成及现有普通/优化变异矩阵。触及公开常量、手势接线、窗口布局或生命周期时，
+仍核真实消费者和完整受影响契约；交付按原分层规则执行。
+
 ## Activity / AppGraph 改动的早期检查
 
 改动 Activity 返回处理、窗口接线或相关 Manifest 时，先跑第一条；涉及录音设置、

@@ -233,6 +233,26 @@ python3 -I -B -S scripts/plan-local-verification.py --base "$BASE"
 假定本地仓库配置和工具可信；依赖 Git 的 NUL 路径和 `ls-files --debug` 格式，格式变化拒绝。
 没有自动依赖图，不识别 ABI 与行为变化；有无关未跟踪文件时可能始终升级，不能据此删除或忽略它们。
 
+## Manifest 与报告绑定前检（手动，不依赖 APK）
+
+改动 Manifest、TTS 入口资源、验包或报告绑定逻辑及相关测试夹具时，先在仓库根运行：
+
+```bash
+python3 -I -B -S tests/manifest_report_preflight.py
+python3 -I -B -S -O tests/manifest_report_preflight.py
+```
+
+使用 Python 3.12。两次均只在临时目录构造合成 ZIP、最小类表、占位字节及模拟工具报告。
+入口直接复用 `tests/gradle_apk_identity_test.py` 中四个真实测试方法和生产 `check_identity`，
+不运行实包 setUp。正例先建立 TTS 报告绑定；刻意变异返回回调、备份策略时必须刷新绑定，
+使原检查分别拒绝缺失的 modern back opt-in 和 allowBackup；另测未声明的清单报告漂移必须
+因绑定失效而拒绝。若误删刷新步骤，提前出现的摘要错误不能冒充原策略诊断。
+
+这只验证校验器与夹具能否到达预期诊断，**不验证当前应用 Manifest、签名、DEX 或模型**。
+测试进程只为合成数据临时替换三项资产大小/摘要常量，未改生产 pin。既有
+`tests/apk_report_binding_test.py` 仍需真实固定资产，不能当此入口使用。前检不替代
+`verifyApkChecker` 对当批真实 AGP 包的完整测试，不接入或重排正式任务。
+
 ## ImePanelGeometry：独立 JVM 几何反馈（手动，不接入影子计划器）
 
 只改浮窗计算规则时，从仓库根使用固定离线环境。先取得现有

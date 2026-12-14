@@ -116,6 +116,7 @@ INVENTORY = (
     'tests/text_export_source_test.py',
     'tests/model_android_source_test.py',
     'tests/apk_report_binding_test.py',
+    'tests/manifest_report_preflight.py',
     'scripts/check-minimal-apk.py',
     'scripts/app_package_assets.py',
     'native/apk/silero_observation.h',

@@ -89,6 +89,7 @@ val verifyApkChecker by tasks.registering(Exec::class) {
         "python3 tests/gradle_apk_identity_test.py && python3 tests/module_owners_guard_test.py && " +
         "python3 -O tests/module_owners_guard_test.py")
 }
+verifyHost.configure { mustRunAfter(verifyApkChecker, verifyBuildInputs) }
 val verifyNativeInputs by tasks.registering(Exec::class) {
     group = "verification"
     dependsOn(":app:buildNativeArtifact")

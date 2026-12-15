@@ -373,6 +373,10 @@ bash scripts/nix-env.sh apk --cache-only bash tests/gradle_dependency_verificati
 
 完整 `verifyDebug` 的原依赖没有删除。坏依赖checksum脚本已作为 `verifyDependencyEvidence` 接入full；亦可单独运行诊断，执行strict offline help原正例→唯一AGP jar SHA变异→恢复正例。变异目标component/artifact/SHA节点须各恰1，其他metadata语义不变；当次HTML目标tbody行必须expected全零而actual等原SHA，并实核cache artifact SHA，不用页面通用帮助文字或缺缓存作红，仍须实际目标checksum diagnostic，不把工具/网络失败当红。仅 `fast` 不可交付 APK。回归层的选择按[改动影响](../.agents/skills/llm-asr-delivery/SKILL.md#按改动范围选择验证)，不用每次 clean 或强制重跑不受影响的层；交付必须有当前签名包与输入匹配的证据。各重型命令串行，保留单worker/1536MiB Gradle JVM、512MiB JUnit fork、Kotlin in-process。
 
+`full` 中，`verifyApkChecker` 和 `verifyBuildInputs` 先于 `verifyHost` 运行。前者仍须等当批已签名 APK 生成，后者仍使用当批 native 产物。
+输入或测试夹具出错时，默认遇错停止可省去后续 host 验证；成功的 `full` 不因此提速，host 自身的错误可能晚两项检查的时间才暴露。
+`mustRunAfter` 只约束已选任务的顺序，单独运行 `verifyHost`、`fast` 或 `apk` 的任务图不变。下次正式验证须按最新获批输入重新冻结有序任务图，不复用旧图。
+
 ## Lint与格式政策
 
 - 不新增格式框架/AndroidX或升级工具。Lint沿AGP8.6.1现配置，默认error失败，不加baseline、宽抑制、关闭error或删除gate。默认warning仍须在报告中披露/审查，不能声称warning不存在。若需超slice生产修复，先报范围和证据。
